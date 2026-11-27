@@ -30,10 +30,16 @@ class Stage8Details(private val context: Context) {
     private var locSharpenDetail = -1
     private var locSharpenMasking = -1
     private var locLuminanceNoise = -1
+    private var locLuminanceDetail = -1
+    private var locLuminanceContrast = -1
     private var locColorNoise = -1
+    private var locColorDetail = -1
+    private var locColorSmoothness = -1
     private var locVignetteAmount = -1
     private var locVignetteMidpoint = -1
     private var locVignetteFeather = -1
+    private var locVignetteRoundness = -1
+    private var locVignetteHighlights = -1
     private var locGrainAmount = -1
     private var locGrainSize = -1
     private var locGrainRoughness = -1
@@ -64,10 +70,16 @@ class Stage8Details(private val context: Context) {
         locSharpenDetail = GLES30.glGetUniformLocation(programId, "uSharpenDetail")
         locSharpenMasking = GLES30.glGetUniformLocation(programId, "uSharpenMasking")
         locLuminanceNoise = GLES30.glGetUniformLocation(programId, "uLuminanceNoise")
+        locLuminanceDetail = GLES30.glGetUniformLocation(programId, "uLuminanceDetail")
+        locLuminanceContrast = GLES30.glGetUniformLocation(programId, "uLuminanceContrast")
         locColorNoise = GLES30.glGetUniformLocation(programId, "uColorNoise")
+        locColorDetail = GLES30.glGetUniformLocation(programId, "uColorDetail")
+        locColorSmoothness = GLES30.glGetUniformLocation(programId, "uColorSmoothness")
         locVignetteAmount = GLES30.glGetUniformLocation(programId, "uVignetteAmount")
         locVignetteMidpoint = GLES30.glGetUniformLocation(programId, "uVignetteMidpoint")
         locVignetteFeather = GLES30.glGetUniformLocation(programId, "uVignetteFeather")
+        locVignetteRoundness = GLES30.glGetUniformLocation(programId, "uVignetteRoundness")
+        locVignetteHighlights = GLES30.glGetUniformLocation(programId, "uVignetteHighlights")
         locGrainAmount = GLES30.glGetUniformLocation(programId, "uGrainAmount")
         locGrainSize = GLES30.glGetUniformLocation(programId, "uGrainSize")
         locGrainRoughness = GLES30.glGetUniformLocation(programId, "uGrainRoughness")
@@ -103,7 +115,7 @@ class Stage8Details(private val context: Context) {
     ): Boolean {
         if (!isInitialized) return false
 
-        if (altClippingMode != 3 && shouldSkip(detail)) {
+        if (altClippingMode !in 3..6 && shouldSkip(detail)) {
             // Skipped to maintain 120 FPS!
             return false
         }
@@ -133,14 +145,20 @@ class Stage8Details(private val context: Context) {
         GLES30.glUniform1f(locSharpenMasking, detail.masking / 100.0f)
         GLES30.glUniform1i(locAltClippingMode, altClippingMode)
 
-        // Noise Reduction uniforms (Tip 294)
+        // Noise Reduction uniforms (Tip 294 & 6 sub-sliders)
         GLES30.glUniform1f(locLuminanceNoise, detail.noiseReduction / 100.0f)
+        if (locLuminanceDetail != -1) GLES30.glUniform1f(locLuminanceDetail, (detail.luminanceDetail / 100.0f).coerceIn(0f, 1f))
+        if (locLuminanceContrast != -1) GLES30.glUniform1f(locLuminanceContrast, (detail.luminanceContrast / 100.0f).coerceIn(0f, 1f))
         GLES30.glUniform1f(locColorNoise, detail.colorNoise / 100.0f)
+        if (locColorDetail != -1) GLES30.glUniform1f(locColorDetail, (detail.colorDetail / 100.0f).coerceIn(0f, 1f))
+        if (locColorSmoothness != -1) GLES30.glUniform1f(locColorSmoothness, (detail.colorSmoothness / 100.0f).coerceIn(0f, 1f))
 
         // Vignette uniforms
         GLES30.glUniform1f(locVignetteAmount, detail.vignetteAmount / 100.0f)
         GLES30.glUniform1f(locVignetteMidpoint, (detail.vignetteMidpoint / 100.0f).coerceIn(0.0f, 1.0f))
         GLES30.glUniform1f(locVignetteFeather, (detail.vignetteFeather / 100.0f).coerceIn(0.01f, 1.0f))
+        if (locVignetteRoundness != -1) GLES30.glUniform1f(locVignetteRoundness, (detail.vignetteRoundness / 100.0f).coerceIn(-1f, 1f))
+        if (locVignetteHighlights != -1) GLES30.glUniform1f(locVignetteHighlights, (detail.vignetteHighlights / 100.0f).coerceIn(0f, 1f))
 
         // Grain uniforms (Tip 307: roughness)
         GLES30.glUniform1f(locGrainAmount, detail.grainAmount / 100.0f)

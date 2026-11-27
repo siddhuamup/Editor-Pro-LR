@@ -117,14 +117,15 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
     fun renderTiled(
         sourceBitmap: Bitmap,
         recipe: EditRecipe,
-        onProgress: ((completedTiles: Int, totalTiles: Int) -> Unit)? = null
+        onProgress: ((completedTiles: Int, totalTiles: Int) -> Unit)? = null,
+        targetGamut: Int = com.cleanlr.engine.stage.Stage9ColorManagement.GAMUT_SRGB
     ): Bitmap {
         val width = sourceBitmap.width
         val height = sourceBitmap.height
 
         if (width <= TileGeometry.TILE_SIZE && height <= TileGeometry.TILE_SIZE) {
             onProgress?.invoke(1, 1)
-            return renderer.renderBitmap(sourceBitmap, recipe)
+            return renderer.renderBitmap(sourceBitmap, recipe, targetGamut)
         }
 
         val tiles = TileGeometry.calculateTiles(width, height)
@@ -145,7 +146,7 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
                 )
 
                 // 2. Render tile through 9-stage GLSL pipeline
-                val renderedTile = renderer.renderBitmap(tileSlice, recipe)
+                val renderedTile = renderer.renderBitmap(tileSlice, recipe, targetGamut)
                 tileSlice.recycle()
 
                 // 3. Crop halo margin and blit valid interior into output canvas
@@ -182,7 +183,8 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
         imageWidth: Int,
         imageHeight: Int,
         recipe: EditRecipe,
-        onProgress: ((completedTiles: Int, totalTiles: Int) -> Unit)? = null
+        onProgress: ((completedTiles: Int, totalTiles: Int) -> Unit)? = null,
+        targetGamut: Int = com.cleanlr.engine.stage.Stage9ColorManagement.GAMUT_SRGB
     ): Bitmap {
         val tiles = TileGeometry.calculateTiles(imageWidth, imageHeight)
         val outputBitmap = Bitmap.createBitmap(imageWidth, imageHeight, Bitmap.Config.ARGB_8888)

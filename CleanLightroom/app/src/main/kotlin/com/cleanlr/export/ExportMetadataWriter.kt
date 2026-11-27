@@ -57,16 +57,32 @@ object ExportMetadataWriter {
 
     /**
      * Copies all preserved Exif metadata tags from source to target.
+     * Supports stripping GPS location info and writing EXIF ColorSpace metadata.
      */
-    fun copyExifTags(source: ExifInterface?, target: ExifInterface) {
+    fun copyExifTags(
+        source: ExifInterface?,
+        target: ExifInterface,
+        stripLocationInfo: Boolean = false,
+        colorSpace: ExportColorSpace = ExportColorSpace.SRGB
+    ) {
         if (source != null) {
             for (tag in PRESERVED_TAGS) {
+                if (stripLocationInfo && tag.startsWith("GPS")) continue
                 val value = source.getAttribute(tag)
                 if (value != null) {
                     target.setAttribute(tag, value)
                 }
             }
         }
+        if (stripLocationInfo) {
+            for (tag in PRESERVED_TAGS) {
+                if (tag.startsWith("GPS")) target.setAttribute(tag, null)
+            }
+        }
+        target.setAttribute(
+            ExifInterface.TAG_COLOR_SPACE,
+            if (colorSpace == ExportColorSpace.SRGB) "1" else "65535"
+        )
         target.setAttribute(ExifInterface.TAG_SOFTWARE, SOFTWARE_TAG)
     }
 

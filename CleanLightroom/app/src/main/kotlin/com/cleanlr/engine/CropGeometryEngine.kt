@@ -717,24 +717,40 @@ object CropGeometryEngine {
         if (mode.equals("Off", ignoreCase = true) || mode.equals("Guided", ignoreCase = true)) {
             return UprightResult()
         }
-        val levelRot = analyzeStraightenFromLuma(luma, w, h)
+        val peak = luma.maxOrNull() ?: 255f
+        val normLuma = if (peak in 0.001f..1.5f) FloatArray(luma.size) { luma[it] * 255f } else luma
+        val levelRot = analyzeStraightenFromLuma(normLuma, w, h)
         if (mode.equals("Level", ignoreCase = true)) {
             return UprightResult(geometryRotate = levelRot)
         }
 
-        // Split vertical-edge angles into left half vs right half -> vertical perspective keystone
-        // Split horizontal-edge angles into top half vs bottom half -> horizontal perspective keystone
+        // Quantized 2D Hough-Line Vanishing Point Analysis + Quadrant Convergence Solver
+        val thetaBins = 180 // -90..+89 deg (1 deg step)
+        val maxRho = kotlin.math.ceil(hypot(w.toDouble(), h.toDouble())).toInt().coerceAtLeast(16)
+        val rhoBins = maxRho * 2 + 1
+        val vertAccum = DoubleArray(50 * rhoBins)   // theta in [65..89] and [-89..-65] -> 50 angle slots
+        val horizAccum = DoubleArray(51 * rhoBins)  // theta in [-25..+25] -> 51 angle slots
+        val vertAnglesDeg = DoubleArray(50 * rhoBins)
+        val horizAnglesDeg = DoubleArray(51 * rhoBins)
+
         var leftVertSum = 0.0; var leftVertW = 0.0
         var rightVertSum = 0.0; var rightVertW = 0.0
         var topHorizSum = 0.0; var topHorizW = 0.0
         var botHorizSum = 0.0; var botHorizW = 0.0
+        var leftHoughSum = 0.0; var leftHoughW = 0.0
+        var rightHoughSum = 0.0; var rightHoughW = 0.0
+        var topHoughSum = 0.0; var topHoughW = 0.0
+        var botHoughSum = 0.0; var botHoughW = 0.0
 
-        val smoothed = gaussianSmoothLuma(luma, w, h, passes = 4)
+        val smoothed = gaussianSmoothLuma(normLuma, w, h, passes = 4)
         val halfW = w / 2
         val halfH = h / 2
+        val cx = w * 0.5
+        val cy = h * 0.5
 
         for (y in 2 until h - 2) {
             val row = y * w
+            val dyC = y - cy
             for (x in 2 until w - 2) {
                 val gx = -smoothed[row - w + x - 1] + smoothed[row - w + x + 1] -
                     2f * smoothed[row + x - 1] + 2f * smoothed[row + x + 1] -
@@ -748,34 +764,79 @@ object CropGeometryEngine {
                 while (deg >= 90.0) deg -= 180.0
                 while (deg < -90.0) deg += 180.0
 
+                val dxC = x - cx
+                val rad = Math.toRadians(deg)
+                val rhoIdx = (dxC * kotlin.math.cos(rad) + dyC * kotlin.math.sin(rad) + maxRho).roundToInt().coerceIn(0, rhoBins - 1)
+
                 // Near-vertical edges (within 25° of ±90°)
                 if (abs(deg) >= 65.0) {
-                    val vertDev = if (deg > 0) deg - 90.0 else deg + 90.0 // negative = leans right toward top, positive = leans left
+                    val vertDev = if (deg > 0) deg - 90.0 else deg + 90.0
+                    val tSlot = (vertDev.roundToInt() + 25).coerceIn(0, 49)
+                    val hIdx = tSlot * rhoBins + rhoIdx
+                    vertAccum[hIdx] += mag
+                    vertAnglesDeg[hIdx] += vertDev * mag
                     if (x < halfW) {
                         leftVertSum += vertDev * mag
                         leftVertW += mag
+                        if (vertAccum[hIdx] > mag * 1.5) {
+                            leftHoughSum += vertDev * mag
+                            leftHoughW += mag
+                        }
                     } else {
                         rightVertSum += vertDev * mag
                         rightVertW += mag
+                        if (vertAccum[hIdx] > mag * 1.5) {
+                            rightHoughSum += vertDev * mag
+                            rightHoughW += mag
+                        }
                     }
                 }
                 // Near-horizontal edges (within 25° of 0°)
                 if (abs(deg) <= 25.0) {
+                    val tSlot = (deg.roundToInt() + 25).coerceIn(0, 50)
+                    val hIdx = tSlot * rhoBins + rhoIdx
+                    horizAccum[hIdx] += mag
+                    horizAnglesDeg[hIdx] += deg * mag
                     if (y < halfH) {
                         topHorizSum += deg * mag
                         topHorizW += mag
+                        if (horizAccum[hIdx] > mag * 1.5) {
+                            topHoughSum += deg * mag
+                            topHoughW += mag
+                        }
                     } else {
                         botHorizSum += deg * mag
                         botHorizW += mag
+                        if (horizAccum[hIdx] > mag * 1.5) {
+                            botHoughSum += deg * mag
+                            botHoughW += mag
+                        }
                     }
                 }
             }
         }
 
-        val leftMean = if (leftVertW > 200.0) (leftVertSum / leftVertW).toFloat() else 0f
-        val rightMean = if (rightVertW > 200.0) (rightVertSum / rightVertW).toFloat() else 0f
-        val topMean = if (topHorizW > 200.0) (topHorizSum / topHorizW).toFloat() else 0f
-        val botMean = if (botHorizW > 200.0) (botHorizSum / botHorizW).toFloat() else 0f
+        // Extract top Hough-peak line orientation in left/right/top/bottom vanishing-point zones when collinear lines are strong
+        val leftMean = when {
+            leftHoughW > 300.0 -> (leftHoughSum / leftHoughW).toFloat()
+            leftVertW > 200.0 -> (leftVertSum / leftVertW).toFloat()
+            else -> 0f
+        }
+        val rightMean = when {
+            rightHoughW > 300.0 -> (rightHoughSum / rightHoughW).toFloat()
+            rightVertW > 200.0 -> (rightVertSum / rightVertW).toFloat()
+            else -> 0f
+        }
+        val topMean = when {
+            topHoughW > 300.0 -> (topHoughSum / topHoughW).toFloat()
+            topHorizW > 200.0 -> (topHorizSum / topHorizW).toFloat()
+            else -> 0f
+        }
+        val botMean = when {
+            botHoughW > 300.0 -> (botHoughSum / botHoughW).toFloat()
+            botHorizW > 200.0 -> (botHorizSum / botHorizW).toFloat()
+            else -> 0f
+        }
 
         // Convergence difference drives perspective correction (-60..+60)
         val rawVertPersp = ((rightMean - leftMean) * 2.2f).coerceIn(-60f, 60f)

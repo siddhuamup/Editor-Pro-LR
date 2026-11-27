@@ -6,6 +6,7 @@ import ai.onnxruntime.OrtSession
 import ai.onnxruntime.providers.NNAPIFlags
 import android.content.Context
 import android.content.res.AssetFileDescriptor
+import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -125,7 +126,17 @@ object SequentialOnnxRunner {
             var directBuffer: ByteBuffer? = null
 
             try {
-                when (source) {
+                val modelSizeBytes = when (source) {
+                    is ModelSource.BundledAsset -> source.sizeBytes
+                    is ModelSource.LocalFile -> source.file.length()
+                    ModelSource.Missing -> 0L
+                }
+                val (memOk, memInfoText) = hasEnoughMemoryForModel(modelId, modelSizeBytes, context)
+                if (!memOk) {
+                    Log.i(TAG, "Skipping native ORT [$modelId] ($memInfoText); delegating to fast deterministic fallback")
+                    onStageLog?.invoke("RAM-guarded [$modelId] ($memInfoText) — using fast fallback")
+                    lastLoadMode = "RAM-Guarded Fast Fallback"
+                } else when (source) {
                     is ModelSource.BundledAsset -> {
                         if (context != null) {
                             onStageLog?.invoke("Mapping $modelId (${source.sizeBytes / (1024 * 1024)}MB direct ByteBuffer)...")
@@ -218,7 +229,7 @@ object SequentialOnnxRunner {
         var buffer: ByteBuffer? = null
         return try {
             val env = OrtEnvironment.getEnvironment()
-            val (opts, chosenDelegate) = buildSessionOptionsWithDelegates()
+            val (opts, chosenDelegate) = buildSessionOptionsWithDelegates(context)
 
             // Preferred path: zero-copy virtual memory mapping of STORED APK asset
             try {
@@ -239,12 +250,17 @@ object SequentialOnnxRunner {
             val ortSession = env.createSession(buffer!!, opts)
             opts.close()
             Log.i(TAG, "Opened bundled ONNX [$modelId] from $assetPath via ${chosenDelegate.providerName}")
+            // Release mapped buffer handle metadata immediately; ORT owns its session state now.
+            buffer = null
+            runCatching { channel?.close() }
+            runCatching { fis?.close() }
+            runCatching { afd?.close() }
             MappedAssetSession(
                 handle = NativeOrtHandle(modelId, chosenDelegate, env, ortSession),
-                afd = afd,
-                fis = fis,
-                channel = channel,
-                buffer = buffer
+                afd = null,
+                fis = null,
+                channel = null,
+                buffer = null
             )
         } catch (t: Throwable) {
             Log.w(TAG, "Native ORT bundled asset open skipped for $modelId: ${t.message}")
@@ -258,7 +274,7 @@ object SequentialOnnxRunner {
     private fun openFromLocalFile(modelId: String, modelFile: File): NativeOrtHandle? {
         return try {
             val env = OrtEnvironment.getEnvironment()
-            val (opts, chosenDelegate) = buildSessionOptionsWithDelegates()
+            val (opts, chosenDelegate) = buildSessionOptionsWithDelegates(null)
             val ortSession = env.createSession(modelFile.absolutePath, opts)
             opts.close()
             Log.i(TAG, "Opened local ONNX [$modelId] via ${chosenDelegate.providerName}")
@@ -269,18 +285,99 @@ object SequentialOnnxRunner {
         }
     }
 
+    private fun isEmulatorEnvironment(): Boolean {
+        return try {
+            Build.FINGERPRINT.contains("generic", ignoreCase = true) ||
+                Build.FINGERPRINT.contains("emulator", ignoreCase = true) ||
+                Build.MODEL.contains("Emulator", ignoreCase = true) ||
+                Build.MODEL.contains("Android SDK built for", ignoreCase = true) ||
+                Build.HARDWARE.contains("ranchu", ignoreCase = true) ||
+                Build.HARDWARE.contains("goldfish", ignoreCase = true)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun isConstrainedMemoryDevice(context: Context?): Boolean {
+        if (isEmulatorEnvironment()) return true
+        return try {
+            val am = context?.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return false
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            mi.totalMem in 1L..(5_200L * 1024L * 1024L)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun requiredMemoryBudgetMb(modelId: String, assetSizeBytes: Long): Long {
+        return when {
+            modelId.contains("birefnet", ignoreCase = true) -> 2400L
+            modelId.contains("sd_turbo", ignoreCase = true) || modelId.contains("sdxs", ignoreCase = true) -> 1600L
+            modelId.contains("lama", ignoreCase = true) -> 1000L
+            modelId.contains("mobilesam", ignoreCase = true) -> 1050L
+            modelId.contains("depth_anything", ignoreCase = true) -> 550L
+            else -> ((assetSizeBytes / (1024L * 1024L)) * 6L).coerceIn(400L, 2000L)
+        }
+    }
+
+    private fun hasEnoughMemoryForModel(
+        modelId: String,
+        assetSizeBytes: Long,
+        context: Context?
+    ): Pair<Boolean, String> {
+        if (context == null) return true to ""
+        return try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                ?: return true to ""
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            val availMb = mi.availMem / (1024L * 1024L)
+            val totalMb = mi.totalMem / (1024L * 1024L)
+            val reqMb = requiredMemoryBudgetMb(modelId, assetSizeBytes)
+            val constrainedHeavyCpuModel = isConstrainedMemoryDevice(context) && reqMb >= 2200L
+            val tightAvail = mi.lowMemory || availMb < reqMb
+            if (constrainedHeavyCpuModel || tightAvail) {
+                false to "free=${availMb}MB total=${totalMb}MB req=${reqMb}MB lowMem=${mi.lowMemory}"
+            } else {
+                true to "free=${availMb}MB total=${totalMb}MB req=${reqMb}MB"
+            }
+        } catch (_: Throwable) {
+            true to ""
+        }
+    }
+
     /**
      * Configures native `OrtSession.SessionOptions` strictly following:
-     * QNNExecutionProvider (Qualcomm NPU) -> NNAPI -> GPU -> XNNPACK (CPU fallback).
+     * QNNExecutionProvider (Qualcomm NPU) -> NNAPI -> GPU -> XNNPACK / sequential CPU,
+     * with bounded arena/pattern memory for mobile & 4GB devices.
      */
-    private fun buildSessionOptionsWithDelegates(): Pair<OrtSession.SessionOptions, HardwareDelegate> {
+    private fun buildSessionOptionsWithDelegates(context: Context? = null): Pair<OrtSession.SessionOptions, HardwareDelegate> {
         val opts = OrtSession.SessionOptions()
-        opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        opts.setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
-        opts.setMemoryPatternOptimization(true)
+        val constrained = isConstrainedMemoryDevice(context)
+        opts.setOptimizationLevel(
+            if (constrained) OrtSession.SessionOptions.OptLevel.BASIC_OPT
+            else OrtSession.SessionOptions.OptLevel.ALL_OPT
+        )
+        opts.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
+        // Strictly minimize concurrent tensor scratchpads & weight duplication on 4GB/emulator devices
+        opts.setIntraOpNumThreads(
+            if (constrained) 1 else Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        )
+        opts.setInterOpNumThreads(1)
+        opts.setCPUArenaAllocator(!constrained)
+        opts.setMemoryPatternOptimization(!constrained)
+        runCatching { opts.addConfigEntry("session.set_denormal_as_zero", "1") }
+        runCatching { opts.addConfigEntry("session.disable_prepacking", "1") }
+        runCatching { opts.addConfigEntry("session.intra_op.allow_spinning", "0") }
+        runCatching { opts.addConfigEntry("session.inter_op.allow_spinning", "0") }
 
+        val onEmulator = isEmulatorEnvironment()
         var chosenDelegate = HardwareDelegate.XNNPACK_CPU
         for (delegate in delegatePriorityOrder) {
+            if (onEmulator && (delegate == HardwareDelegate.QNN_NPU || delegate == HardwareDelegate.NNAPI || delegate == HardwareDelegate.GPU)) {
+                continue
+            }
             val attached = when (delegate) {
                 HardwareDelegate.QNN_NPU -> runCatching {
                     opts.addQnn(mapOf("backend_path" to "libQnnHtp.so"))
@@ -299,10 +396,17 @@ object SequentialOnnxRunner {
                     opts.addConfigEntry("session.use_gpu", "1")
                     true
                 }.getOrDefault(false)
-                HardwareDelegate.XNNPACK_CPU -> runCatching {
-                    opts.addXnnpack(mapOf("intra_op_num_threads" to "4"))
-                    true
-                }.getOrDefault(true)
+                HardwareDelegate.XNNPACK_CPU -> {
+                    // Skip XNNPACK on <=5GB / emulator devices: XNNPACK repacks FP16->FP32 weights + thread scratchpads (~1.5-2.8GB spike on BiRefNet)
+                    if (constrained) {
+                        true
+                    } else {
+                        runCatching {
+                            opts.addXnnpack(mapOf("intra_op_num_threads" to "4"))
+                            true
+                        }.getOrDefault(true)
+                    }
+                }
             }
             if (attached) {
                 chosenDelegate = delegate
@@ -347,8 +451,23 @@ object SequentialOnnxRunner {
                 }
                 ortSession.run(tensors).use { result ->
                     if (result.size() <= 0) return null
-                    val raw = result.get(0).value
-                    flattenToFloatArray(raw)
+                    val onnxVal = result.get(0)
+                    if (onnxVal is OnnxTensor) {
+                        onnxVal.floatBuffer?.let { fb ->
+                            val out = FloatArray(fb.remaining())
+                            fb.get(out)
+                            return out
+                        }
+                        onnxVal.shortBuffer?.let { sb ->
+                            val count = sb.remaining()
+                            val out = FloatArray(count)
+                            for (i in 0 until count) {
+                                out[i] = halfToFloat(sb.get())
+                            }
+                            return out
+                        }
+                    }
+                    flattenToFloatArray(onnxVal.value)
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "ORT inference skipped on $modelId: ${t.message}")
@@ -362,16 +481,30 @@ object SequentialOnnxRunner {
         }
 
         private fun flattenToFloatArray(obj: Any?): FloatArray? {
-            val out = ArrayList<Float>()
-            fun collect(cur: Any?) {
+            fun countFloats(cur: Any?): Int = when (cur) {
+                is FloatArray -> cur.size
+                is ShortArray -> cur.size
+                is Array<*> -> cur.sumOf { countFloats(it) }
+                else -> 0
+            }
+            val total = countFloats(obj)
+            if (total <= 0) return null
+            val out = FloatArray(total)
+            var idx = 0
+            fun fill(cur: Any?) {
                 when (cur) {
-                    is FloatArray -> for (v in cur) out.add(v)
-                    is ShortArray -> for (h in cur) out.add(halfToFloat(h))
-                    is Array<*> -> for (elem in cur) collect(elem)
+                    is FloatArray -> {
+                        System.arraycopy(cur, 0, out, idx, cur.size)
+                        idx += cur.size
+                    }
+                    is ShortArray -> {
+                        for (h in cur) out[idx++] = halfToFloat(h)
+                    }
+                    is Array<*> -> for (elem in cur) fill(elem)
                 }
             }
-            collect(obj)
-            return if (out.isNotEmpty()) out.toFloatArray() else null
+            fill(obj)
+            return out
         }
 
         private fun halfToFloat(bits: Short): Float {

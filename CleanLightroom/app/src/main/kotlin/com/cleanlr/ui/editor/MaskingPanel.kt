@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -127,65 +128,16 @@ fun MaskRubyRedOverlay(
 
         for (sub in mask.subMasks) {
             when (sub) {
-                is SubMask.AISubject -> {
-                    // Subject silhouette: high-contrast center-weighted coverage
-                    val path = Path().apply {
-                        val centerX = canvasWidth * 0.5f
-                        val topY = canvasHeight * 0.15f
-                        val bottomY = canvasHeight * 0.90f
-                        val radiusX = canvasWidth * 0.32f
-                        moveTo(centerX, topY)
-                        cubicTo(
-                            centerX + radiusX * 0.8f, topY + canvasHeight * 0.1f,
-                            centerX + radiusX * 1.1f, topY + canvasHeight * 0.35f,
-                            centerX + radiusX, topY + canvasHeight * 0.5f
-                        )
-                        cubicTo(
-                            centerX + radiusX * 0.9f, bottomY - canvasHeight * 0.2f,
-                            centerX + radiusX * 0.7f, bottomY,
-                            centerX, bottomY
-                        )
-                        cubicTo(
-                            centerX - radiusX * 0.7f, bottomY,
-                            centerX - radiusX * 0.9f, bottomY - canvasHeight * 0.2f,
-                            centerX - radiusX, topY + canvasHeight * 0.5f
-                        )
-                        cubicTo(
-                            centerX - radiusX * 1.1f, topY + canvasHeight * 0.35f,
-                            centerX - radiusX * 0.8f, topY + canvasHeight * 0.1f,
-                            centerX, topY
-                        )
-                        close()
-                    }
-                    if (sub.isInverted) {
-                        drawRect(tint)
-                        // Inverted: clear subject region
-                        drawPath(path, Color.Transparent, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
-                    } else {
-                        drawPath(path, tint)
-                    }
-                }
-
-                is SubMask.AISky -> {
-                    // Sky region: top 40% with horizon feathering
-                    val skyBrush = Brush.verticalGradient(
-                        colors = listOf(tint, tint.copy(alpha = effectiveAlpha * 0.8f), Color.Transparent),
-                        startY = 0f,
-                        endY = canvasHeight * 0.45f
-                    )
-                    drawRect(brush = skyBrush, size = Size(canvasWidth, canvasHeight * 0.45f))
-                }
-
-                is SubMask.AIBackground -> {
-                    // Background region: full screen minus center subject ellipse
-                    drawRect(tint)
-                    val cutoutRadiusX = canvasWidth * 0.28f
-                    val cutoutRadiusY = canvasHeight * 0.35f
-                    drawOval(
-                        color = Color.Transparent,
-                        topLeft = Offset(canvasWidth * 0.5f - cutoutRadiusX, canvasHeight * 0.45f - cutoutRadiusY),
-                        size = Size(cutoutRadiusX * 2f, cutoutRadiusY * 2f),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.Clear
+                is SubMask.AISubject, is SubMask.AISky, is SubMask.AIBackground -> {
+                    // Authentic Lightroom Mobile AI Segmentation indicator:
+                    // When maskBitmap is computing, render a clean center reticle / status outline rather than fake mock shapes.
+                    val cx = canvasWidth * 0.5f
+                    val cy = canvasHeight * 0.48f
+                    drawCircle(
+                        color = tint.copy(alpha = effectiveAlpha * 0.35f),
+                        radius = 28.dp.toPx(),
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f))
                     )
                 }
 
@@ -221,7 +173,7 @@ fun MaskRubyRedOverlay(
                     val start = Offset(sub.startX * canvasWidth, sub.startY * canvasHeight)
                     val end = Offset(sub.endX * canvasWidth, sub.endY * canvasHeight)
                     val gradBrush = Brush.linearGradient(
-                        colors = listOf(tint, tint.copy(alpha = effectiveAlpha * 0.3f), Color.Transparent),
+                        colors = if (sub.isInverted) listOf(Color.Transparent, tint) else listOf(tint, Color.Transparent),
                         start = start,
                         end = end
                     )
@@ -232,16 +184,37 @@ fun MaskRubyRedOverlay(
                     val center = Offset(sub.centerX * canvasWidth, sub.centerY * canvasHeight)
                     val radius = (sub.radiusX * canvasWidth).coerceAtLeast(40f)
                     val radBrush = Brush.radialGradient(
-                        colors = listOf(tint, tint.copy(alpha = effectiveAlpha * 0.4f), Color.Transparent),
+                        colors = if (sub.isInverted) listOf(Color.Transparent, tint) else listOf(tint, Color.Transparent),
                         center = center,
                         radius = radius
                     )
                     drawRect(brush = radBrush)
                 }
 
-                is SubMask.ColorRange, is SubMask.LuminanceRange -> {
-                    // Range masks: diffuse targeted tint wash
-                    drawRect(tint.copy(alpha = effectiveAlpha * 0.7f))
+                is SubMask.ColorRange -> {
+                    // Color Range: Target eyedropper location with precision crosshair
+                    val cx = canvasWidth * 0.5f
+                    val cy = canvasHeight * 0.5f
+                    drawCircle(
+                        color = tint.copy(alpha = 0.85f),
+                        radius = 18.dp.toPx(),
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                    drawLine(tint, Offset(cx - 24.dp.toPx(), cy), Offset(cx + 24.dp.toPx(), cy), strokeWidth = 1.5.dp.toPx())
+                    drawLine(tint, Offset(cx, cy - 24.dp.toPx()), Offset(cx, cy + 24.dp.toPx()), strokeWidth = 1.5.dp.toPx())
+                }
+
+                is SubMask.LuminanceRange -> {
+                    // Luminance Range: Precision targeting indicator
+                    val cx = canvasWidth * 0.5f
+                    val cy = canvasHeight * 0.5f
+                    drawCircle(
+                        color = tint.copy(alpha = 0.85f),
+                        radius = 18.dp.toPx(),
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
                 }
             }
         }
@@ -835,6 +808,19 @@ fun MaskingSlidersPanel(
                                 onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
                             }
                         )
+                        RampedSlider(
+                            label = "Refine",
+                            value = primarySub.refine,
+                            minVal = 0f,
+                            maxVal = 100f,
+                            defaultValue = 50f,
+                            isBipolar = false,
+                            onValueChange = { refVal ->
+                                val updatedSub = primarySub.copy(refine = refVal)
+                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
+                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                            }
+                        )
                         HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp, modifier = Modifier.padding(vertical = 4.dp))
                     }
                 }
@@ -870,6 +856,31 @@ fun MaskingSlidersPanel(
                                 )
                             }
                         }
+                        val hues = if (primarySub.sampledHues.isNotEmpty()) primarySub.sampledHues else listOf(primarySub.targetHue)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Samples (${hues.size}/5)", color = Color(0xFFB4B4BA), fontSize = 11.sp)
+                            hues.forEachIndexed { idx, hue ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.hsv(hue.coerceIn(0f, 359f), 0.85f, 0.95f))
+                                        .border(1.2.dp, Color.White, CircleShape)
+                                        .clickable {
+                                            if (hues.size > 1) {
+                                                val updated = hues.toMutableList().apply { removeAt(idx) }
+                                                val updatedSub = primarySub.copy(sampledHues = updated, targetHue = updated.last())
+                                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
+                                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                            }
+                                        }
+                                )
+                            }
+                        }
                         RampedSlider(
                             label = "Target Hue",
                             value = primarySub.targetHue,
@@ -878,13 +889,16 @@ fun MaskingSlidersPanel(
                             defaultValue = 210f,
                             isBipolar = false,
                             onValueChange = { hue ->
-                                val updatedSub = primarySub.copy(targetHue = hue)
+                                val updatedSub = primarySub.copy(
+                                    targetHue = hue,
+                                    sampledHues = if (primarySub.sampledHues.size <= 1) listOf(hue) else primarySub.sampledHues.dropLast(1) + hue
+                                )
                                 val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
                                 onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
                             }
                         )
                         RampedSlider(
-                            label = "Refine / Tolerance",
+                            label = "Tolerance",
                             value = primarySub.hueTolerance,
                             minVal = 5f,
                             maxVal = 90f,
@@ -892,6 +906,19 @@ fun MaskingSlidersPanel(
                             isBipolar = false,
                             onValueChange = { tol ->
                                 val updatedSub = primarySub.copy(hueTolerance = tol)
+                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
+                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                            }
+                        )
+                        RampedSlider(
+                            label = "Refine",
+                            value = primarySub.refine,
+                            minVal = 0f,
+                            maxVal = 100f,
+                            defaultValue = 50f,
+                            isBipolar = false,
+                            onValueChange = { refVal ->
+                                val updatedSub = primarySub.copy(refine = refVal)
                                 val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
                                 onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
                             }
@@ -1073,6 +1100,68 @@ fun MaskingSlidersPanel(
                         )
                     }
                 )
+
+                // Local Tone Curve (matches Lightroom v11.8.15 per-mask Tone Curve)
+                var showLocalCurve by remember(activeLayer.id) { mutableStateOf(false) }
+                val hasLocalCurve = activeLayer.curves != com.cleanlr.model.ToneCurves.default()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (showLocalCurve) Color(0xFF28282C) else Color(0xFF1E1E21))
+                        .border(0.8.dp, if (hasLocalCurve) SpectrumBlue else Color(0xFF333338), RoundedCornerShape(8.dp))
+                        .clickable { showLocalCurve = !showLocalCurve }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_curve),
+                            contentDescription = "Local Tone Curve",
+                            tint = if (hasLocalCurve) SpectrumBlue else Color(0xFFB0B0B6),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (hasLocalCurve) "Tone Curve (Modified)" else "Tone Curve",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (hasLocalCurve) {
+                            Text(
+                                text = "Reset",
+                                color = SpectrumBlue,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable {
+                                    onUpdateLayerAdjustments(
+                                        activeLayer.copy(curves = com.cleanlr.model.ToneCurves.default())
+                                    )
+                                }
+                            )
+                        }
+                        Text(
+                            text = if (showLocalCurve) "Hide" else "Edit",
+                            color = Color(0xFF8E8E94),
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+                if (showLocalCurve) {
+                    com.cleanlr.ui.components.ToneCurveWidget(
+                        curves = activeLayer.curves,
+                        onCurveChanged = { nextCurves ->
+                            onUpdateLayerAdjustments(activeLayer.copy(curves = nextCurves))
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                    )
+                }
             }
 
             LocalAdjustmentCategory.COLOR -> {
@@ -1211,6 +1300,75 @@ fun MaskingSlidersPanel(
                             )
                             .border(1.dp, Color(0xFF555555), CircleShape)
                     )
+                }
+
+                // Local Color Mixer (HSL), Point Color & Color Grading sub-tabs
+                var localColorSubMode by remember(activeLayer.id) { mutableStateOf("Basic") }
+                val hasHslOrPoint = activeLayer.hslAdjustments != com.cleanlr.model.HslAdjustments.default() ||
+                    activeLayer.pointColorAdjustments != com.cleanlr.model.PointColorAdjustments.default()
+                val hasGrading = activeLayer.colorGrading != com.cleanlr.model.ColorGrading.default()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF1A1A1D))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("Basic", "Mix / Point", "Grading").forEach { tabName ->
+                        val selected = localColorSubMode == tabName
+                        val modified = when (tabName) {
+                            "Mix / Point" -> hasHslOrPoint
+                            "Grading" -> hasGrading
+                            else -> false
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (selected) Color(0xFF333339) else Color.Transparent)
+                                .clickable { localColorSubMode = tabName }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (modified) "$tabName •" else tabName,
+                                color = when {
+                                    selected -> Color.White
+                                    modified -> SpectrumBlue
+                                    else -> Color(0xFF9A9AA0)
+                                },
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                when (localColorSubMode) {
+                    "Mix / Point" -> {
+                        com.cleanlr.ui.components.HslMixerPanel(
+                            hsl = activeLayer.hslAdjustments,
+                            onHslChanged = { nextHsl ->
+                                onUpdateLayerAdjustments(activeLayer.copy(hslAdjustments = nextHsl))
+                            },
+                            pointColor = activeLayer.pointColorAdjustments,
+                            onPointColorChanged = { nextPt ->
+                                onUpdateLayerAdjustments(activeLayer.copy(pointColorAdjustments = nextPt))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    "Grading" -> {
+                        com.cleanlr.ui.components.ColorGradingWheelWidget(
+                            colorGrading = activeLayer.colorGrading,
+                            onColorGradingChanged = { nextCg ->
+                                onUpdateLayerAdjustments(activeLayer.copy(colorGrading = nextCg))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
 

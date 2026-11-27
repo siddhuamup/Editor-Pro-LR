@@ -74,6 +74,114 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         return storage.remove(assetId) != null
     }
 
+    fun saveVersions(assetId: String, versions: List<com.cleanlr.version.NamedVersion>) {
+        context?.let { ctx ->
+            try {
+                val dir = java.io.File(ctx.filesDir, "versions")
+                if (!dir.exists()) dir.mkdirs()
+                java.io.File(dir, "$assetId.json").writeText(json.encodeToString(versions))
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun loadVersions(assetId: String): List<com.cleanlr.version.NamedVersion>? {
+        val ctx = context ?: return null
+        return try {
+            val file = java.io.File(ctx.filesDir, "versions/$assetId.json")
+            if (file.exists()) {
+                json.decodeFromString<List<com.cleanlr.version.NamedVersion>>(file.readText())
+            } else null
+        } catch (_: Exception) { null }
+    }
+
+    fun saveRetouchedBitmap(assetId: String, bitmap: android.graphics.Bitmap) {
+        context?.let { ctx ->
+            try {
+                val dir = java.io.File(ctx.filesDir, "retouched")
+                if (!dir.exists()) dir.mkdirs()
+                java.io.File(dir, "$assetId.png").outputStream().use { out ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun loadRetouchedBitmap(assetId: String): android.graphics.Bitmap? {
+        val ctx = context ?: return null
+        return try {
+            val file = java.io.File(ctx.filesDir, "retouched/$assetId.png")
+            if (file.exists()) android.graphics.BitmapFactory.decodeFile(file.absolutePath) else null
+        } catch (_: Exception) { null }
+    }
+
+    fun deleteRetouchedBitmap(assetId: String) {
+        context?.let { ctx ->
+            try {
+                java.io.File(ctx.filesDir, "retouched/$assetId.png").delete()
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun saveLastEditedRecipe(sourceKey: String, recipe: EditRecipe) {
+        context?.let { ctx ->
+            try {
+                val dir = java.io.File(ctx.filesDir, "recipes")
+                if (!dir.exists()) dir.mkdirs()
+                val wrapper = "$sourceKey|${json.encodeToString(recipe)}"
+                java.io.File(dir, "last_edited_previous.txt").writeText(wrapper)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun loadLastEditedRecipe(currentKey: String): EditRecipe? {
+        val ctx = context ?: return null
+        return try {
+            val file = java.io.File(ctx.filesDir, "recipes/last_edited_previous.txt")
+            if (!file.exists()) return null
+            val content = file.readText()
+            val sep = content.indexOf('|')
+            if (sep <= 0) return null
+            val key = content.substring(0, sep)
+            val jsonStr = content.substring(sep + 1)
+            val parsed = json.decodeFromString<EditRecipe>(jsonStr)
+            if (key == currentKey) parsed else parsed
+        } catch (_: Exception) { null }
+    }
+
+    fun saveAssetMeta(assetKey: String, rating: Int, flagName: String) {
+        context?.let { ctx ->
+            try {
+                val prefs = ctx.getSharedPreferences("cleanlr_asset_meta", android.content.Context.MODE_PRIVATE)
+                prefs.edit().putString(assetKey, "$rating|$flagName").apply()
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun loadAssetMeta(assetKey: String): Pair<Int, String> {
+        val ctx = context ?: return 0 to "NONE"
+        return try {
+            val prefs = ctx.getSharedPreferences("cleanlr_asset_meta", android.content.Context.MODE_PRIVATE)
+            val raw = prefs.getString(assetKey, null) ?: return 0 to "NONE"
+            val parts = raw.split('|')
+            val rating = parts.getOrNull(0)?.toIntOrNull() ?: 0
+            val flag = parts.getOrNull(1) ?: "NONE"
+            rating to flag
+        } catch (_: Exception) { 0 to "NONE" }
+    }
+
+    fun getDiskCacheSizeBytes(): Long {
+        val ctx = context ?: return 0L
+        fun dirSize(f: java.io.File): Long =
+            if (!f.exists()) 0L else if (f.isFile) f.length() else (f.listFiles()?.sumOf { dirSize(it) } ?: 0L)
+        return dirSize(ctx.cacheDir) + dirSize(java.io.File(ctx.filesDir, "retouched"))
+    }
+
+    fun clearDiskCaches() {
+        context?.let { ctx ->
+            ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+        }
+    }
+
     fun hasRecipe(assetId: String): Boolean = storage.containsKey(assetId)
 
     fun getLastUpdated(assetId: String): Long? = timestampMap[assetId]

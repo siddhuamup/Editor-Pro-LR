@@ -445,26 +445,35 @@ fun ToneCurveWidget(
                 val innerW = w - inset * 2f
                 val innerH = h - inset * 2f
 
-                // Tip 165: Background Histogram inside Curve Box (alpha = 0.18f)
-                val histBins = when (selectedChannel) {
-                    CurveChannel.RGB -> histogramData.lumaBins
-                    CurveChannel.RED -> histogramData.redBins
-                    CurveChannel.GREEN -> histogramData.greenBins
-                    CurveChannel.BLUE -> histogramData.blueBins
-                }
-                if (histBins.isNotEmpty()) {
-                    val maxHist = max(1, histBins.maxOrNull() ?: 1).toFloat()
+                // Tip 165: Background Histogram inside Curve Box (composite R/G/B + luma overlay)
+                fun drawBinsPath(bins: IntArray, tint: Color, fillAlpha: Float) {
+                    if (bins.isEmpty()) return
+                    val maxHist = max(1, bins.maxOrNull() ?: 1).toFloat()
                     val histPath = Path()
                     histPath.moveTo(inset, inset + innerH)
                     for (i in 0..255 step 2) {
                         val px = inset + (i / 255f) * innerW
-                        val norm = (histBins[i] / maxHist).coerceIn(0f, 1f)
+                        val norm = (bins[i] / maxHist).coerceIn(0f, 1f)
                         val py = inset + innerH - (norm * innerH * 0.70f)
                         histPath.lineTo(px, py)
                     }
                     histPath.lineTo(inset + innerW, inset + innerH)
                     histPath.close()
-                    drawPath(histPath, color = selectedChannel.color.copy(alpha = 0.14f))
+                    drawPath(histPath, color = tint.copy(alpha = fillAlpha))
+                }
+                if (selectedChannel == CurveChannel.RGB) {
+                    drawBinsPath(histogramData.redBins, Color(0xFFE53935), 0.14f)
+                    drawBinsPath(histogramData.greenBins, Color(0xFF43A047), 0.14f)
+                    drawBinsPath(histogramData.blueBins, Color(0xFF1E88E5), 0.14f)
+                    drawBinsPath(histogramData.lumaBins, Color.White, 0.12f)
+                } else {
+                    val histBins = when (selectedChannel) {
+                        CurveChannel.RGB -> histogramData.lumaBins
+                        CurveChannel.RED -> histogramData.redBins
+                        CurveChannel.GREEN -> histogramData.greenBins
+                        CurveChannel.BLUE -> histogramData.blueBins
+                    }
+                    drawBinsPath(histBins, selectedChannel.color, 0.16f)
                 }
 
                 // Tip 173: Diagonal Baseline Ticks & Quarter Grid

@@ -61,7 +61,8 @@ class MainActivity : ComponentActivity() {
                 } else if (isEditorVisible) {
                     EditorScreen(
                         viewModel = viewModel,
-                        onBack = { isEditorVisible = false }
+                        onBack = { isEditorVisible = false },
+                        onOpenCamera = { isCameraVisible = true }
                     )
                 } else {
                     LightroomLibraryScreen(

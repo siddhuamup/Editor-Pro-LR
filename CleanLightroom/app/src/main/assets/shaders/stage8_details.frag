@@ -17,14 +17,20 @@ uniform float uSharpenDetail;     // 0.0 to 1.0 (Tip 324)
 uniform float uSharpenMasking;    // 0.0 to 1.0 (edge masking threshold)
 uniform int uAltClippingMode;     // 3 = Sharpen Masking B&W edge overlay preview
 
-// Noise Reduction parameters (Tip 294)
+// Noise Reduction parameters (Tip 294 & full 6 sub-sliders)
 uniform float uLuminanceNoise;    // 0.0 to 1.0
+uniform float uLuminanceDetail;   // 0.0 to 1.0 (default 0.5)
+uniform float uLuminanceContrast; // 0.0 to 1.0 (default 0.0)
 uniform float uColorNoise;        // 0.0 to 1.0
+uniform float uColorDetail;       // 0.0 to 1.0 (default 0.5)
+uniform float uColorSmoothness;   // 0.0 to 1.0 (default 0.5)
 
 // Vignette parameters
 uniform float uVignetteAmount;    // -1.0 to +1.0 (-100 to +100)
 uniform float uVignetteMidpoint;  // 0.0 to 1.0 (default 0.5)
 uniform float uVignetteFeather;   // 0.0 to 1.0 (default 0.5)
+uniform float uVignetteRoundness; // -1.0 to +1.0 (default 0.0)
+uniform float uVignetteHighlights;// 0.0 to 1.0 (default 0.0)
 
 // Film Grain parameters
 uniform float uGrainAmount;       // 0.0 to 1.0 (0 to 100)
@@ -49,16 +55,23 @@ void main() {
     vec3 color = centerColor;
 
     // -------------------------------------------------------------------------
-    // 0. Edge-Preserving Bilateral Filter for Noise Reduction (Tip 294 & 314)
-    // Runs before sharpening: First chroma noise reduction, then luma noise reduction.
+    // 0. Edge-Preserving Bilateral Filter for Noise Reduction (All 6 sub-sliders)
+    // Runs before sharpening: separates luma & chroma channels cleanly.
     // -------------------------------------------------------------------------
     if (uLuminanceNoise > 0.001 || uColorNoise > 0.001) {
         float centerLuma = getProPhotoLuma(centerColor);
-        float lumaSigma = max(uLuminanceNoise * 0.25, 0.001);
-        float colorSigma = max(uColorNoise * 0.35, 0.001);
+        vec3 centerChroma = centerColor - vec3(centerLuma);
 
-        vec3 accumColor = centerColor;
-        float totalWeight = 1.0;
+        // Luminance Detail tightens photometric edge threshold & restores high-freq luma texture
+        float lumaSigma = max(uLuminanceNoise * mix(0.32, 0.14, uLuminanceDetail), 0.001);
+        // Color Detail & Smoothness govern chromatic kernel radius and bilateral spread
+        float colorSigma = max(uColorNoise * mix(0.22, 0.45, 1.0 - uColorDetail * 0.65) * (0.75 + uColorSmoothness * 0.75), 0.001);
+        float chromaRadius = 1.5 + uColorSmoothness * 2.0;
+
+        float lumaAccum = centerLuma;
+        float lumaWeightSum = 1.0;
+        vec3 chromaAccum = centerChroma;
+        float chromaWeightSum = 1.0;
 
         vec2 offsets[8] = vec2[8](
             vec2(-1.0, -1.0), vec2(0.0, -1.0), vec2(1.0, -1.0),
@@ -67,31 +80,39 @@ void main() {
         );
 
         for (int i = 0; i < 8; i++) {
-            vec2 sampleCoord = vTexCoord + offsets[i] * uTexelSize * 1.5;
-            vec3 neighbor = texture(uInputTexture, sampleCoord).rgb;
-            float neighborLuma = getProPhotoLuma(neighbor);
-
-            // Photometric range distance
+            vec3 nbL = texture(uInputTexture, vTexCoord + offsets[i] * uTexelSize * 1.5).rgb;
+            float neighborLuma = getProPhotoLuma(nbL);
             float dLuma = abs(neighborLuma - centerLuma);
-            float dColor = distance(neighbor, centerColor);
+            float wLuma = exp(-(dLuma * dLuma) / (2.0 * lumaSigma * lumaSigma)) * step(0.001, uLuminanceNoise);
+            lumaAccum += neighborLuma * wLuma;
+            lumaWeightSum += wLuma;
 
-            float wLuma = exp(-(dLuma * dLuma) / (2.0 * lumaSigma * lumaSigma));
-            float wColor = exp(-(dColor * dColor) / (2.0 * colorSigma * colorSigma));
-            float w = mix(1.0, wLuma, step(0.001, uLuminanceNoise)) * mix(1.0, wColor, step(0.001, uColorNoise));
-
-            accumColor += neighbor * w;
-            totalWeight += w;
+            vec3 nbC = texture(uInputTexture, vTexCoord + offsets[i] * uTexelSize * chromaRadius).rgb;
+            float nbCLuma = getProPhotoLuma(nbC);
+            vec3 nbChroma = nbC - vec3(nbCLuma);
+            float dColor = distance(nbC, centerColor);
+            float wColor = exp(-(dColor * dColor) / (2.0 * colorSigma * colorSigma)) * step(0.001, uColorNoise);
+            chromaAccum += nbChroma * wColor;
+            chromaWeightSum += wColor;
         }
 
-        color = accumColor / totalWeight;
+        float denoisedLuma = mix(centerLuma, lumaAccum / lumaWeightSum, clamp(uLuminanceNoise * 1.2, 0.0, 1.0));
+        // Restore luma detail & contrast
+        denoisedLuma += (centerLuma - denoisedLuma) * uLuminanceDetail * 0.45;
+        if (uLuminanceContrast > 0.001) {
+            float contrastCurve = (denoisedLuma - 0.5) * (1.0 + uLuminanceContrast * 0.35 * uLuminanceNoise) + 0.5;
+            denoisedLuma = max(contrastCurve, 0.0);
+        }
+        vec3 denoisedChroma = chromaAccum / chromaWeightSum;
+        color = max(vec3(denoisedLuma) + denoisedChroma, vec3(0.0));
     }
 
     // -------------------------------------------------------------------------
-    // 1. Unsharp Mask Sharpening with Edge Masking & Detail Control (Tips 44, 324)
+    // 1. Unsharp Mask Sharpening & 4-Mode Alt-Preview (works even at Amount == 0!)
     // -------------------------------------------------------------------------
-    if (uSharpenAmount > 0.001) {
-        vec2 r = uTexelSize * uSharpenRadius;
-        
+    if (uSharpenAmount > 0.001 || (uAltClippingMode >= 3 && uAltClippingMode <= 6)) {
+        vec2 r = uTexelSize * max(uSharpenRadius, 0.5);
+
         // 9-tap Gaussian blur approximation
         vec3 tapTL = texture(uInputTexture, vTexCoord + vec2(-r.x, -r.y)).rgb;
         vec3 tapTC = texture(uInputTexture, vTexCoord + vec2( 0.0, -r.y)).rgb;
@@ -116,23 +137,45 @@ void main() {
             edgeMask = smoothstep(threshold * 0.5, threshold * 1.5, edgeStrength);
         }
 
-        // Lightroom Alt-Masking Overlay: High-contrast black & white edge visualization
+        float detailGain = 1.0 + uSharpenDetail * 0.50;
+        vec3 sharpened = color + highPass * (uSharpenAmount * edgeMask * detailGain);
+
         if (uAltClippingMode == 3) {
-            fragColor = vec4(vec3(edgeMask), 1.0);
+            // Black & White Edge Masking Preview (works even if uSharpenAmount == 0!)
+            float previewMask = (uSharpenMasking <= 0.001) ? smoothstep(0.005, 0.04, edgeStrength) : edgeMask;
+            fragColor = vec4(vec3(previewMask), 1.0);
+            return;
+        } else if (uAltClippingMode == 4) {
+            // Amount Preview: Desaturated luminance sharpening visualization
+            float gLuma = getProPhotoLuma(sharpened);
+            fragColor = vec4(vec3(gLuma), 1.0);
+            return;
+        } else if (uAltClippingMode == 5) {
+            // Radius Preview: 50% Neutral Gray Halo Relief
+            float hpLuma = getProPhotoLuma(highPass) * 4.0 + 0.5;
+            fragColor = vec4(vec3(clamp(hpLuma, 0.0, 1.0)), 1.0);
+            return;
+        } else if (uAltClippingMode == 6) {
+            // Detail Preview: High-frequency micro-texture isolation
+            float detLuma = clamp(0.5 + getProPhotoLuma(highPass) * (3.0 + uSharpenDetail * 4.0), 0.0, 1.0);
+            fragColor = vec4(vec3(detLuma), 1.0);
             return;
         }
 
-        // Tip 324: Detail slider enhances high-frequency micro textures
-        float detailGain = 1.0 + uSharpenDetail * 0.50;
-        color += highPass * (uSharpenAmount * edgeMask * detailGain);
+        if (uSharpenAmount > 0.001) {
+            color = sharpened;
+        }
     }
 
     // -------------------------------------------------------------------------
-    // 2. Cosmetic Vignette Falloff with Highlight Priority (Tip 306)
+    // 2. Cosmetic Vignette Falloff with Roundness & Highlight Recovery (Tips 306)
     // -------------------------------------------------------------------------
     if (abs(uVignetteAmount) > 0.001) {
         vec2 centeredCoord = (vTexCoord - vec2(0.5, 0.5));
-        float r = length(centeredCoord) * 1.41421356;
+        // Roundness [-1..+1]: -1 -> square-ish rectangle (L4/L6), 0 -> squircle (2.4), +1 -> pure circle (L2)
+        float exponent = mix(4.2, 2.0, clamp((uVignetteRoundness + 1.0) * 0.5, 0.0, 1.0));
+        vec2 normP = abs(centeredCoord) * 2.0;
+        float r = pow(pow(normP.x, exponent) + pow(normP.y, exponent), 1.0 / exponent);
 
         float halfFeather = max(uVignetteFeather * 0.45, 0.05);
         float inner = clamp(uVignetteMidpoint - halfFeather, 0.0, 0.95);
@@ -141,10 +184,11 @@ void main() {
         float falloff = smoothstep(inner, outer, r);
         float gain = 1.0 - uVignetteAmount * falloff;
 
-        // Tip 306: Highlight priority preservation so specular lights don't crush to gray
+        // Highlight priority recovery slider (0..1) preserves specular highlights in darkened corners
         float luma = getProPhotoLuma(color);
-        float highlightPreservation = 1.0 - smoothstep(0.75, 1.0, luma) * 0.5;
-        color *= max(mix(1.0, gain, highlightPreservation), 0.0);
+        float hiWeight = 0.25 + clamp(uVignetteHighlights, 0.0, 1.0) * 0.75;
+        float highlightPreservation = 1.0 - smoothstep(0.55, 1.0, luma) * hiWeight;
+        color *= max(mix(1.0, gain, clamp(highlightPreservation, 0.0, 1.0)), 0.0);
     }
 
     // -------------------------------------------------------------------------

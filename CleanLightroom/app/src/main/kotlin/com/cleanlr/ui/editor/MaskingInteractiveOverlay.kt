@@ -109,6 +109,7 @@ fun EditorMaskingOverlayHost(
                 },
                 onBrushPoint = { nx, ny, isNew -> viewModel.appendMaskBrushPoint(nx, ny, isNew) },
                 onColorSample = { nx, ny -> viewModel.sampleColorRangeAt(nx, ny) },
+                onColorRegionSample = { x0, y0, x1, y1 -> viewModel.sampleColorRangeRegion(x0, y0, x1, y1) },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -133,8 +134,15 @@ fun EditorMaskingOverlayHost(
                 onColorToleranceChange = { tol ->
                     viewModel.updateActiveSubMask { if (it is SubMask.ColorRange) it.copy(hueTolerance = tol) else it }
                 },
+                onColorRefineChange = { refVal ->
+                    viewModel.updateActiveSubMask { if (it is SubMask.ColorRange) it.copy(refine = refVal) else it }
+                },
+                onRemoveColorSwatch = { idx -> viewModel.removeColorRangeSwatch(idx) },
                 onLumaRangeChange = { mn, mx ->
                     viewModel.updateActiveSubMask { if (it is SubMask.LuminanceRange) it.copy(minLuminance = mn, maxLuminance = mx) else it }
+                },
+                onLumaRefineChange = { refVal ->
+                    viewModel.updateActiveSubMask { if (it is SubMask.LuminanceRange) it.copy(refine = refVal) else it }
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -350,6 +358,7 @@ private fun InteractiveMaskOverlayCanvas(
     onRadialGradientDrag: (Float, Float, Float, Float) -> Unit,
     onBrushPoint: (Float, Float, Boolean) -> Unit,
     onColorSample: (Float, Float) -> Unit,
+    onColorRegionSample: (Float, Float, Float, Float) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val curCrop by rememberUpdatedState(crop)
@@ -358,9 +367,11 @@ private fun InteractiveMaskOverlayCanvas(
     val curOnRadial by rememberUpdatedState(onRadialGradientDrag)
     val curOnBrush by rememberUpdatedState(onBrushPoint)
     val curOnColor by rememberUpdatedState(onColorSample)
+    val curOnColorRegion by rememberUpdatedState(onColorRegionSample)
 
     var activeBrushCursor by remember { mutableStateOf<Offset?>(null) }
     var colorPickerNorm by remember(mask.id) { mutableStateOf(Offset(0.5f, 0.5f)) }
+    var colorRegionDragRect by remember(mask.id, activeSubMask?.id) { mutableStateOf<List<Float>?>(null) }
     // Drag target for interactive gradient handles: 0=none, 1=center, 2=start/top, 3=end/bottom, 4=left, 5=right
     var dragTarget by remember { mutableIntStateOf(0) }
     var dragStartOffset by remember { mutableStateOf(Offset.Zero) }
@@ -441,7 +452,7 @@ private fun InteractiveMaskOverlayCanvas(
                             }
                             is SubMask.ColorRange -> {
                                 colorPickerNorm = Offset(nx, ny)
-                                curOnColor(nx, ny)
+                                colorRegionDragRect = listOf(nx, ny, nx, ny)
                             }
                             else -> Unit
                         }
@@ -493,16 +504,30 @@ private fun InteractiveMaskOverlayCanvas(
                             }
                             is SubMask.ColorRange -> {
                                 colorPickerNorm = Offset(nx, ny)
-                                curOnColor(nx, ny)
+                                colorRegionDragRect = listOf(dragStartOffset.x, dragStartOffset.y, nx, ny)
                             }
                             else -> Unit
                         }
                     },
                     onDragEnd = {
+                        val dragBox = colorRegionDragRect
+                        if (curSub is SubMask.ColorRange && dragBox != null && dragBox.size == 4) {
+                            val x0 = min(dragBox[0], dragBox[2])
+                            val y0 = min(dragBox[1], dragBox[3])
+                            val x1 = max(dragBox[0], dragBox[2])
+                            val y1 = max(dragBox[1], dragBox[3])
+                            if ((x1 - x0) > 0.025f || (y1 - y0) > 0.025f) {
+                                curOnColorRegion(x0, y0, x1, y1)
+                            } else {
+                                curOnColor(colorPickerNorm.x, colorPickerNorm.y)
+                            }
+                        }
+                        colorRegionDragRect = null
                         activeBrushCursor = null
                         dragTarget = 0
                     },
                     onDragCancel = {
+                        colorRegionDragRect = null
                         activeBrushCursor = null
                         dragTarget = 0
                     }
@@ -684,6 +709,21 @@ private fun InteractiveMaskOverlayCanvas(
                 }
 
                 is SubMask.ColorRange -> {
+                    val box = colorRegionDragRect ?: sub.sampleRect
+                    if (box != null && box.size == 4) {
+                        val x0 = disp.left + min(box[0], box[2]) * disp.width
+                        val y0 = disp.top + min(box[1], box[3]) * disp.height
+                        val x1 = disp.left + max(box[0], box[2]) * disp.width
+                        val y1 = disp.top + max(box[1], box[3]) * disp.height
+                        if (x1 - x0 > 6f && y1 - y0 > 6f) {
+                            drawRect(
+                                color = Color.White.copy(alpha = 0.9f),
+                                topLeft = Offset(x0, y0),
+                                size = Size(x1 - x0, y1 - y0),
+                                style = Stroke(width = 1.6.dp.toPx(), pathEffect = dashEffect)
+                            )
+                        }
+                    }
                     val c = Offset(disp.left + colorPickerNorm.x * disp.width, disp.top + colorPickerNorm.y * disp.height)
                     val sampledHueColor = Color.hsv(sub.targetHue.coerceIn(0f, 359f), 0.85f, 0.95f)
                     drawCircle(Color.Black.copy(alpha = 0.5f), radius = 22.dp.toPx(), center = c, style = Stroke(4.dp.toPx()))
@@ -737,7 +777,10 @@ private fun ActiveSubMaskMiniControls(
     onToggleBrushErase: () -> Unit,
     onRadialFeatherChange: (Float) -> Unit,
     onColorToleranceChange: (Float) -> Unit,
+    onColorRefineChange: (Float) -> Unit = {},
+    onRemoveColorSwatch: (Int) -> Unit = {},
     onLumaRangeChange: (Float, Float) -> Unit,
+    onLumaRefineChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember(subMask.id) { mutableStateOf(false) }
@@ -838,7 +881,22 @@ private fun ActiveSubMaskMiniControls(
                         Text("Color Range", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
                         Text("Done", color = Color(0xFF38A9FF), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
                     }
-                    MiniInlineSlider("Refine", subMask.hueTolerance, 5f..90f, onColorToleranceChange)
+                    val hues = if (subMask.sampledHues.isNotEmpty()) subMask.sampledHues else listOf(subMask.targetHue)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        hues.forEachIndexed { idx, hue ->
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.hsv(hue.coerceIn(0f, 359f), 0.85f, 0.95f))
+                                    .border(1.dp, Color.White, CircleShape)
+                                    .clickable { onRemoveColorSwatch(idx) }
+                            )
+                        }
+                        Text("${hues.size}/5", color = Color(0xFFA0A0A8), fontSize = 10.sp)
+                    }
+                    MiniInlineSlider("Tolerance", subMask.hueTolerance, 5f..90f, onColorToleranceChange)
+                    MiniInlineSlider("Refine", subMask.refine, 0f..100f, onColorRefineChange)
                 }
                 is SubMask.LuminanceRange -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -851,6 +909,7 @@ private fun ActiveSubMaskMiniControls(
                     MiniInlineSlider("Max", subMask.maxLuminance, 5f..100f) { mx ->
                         onLumaRangeChange(min(subMask.minLuminance, mx - 5f), mx)
                     }
+                    MiniInlineSlider("Refine", subMask.refine, 0f..100f, onLumaRefineChange)
                 }
                 else -> Unit
             }

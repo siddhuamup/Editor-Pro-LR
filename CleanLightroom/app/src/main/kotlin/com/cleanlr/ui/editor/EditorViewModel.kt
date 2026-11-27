@@ -127,19 +127,34 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _recipe = MutableStateFlow(EditRecipe())
     val recipe: StateFlow<EditRecipe> = _recipe.asStateFlow()
 
-    init {
-        com.cleanlr.preset.MinedPresetLibrary.init(application.applicationContext)
-        val saved = documentStore.loadRecipe("current_photo")
-        if (saved != null) {
-            _recipe.value = saved
-        }
-    }
-
     private val _bitmap = MutableStateFlow<Bitmap?>(null)
     val bitmap: StateFlow<Bitmap?> = _bitmap.asStateFlow()
 
     private val _sourceUri = MutableStateFlow<Uri?>(null)
     val sourceUri: StateFlow<Uri?> = _sourceUri.asStateFlow()
+
+    fun currentPhotoKey(): String = getRecipeKey(_sourceUri?.value)
+
+    fun getRecipeKey(uri: Uri?): String {
+        if (uri == null) return "current_photo"
+        val uriStr = uri.toString()
+        return try {
+            val md = java.security.MessageDigest.getInstance("MD5")
+            val bytes = md.digest(uriStr.toByteArray())
+            "photo_" + bytes.joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) {
+            "photo_" + uriStr.hashCode().toUInt().toString(16)
+        }
+    }
+
+    init {
+        com.cleanlr.preset.MinedPresetLibrary.init(application.applicationContext)
+        val initialKey = currentPhotoKey()
+        val saved = documentStore.loadRecipe(initialKey) ?: documentStore.loadRecipe("current_photo")
+        if (saved != null) {
+            _recipe.value = saved
+        }
+    }
 
     // Tips 83, 98: Photo EXIF Metadata
     private val _photoExif = MutableStateFlow<PhotoExifInfo?>(null)
@@ -328,6 +343,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _detectObjectsRemove = MutableStateFlow(false)
     val detectObjectsRemove: StateFlow<Boolean> = _detectObjectsRemove.asStateFlow()
 
+    private val _removeShadows = MutableStateFlow(true)
+    val removeShadows: StateFlow<Boolean> = _removeShadows.asStateFlow()
+
     private val _isRefineEraseMode = MutableStateFlow(false)
     val isRefineEraseMode: StateFlow<Boolean> = _isRefineEraseMode.asStateFlow()
 
@@ -348,6 +366,27 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _opticalBlurPack = MutableStateFlow<com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack?>(null)
     val opticalBlurPack: StateFlow<com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack?> = _opticalBlurPack.asStateFlow()
 
+    private val _depthHistogramBins = MutableStateFlow<FloatArray?>(null)
+    val depthHistogramBins: StateFlow<FloatArray?> = _depthHistogramBins.asStateFlow()
+
+    private val _pointColorVisualize = MutableStateFlow(false)
+    val pointColorVisualize: StateFlow<Boolean> = _pointColorVisualize.asStateFlow()
+
+    private val _isPointColorSampling = MutableStateFlow(false)
+    val isPointColorSampling: StateFlow<Boolean> = _isPointColorSampling.asStateFlow()
+
+    private val _removeVariations = MutableStateFlow<List<Bitmap>>(emptyList())
+    val removeVariations: StateFlow<List<Bitmap>> = _removeVariations.asStateFlow()
+
+    private val _selectedVariationIndex = MutableStateFlow(0)
+    val selectedVariationIndex: StateFlow<Int> = _selectedVariationIndex.asStateFlow()
+
+    private val _lastEditedRecipe = MutableStateFlow<EditRecipe?>(documentStore.loadLastEditedRecipe(""))
+    val lastEditedRecipe: StateFlow<EditRecipe?> = _lastEditedRecipe.asStateFlow()
+
+    private val _isGeneratingReplay = MutableStateFlow(false)
+    val isGeneratingReplay: StateFlow<Boolean> = _isGeneratingReplay.asStateFlow()
+
     private val _opticalStageStatus = MutableStateFlow<String?>(null)
     val opticalStageStatus: StateFlow<String?> = _opticalStageStatus.asStateFlow()
 
@@ -361,6 +400,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     val canRedo = historyManager.canRedo
 
     init {
+        val savedClipboard = documentStore.loadRecipe("clipboard_recipe")
+        if (savedClipboard != null) {
+            _clipboardRecipe.value = savedClipboard
+        }
         // Register FLUX.1 Fill provider if already configured in SharedPreferences
         val savedCfg = _genAiConfig.value
         if (savedCfg.isReady) {
@@ -527,17 +570,57 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         Bitmap.createBitmap(rawDecoded, 0, 0, rawDecoded.width, rawDecoded.height, matrix, true)
                     } else rawDecoded
 
-                    _bitmap.value = finalBitmap
-
-                    // XMP / Metadata Round-Trip
-                    val restoredRecipe = context.contentResolver.openInputStream(uri)?.use { inStream ->
-                        com.cleanlr.export.ExportMetadataWriter.extractRecipe(inStream)
+                    val photoKey = getRecipeKey(uri)
+                    val persistedRetouch = documentStore.loadRetouchedBitmap(photoKey)
+                    _bitmap.value = persistedRetouch ?: finalBitmap
+                    if (persistedRetouch != null && persistedRetouch !== finalBitmap && !finalBitmap.isRecycled) {
+                        finalBitmap.recycle()
                     }
-                    if (restoredRecipe != null) {
-                        _recipe.value = restoredRecipe
-                        historyManager.commitState(restoredRecipe, "Restore Embedded Recipe")
+                    _opticalBlurPack.value = null
+                    _depthHistogramBins.value = null
+                    _removeVariations.value = emptyList()
+                    _selectedVariationIndex.value = 0
+                    _maskPreviewBitmaps.value = emptyMap()
+
+                    // Catalog Auto-Save & Persistence: Check disk storage first
+                    val diskSaved = documentStore.loadRecipe(photoKey)
+                    if (diskSaved != null) {
+                        _recipe.value = diskSaved
+                        historyManager.commitState(diskSaved, "Restored from Catalog")
                     } else {
-                        resetAll()
+                        // XMP / Metadata Round-Trip
+                        val restoredRecipe = context.contentResolver.openInputStream(uri)?.use { inStream ->
+                            com.cleanlr.export.ExportMetadataWriter.extractRecipe(inStream)
+                        }
+                        if (restoredRecipe != null) {
+                            _recipe.value = restoredRecipe
+                            historyManager.commitState(restoredRecipe, "Restore Embedded Recipe")
+                            autoSaver.scheduleSave(photoKey, restoredRecipe)
+                        } else {
+                            resetAll()
+                        }
+                    }
+
+                    var activeRec = _recipe.value
+                    if (activeRec.optics.lensModel == "Default Lens Profile" &&
+                        (exifInfo.lensModel.isNotBlank() || exifInfo.focalLength.isNotBlank() || exifInfo.cameraModel.isNotBlank())
+                    ) {
+                        val resolvedLens = listOfNotNull(
+                            exifInfo.lensModel.ifBlank { null },
+                            exifInfo.focalLength.ifBlank { null }
+                        ).joinToString(" ").ifBlank { activeRec.optics.lensModel }
+                        activeRec = activeRec.copy(
+                            optics = activeRec.optics.copy(
+                                lensMake = exifInfo.cameraModel.ifBlank { activeRec.optics.lensMake },
+                                lensModel = resolvedLens
+                            )
+                        )
+                        _recipe.value = activeRec
+                    }
+                    val persistedVersions = documentStore.loadVersions(photoKey)
+                    versionManager.loadVersions(persistedVersions, activeRec)
+                    if (activeRec.masks.any { it.enabled }) {
+                        evaluateAllEnabledMasksAsync()
                     }
                 }
             } catch (e: Exception) {
@@ -574,7 +657,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         val restored = historyManager.restoreToStep(index)
         if (restored != null) {
             _recipe.value = restored
-            autoSaver.scheduleSave("current_photo", restored)
+            autoSaver.scheduleSave(currentPhotoKey(), restored)
         }
     }
 
@@ -600,7 +683,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     fun updateRecipe(actionName: String? = null, transform: (EditRecipe) -> EditRecipe) {
         val updated = transform(_recipe.value)
         _recipe.value = updated
-        autoSaver.scheduleSave("current_photo", updated)
+        autoSaver.scheduleSave(currentPhotoKey(), updated)
+        documentStore.saveLastEditedRecipe(currentPhotoKey(), updated)
+        _lastEditedRecipe.value = updated
         if (actionName != null) {
             historyManager.commitState(updated, actionName)
         }
@@ -617,7 +702,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         val updated = PresetManager.applyPresetWithAmount(_recipe.value, preset, 100.0f)
         _recipe.value = updated
         historyManager.commitState(updated, "Preset: ${preset.name}")
-        autoSaver.scheduleSave("current_photo", updated)
+        autoSaver.scheduleSave(currentPhotoKey(), updated)
     }
 
     fun adjustPresetAmount(amount: Float) {
@@ -632,7 +717,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     fun commitPresetAmount() {
         val preset = _activePreset.value ?: return
         historyManager.commitState(_recipe.value, "Preset: ${preset.name} (${_presetAmount.value.toInt()}%)")
-        autoSaver.scheduleSave("current_photo", _recipe.value)
+        autoSaver.scheduleSave(currentPhotoKey(), _recipe.value)
     }
 
     // Tip 400: Revert to original before preset application
@@ -641,7 +726,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         if (base != null) {
             _recipe.value = base
             historyManager.commitState(base, "Reset Preset")
-            autoSaver.scheduleSave("current_photo", base)
+            autoSaver.scheduleSave(currentPhotoKey(), base)
         }
         _activePreset.value = null
         _presetAmount.value = 100.0f
@@ -697,6 +782,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     fun createVersion(name: String) {
         versionManager.createVersion(name, _recipe.value)
+        documentStore.saveVersions(currentPhotoKey(), versionManager.versions.value)
     }
 
     fun applyVersion(id: String) {
@@ -704,12 +790,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         if (versionRecipe != null) {
             _recipe.value = versionRecipe
             historyManager.commitState(versionRecipe, "Apply Version")
-            autoSaver.scheduleSave("current_photo", versionRecipe)
+            autoSaver.scheduleSave(currentPhotoKey(), versionRecipe)
+            evaluateAllEnabledMasksAsync()
         }
     }
 
     fun deleteVersion(id: String) {
         versionManager.deleteVersion(id)
+        documentStore.saveVersions(currentPhotoKey(), versionManager.versions.value)
     }
 
     fun autoTone() {
@@ -726,7 +814,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         )
         _recipe.value = auto
         historyManager.commitState(auto, "Auto Tone")
-        autoSaver.scheduleSave("current_photo", auto)
+        autoSaver.scheduleSave(currentPhotoKey(), auto)
     }
 
     override fun undo() {
@@ -758,7 +846,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         ).syncLegacyFields()
         historyManager.commitState(reset, "Reset Sliders Only")
         _recipe.value = reset
-        autoSaver.scheduleSave("current_photo", reset)
+        autoSaver.scheduleSave(currentPhotoKey(), reset)
     }
 
     // Tip 525: Built-in 4 Demo Scenes
@@ -1308,13 +1396,30 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         lensBlurDepthJob?.cancel()
         lensBlurDepthJob = viewModelScope.launch(Dispatchers.Default) {
             try {
-                val pack = com.cleanlr.ai.AiVisionPipeline.buildOpticalBlurPack(
+                var pack = com.cleanlr.ai.AiVisionPipeline.buildOpticalBlurPack(
                     bitmap = bmp,
                     modelManager = modelManager,
                     onProgress = { msg -> _opticalStageStatus.value = msg }
                 )
+                val savedStrokes = _recipe.value.blur.depthRefinements
+                if (savedStrokes.isNotEmpty()) {
+                    for (s in savedStrokes) {
+                        pack = com.cleanlr.ai.AiVisionPipeline.paintDepthRefinement(
+                            pack = pack,
+                            normX = s.normX,
+                            normY = s.normY,
+                            radiusNorm = (s.radius / 250f).coerceIn(0.02f, 0.25f),
+                            feather = s.feather,
+                            flow = s.flow,
+                            targetDepthZ = s.targetDepth,
+                            sourceBitmap = bmp,
+                            autoMask = s.autoMask
+                        )
+                    }
+                }
                 withContext(Dispatchers.Main) {
                     _opticalBlurPack.value = pack
+                    _depthHistogramBins.value = com.cleanlr.ai.AiVisionPipeline.computeDepthHistogramBins(pack.depthMap16Bit)
                     _opticalStageStatus.value = "Depth ready"
                     _isLensBlurDetecting.value = false
                 }
@@ -1374,6 +1479,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     fun setDetectObjectsRemove(enabled: Boolean) {
         _detectObjectsRemove.value = enabled
+    }
+
+    fun setRemoveShadows(enabled: Boolean) {
+        _removeShadows.value = enabled
     }
 
     fun toggleRefineEraseMode() {
@@ -1528,7 +1637,30 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         if (bitmapUndoStack.isEmpty()) return
         val prev = bitmapUndoStack.removeLast()
         _bitmap.value = prev
+        _removeVariations.value = emptyList()
+        _selectedVariationIndex.value = 0
+        val key = currentPhotoKey()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (bitmapUndoStack.isEmpty()) {
+                documentStore.deleteRetouchedBitmap(key)
+            } else {
+                documentStore.saveRetouchedBitmap(key, prev)
+            }
+        }
         _exportStatus.value = "Restored photo before Generative edit"
+    }
+
+    fun selectRemoveVariation(index: Int) {
+        val vars = _removeVariations.value
+        if (index !in vars.indices) return
+        _selectedVariationIndex.value = index
+        val selectedBmp = vars[index]
+        _bitmap.value = selectedBmp
+        val key = currentPhotoKey()
+        viewModelScope.launch(Dispatchers.IO) {
+            documentStore.saveRetouchedBitmap(key, selectedBmp)
+        }
+        showTransientToast("Variation ${index + 1} of ${vars.size}")
     }
 
     fun canUndoGenerativeEdit(): Boolean = bitmapUndoStack.isNotEmpty()
@@ -1577,11 +1709,17 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     withContext(Dispatchers.Main) {
                         pushBitmapUndoSnapshot(bmp)
                         _bitmap.value = updated
+                        _removeVariations.value = emptyList()
+                        _selectedVariationIndex.value = 0
                         _removeBrushPoints.value = emptyList()
                         _healCloneSourceNorm.value = null
                         _isRefineEraseMode.value = false
                         _isGenAiProcessing.value = false
                         _exportStatus.value = "${activeMode.label} applied!"
+                    }
+                    val key = currentPhotoKey()
+                    withContext(Dispatchers.IO) {
+                        documentStore.saveRetouchedBitmap(key, updated)
                     }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
@@ -1600,6 +1738,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             cfg.isReady
         val hasCloudKey = cfg.backend != com.cleanlr.engine.GenerativeAiBackend.LOCAL_LAN_BRIDGE && cfg.isReady
         val useGenAi = _useGenerativeAiRemove.value
+        val includeShadows = _removeShadows.value
         val useRemoteFlux = useGenAi && (hasConnectedLanBridge || hasCloudKey)
 
         _isGenAiProcessing.value = true
@@ -1622,7 +1761,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
             try {
                 // If Detect Objects is ON, snap mask to object silhouette via MobileSAM INT8
-                val effectiveMask: Bitmap = if (detectObj) {
+                val baseMask: Bitmap = if (detectObj) {
                     val avgX = strokes.map { it.x }.average().toFloat()
                     val avgY = strokes.map { it.y }.average().toFloat()
                     val samMask = com.cleanlr.ai.AiVisionPipeline.segmentInteractive(
@@ -1660,6 +1799,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     extracted.binaryMask
                 }
 
+                val effectiveMask: Bitmap = if (includeShadows) {
+                    com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(extracted.croppedImage, baseMask).also {
+                        if (baseMask !== extracted.binaryMask && !baseMask.isRecycled) baseMask.recycle()
+                    }
+                } else {
+                    baseMask
+                }
+
                 var usedRemote = false
                 val updatedBitmap: Bitmap = when {
                     useRemoteFlux -> {
@@ -1691,7 +1838,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                             com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(
                                 originalBitmap = bmp,
                                 strokes = strokes,
-                                modelManager = modelManager
+                                modelManager = modelManager,
+                                dilateShadows = includeShadows
                             )
                         }
                     }
@@ -1699,7 +1847,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(
                             originalBitmap = bmp,
                             strokes = strokes,
-                            modelManager = modelManager
+                            modelManager = modelManager,
+                            dilateShadows = includeShadows
                         )
                     }
                     else -> {
@@ -1721,13 +1870,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     }
                 }
 
-                if (effectiveMask !== extracted.binaryMask) effectiveMask.recycle()
+                if (effectiveMask !== extracted.binaryMask && !effectiveMask.isRecycled) effectiveMask.recycle()
                 extracted.croppedImage.recycle()
                 extracted.binaryMask.recycle()
 
                 withContext(Dispatchers.Main) {
                     pushBitmapUndoSnapshot(bmp)
                     _bitmap.value = updatedBitmap
+                    _removeVariations.value = listOf(updatedBitmap)
+                    _selectedVariationIndex.value = 0
                     _removeBrushPoints.value = emptyList()
                     _isRefineEraseMode.value = false
                     _isGenAiProcessing.value = false
@@ -1735,6 +1886,43 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         usedRemote -> "FLUX LAN + Poisson Blend complete!"
                         useGenAi -> "Generative AI Remove (Offline LaMa FP16) applied!"
                         else -> "Content-Aware Remove applied!"
+                    }
+                }
+                val key = currentPhotoKey()
+                withContext(Dispatchers.IO) {
+                    documentStore.saveRetouchedBitmap(key, updatedBitmap)
+                }
+                if (!usedRemote) {
+                    val v1 = if (useGenAi) {
+                        com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(bmp, strokes, modelManager, variationSeed = 1, dilateShadows = includeShadows)
+                    } else {
+                        val altEx = com.cleanlr.engine.RoiPatchExtractor.extractRemoveRoi(bmp, strokes)
+                        if (altEx != null) {
+                            val altMask = if (includeShadows) com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(altEx.croppedImage, altEx.binaryMask) else altEx.binaryMask
+                            val altPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(altEx.croppedImage, altMask, 0, 0, iterations = 260)
+                            val altRes = com.cleanlr.engine.PoissonBlender.blendPatchIntoOriginal(bmp, altPatch, altMask, altEx.roiBounds.left, altEx.roiBounds.top, iterations = 140)
+                            altPatch.recycle(); if (altMask !== altEx.binaryMask && !altMask.isRecycled) altMask.recycle()
+                            altEx.croppedImage.recycle(); altEx.binaryMask.recycle()
+                            altRes
+                        } else updatedBitmap
+                    }
+                    val v2 = if (useGenAi) {
+                        com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(bmp, strokes, modelManager, variationSeed = 2, dilateShadows = includeShadows)
+                    } else {
+                        val altEx = com.cleanlr.engine.RoiPatchExtractor.extractRemoveRoi(bmp, strokes)
+                        if (altEx != null) {
+                            val altMask = if (includeShadows) com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(altEx.croppedImage, altEx.binaryMask) else altEx.binaryMask
+                            val altPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(altEx.croppedImage, altMask, 2, 2, iterations = 120)
+                            val altRes = com.cleanlr.engine.PoissonBlender.blendPatchIntoOriginal(bmp, altPatch, altMask, altEx.roiBounds.left, altEx.roiBounds.top, iterations = 60)
+                            altPatch.recycle(); if (altMask !== altEx.binaryMask && !altMask.isRecycled) altMask.recycle()
+                            altEx.croppedImage.recycle(); altEx.binaryMask.recycle()
+                            altRes
+                        } else updatedBitmap
+                    }
+                    withContext(Dispatchers.Main) {
+                        if (_bitmap.value === updatedBitmap) {
+                            _removeVariations.value = listOf(updatedBitmap, v1, v2)
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -1966,20 +2154,22 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     override fun copyEditSettings() {
         _clipboardRecipe.value = _recipe.value
+        documentStore.saveRecipe("clipboard_recipe", _recipe.value)
         showTransientToast("Settings copied")
     }
 
     fun copyEditSettingsSelective(selection: CopySettingsSelection) {
         _clipboardRecipe.value = _recipe.value
         _clipboardSelection.value = selection
+        documentStore.saveRecipe("clipboard_recipe", _recipe.value)
         showTransientToast("Settings copied")
     }
 
     override fun pasteEditSettings() {
-        pasteEditSettingsSelective()
+        pasteEditSettingsSelective(mergeMasks = false)
     }
 
-    fun pasteEditSettingsSelective() {
+    fun pasteEditSettingsSelective(mergeMasks: Boolean = false) {
         val copied = _clipboardRecipe.value ?: return
         val sel = _clipboardSelection.value
         val cur = _recipe.value
@@ -2012,6 +2202,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     saturation = copied.basic.saturation
                 ),
                 hsl = copied.hsl,
+                grayMixer = copied.grayMixer,
+                isBlackAndWhite = copied.isBlackAndWhite,
+                pointColor = copied.pointColor,
                 colorGrading = copied.colorGrading
             )
         }
@@ -2040,14 +2233,386 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 )
             )
         }
+        if (sel.blur) {
+            next = next.copy(blur = copied.blur)
+        }
         if (sel.masks) {
-            next = next.copy(masks = copied.masks)
+            val reIdCopied = copied.masks.map { layer ->
+                layer.copy(id = java.util.UUID.randomUUID().toString())
+            }
+            next = next.copy(masks = if (mergeMasks) cur.masks + reIdCopied else reIdCopied)
         }
         next = next.syncLegacyFields()
         historyManager.commitState(next, "Paste Settings")
         _recipe.value = next
-        autoSaver.scheduleSave("current_photo", next)
-        showTransientToast("Settings applied")
+        autoSaver.scheduleSave(currentPhotoKey(), next)
+        if (sel.masks) {
+            evaluateAllEnabledMasksAsync()
+        }
+        showTransientToast(if (sel.healing) "Settings + Healing synced" else "Settings applied")
+    }
+
+    fun applyFromPrevious() {
+        val prev = _lastEditedRecipe.value ?: documentStore.loadLastEditedRecipe(currentPhotoKey())
+        if (prev == null) {
+            showTransientToast("No previous photo edits found")
+            return
+        }
+        val next = prev.copy(masks = _recipe.value.masks).syncLegacyFields()
+        _recipe.value = next
+        historyManager.commitState(next, "Previous Settings")
+        autoSaver.scheduleSave(currentPhotoKey(), next)
+        showTransientToast("Previous settings applied")
+    }
+
+    fun applyQuickActionMask(actionName: String, exposure: Float, saturation: Float, style: String) {
+        val subMask: SubMask? = when (actionName) {
+            "Subject" -> SubMask.AISubject(id = "qa_sub_${System.currentTimeMillis()}")
+            "Background" -> SubMask.AIBackground(id = "qa_bg_${System.currentTimeMillis()}")
+            "Sky" -> SubMask.AISky(id = "qa_sky_${System.currentTimeMillis()}")
+            else -> null
+        }
+
+        val styleContrast = when (style) {
+            "Pop" -> 18f
+            "Warm Pop" -> 14f
+            "Cool Light" -> 6f
+            "Dramatic" -> 28f
+            "Matte" -> -12f
+            else -> 0f
+        }
+        val styleTemp = when (style) {
+            "Warm Pop" -> 5950f
+            "Cool Light" -> 5050f
+            else -> 5500f
+        }
+        val styleDehaze = when (style) {
+            "Dramatic" -> 22f
+            "Pop" -> 10f
+            else -> 0f
+        }
+
+        if (actionName == "Enhance") {
+            val subjLayer = MaskLayer(
+                id = java.util.UUID.randomUUID().toString(),
+                name = "Quick: Enhance Subject",
+                subMasks = listOf(SubMask.AISubject(id = "qa_enh_sub")),
+                localAdjustments = com.cleanlr.model.BasicAdjustments(
+                    exposure = (exposure * 0.65f + 0.12f).coerceIn(-5f, 5f),
+                    contrast = (styleContrast * 0.7f + 10f).coerceIn(-100f, 100f),
+                    vibrance = (saturation + 12f).coerceIn(-100f, 100f),
+                    temperature = styleTemp
+                ),
+                effectsAdjustments = com.cleanlr.model.EffectsAdjustments(clarity = 12f, dehaze = styleDehaze)
+            )
+            val bgLayer = MaskLayer(
+                id = java.util.UUID.randomUUID().toString(),
+                name = "Quick: Enhance Background",
+                subMasks = listOf(SubMask.AIBackground(id = "qa_enh_bg")),
+                localAdjustments = com.cleanlr.model.BasicAdjustments(
+                    exposure = (-0.12f + exposure * 0.2f).coerceIn(-5f, 5f),
+                    saturation = (saturation * 0.4f).coerceIn(-100f, 100f)
+                ),
+                effectsAdjustments = com.cleanlr.model.EffectsAdjustments(dehaze = styleDehaze)
+            )
+            val filtered = _recipe.value.masks.filterNot { it.name.startsWith("Quick: Enhance") }
+            val updated = filtered + subjLayer + bgLayer
+            updateRecipe("Quick Action: Enhance") { it.copy(masks = updated) }
+            _activeMaskLayerIndex.value = updated.size - 2
+            evaluateAllEnabledMasksAsync()
+            showTransientToast("Enhance AI masks applied")
+            return
+        }
+
+        if (actionName == "Skin Smooth" || actionName == "Eyes" || actionName == "Teeth" || actionName == "Portrait") {
+            val baseTime = System.currentTimeMillis()
+            val newLayers = when (actionName) {
+                "Skin Smooth" -> listOf(
+                    MaskLayer(
+                        id = java.util.UUID.randomUUID().toString(),
+                        name = "Quick: Skin Smooth",
+                        subMasks = listOf(
+                            SubMask.AISubject(id = "qa_skin_sub_$baseTime"),
+                            SubMask.ColorRange(
+                                id = "qa_skin_col_$baseTime",
+                                combineMode = MaskCombineMode.INTERSECT,
+                                targetHue = 20f,
+                                sampledHues = listOf(14f, 22f, 30f),
+                                hueTolerance = 20f,
+                                feather = 22f,
+                                refine = 65f
+                            )
+                        ),
+                        localAdjustments = com.cleanlr.model.BasicAdjustments(shadows = 10f),
+                        effectsAdjustments = com.cleanlr.model.EffectsAdjustments(
+                            texture = (-38f + exposure * 12f).coerceIn(-100f, 100f),
+                            clarity = -16f
+                        )
+                    )
+                )
+                "Eyes" -> listOf(
+                    MaskLayer(
+                        id = java.util.UUID.randomUUID().toString(),
+                        name = "Quick: Enhance Eyes",
+                        subMasks = listOf(
+                            SubMask.AISubject(id = "qa_eye_sub_$baseTime"),
+                            SubMask.LuminanceRange(
+                                id = "qa_eye_lum_$baseTime",
+                                combineMode = MaskCombineMode.INTERSECT,
+                                minLuminance = 22f,
+                                maxLuminance = 92f,
+                                feather = 18f,
+                                refine = 60f
+                            )
+                        ),
+                        localAdjustments = com.cleanlr.model.BasicAdjustments(
+                            exposure = (0.20f + exposure).coerceIn(-5f, 5f),
+                            whites = 14f,
+                            saturation = (12f + saturation).coerceIn(-100f, 100f)
+                        ),
+                        effectsAdjustments = com.cleanlr.model.EffectsAdjustments(clarity = 28f, texture = 18f),
+                        detailAdjustments = com.cleanlr.model.DetailAdjustments(sharpening = 45f)
+                    )
+                )
+                "Teeth" -> listOf(
+                    MaskLayer(
+                        id = java.util.UUID.randomUUID().toString(),
+                        name = "Quick: Whiten Teeth",
+                        subMasks = listOf(
+                            SubMask.AISubject(id = "qa_teeth_sub_$baseTime"),
+                            SubMask.LuminanceRange(
+                                id = "qa_teeth_lum_$baseTime",
+                                combineMode = MaskCombineMode.INTERSECT,
+                                minLuminance = 56f,
+                                maxLuminance = 100f,
+                                feather = 16f
+                            )
+                        ),
+                        localAdjustments = com.cleanlr.model.BasicAdjustments(
+                            exposure = (0.22f + exposure).coerceIn(-5f, 5f),
+                            whites = 16f
+                        ),
+                        hslAdjustments = com.cleanlr.model.HslAdjustments(
+                            yellow = com.cleanlr.model.HslChannel(saturation = -65f, luminance = 20f)
+                        )
+                    )
+                )
+                else -> listOf(
+                    MaskLayer(
+                        id = java.util.UUID.randomUUID().toString(),
+                        name = "Quick: Portrait Skin",
+                        subMasks = listOf(
+                            SubMask.AISubject(id = "qa_port_sub_$baseTime"),
+                            SubMask.ColorRange(
+                                id = "qa_port_skin_$baseTime",
+                                combineMode = MaskCombineMode.INTERSECT,
+                                targetHue = 20f,
+                                sampledHues = listOf(14f, 22f, 30f),
+                                hueTolerance = 20f,
+                                feather = 22f,
+                                refine = 65f
+                            )
+                        ),
+                        localAdjustments = com.cleanlr.model.BasicAdjustments(exposure = 0.14f, shadows = 12f),
+                        effectsAdjustments = com.cleanlr.model.EffectsAdjustments(texture = -30f, clarity = -10f)
+                    ),
+                    MaskLayer(
+                        id = java.util.UUID.randomUUID().toString(),
+                        name = "Quick: Portrait Eyes & Detail",
+                        subMasks = listOf(SubMask.AISubject(id = "qa_port_detail_$baseTime")),
+                        localAdjustments = com.cleanlr.model.BasicAdjustments(contrast = 10f, saturation = 8f),
+                        effectsAdjustments = com.cleanlr.model.EffectsAdjustments(clarity = 14f),
+                        detailAdjustments = com.cleanlr.model.DetailAdjustments(sharpening = 30f)
+                    )
+                )
+            }
+            val names = newLayers.map { it.name }.toSet()
+            val updated = _recipe.value.masks.filterNot { it.name in names } + newLayers
+            updateRecipe("Quick Action: $actionName") { it.copy(masks = updated) }
+            _activeMaskLayerIndex.value = updated.lastIndex
+            evaluateAllEnabledMasksAsync()
+            showTransientToast("$actionName AI retouch applied")
+            return
+        }
+
+        if (subMask != null) {
+            val layerName = "Quick: $actionName"
+            val newLayer = MaskLayer(
+                id = java.util.UUID.randomUUID().toString(),
+                name = layerName,
+                subMasks = listOf(subMask),
+                localAdjustments = com.cleanlr.model.BasicAdjustments(
+                    exposure = exposure.coerceIn(-5f, 5f),
+                    saturation = saturation.coerceIn(-100f, 100f),
+                    contrast = styleContrast,
+                    temperature = styleTemp
+                ),
+                effectsAdjustments = com.cleanlr.model.EffectsAdjustments(
+                    dehaze = if (actionName == "Sky") (styleDehaze + saturation * 0.25f).coerceIn(-100f, 100f) else styleDehaze
+                )
+            )
+            val filtered = _recipe.value.masks.filterNot { it.name == layerName }
+            val updated = filtered + newLayer
+            updateRecipe("Quick Action: $actionName") { it.copy(masks = updated) }
+            _activeMaskLayerIndex.value = updated.lastIndex
+            evaluateMaskPreviewAsync(newLayer)
+            showTransientToast("$actionName AI mask applied")
+        }
+    }
+
+    fun toggleBlackAndWhite() {
+        val nextBw = !_recipe.value.isBlackAndWhite
+        updateRecipe(if (nextBw) "Convert to B&W" else "Restore Color") { r ->
+            r.copy(isBlackAndWhite = nextBw).syncLegacyFields()
+        }
+    }
+
+    fun updateGrayMixer(updated: com.cleanlr.model.HslAdjustments) {
+        updateRecipe { it.copy(grayMixer = updated) }
+    }
+
+    fun updatePointColor(updated: com.cleanlr.model.PointColorAdjustments) {
+        updateRecipe { it.copy(pointColor = updated) }
+    }
+
+    fun setPointColorVisualize(active: Boolean) {
+        _pointColorVisualize.value = active
+    }
+
+    fun setPointColorSampling(active: Boolean) {
+        _isPointColorSampling.value = active
+    }
+
+    fun samplePointColorAt(normX: Float, normY: Float) {
+        val bmp = _bitmap.value ?: return
+        val px = (normX.coerceIn(0f, 1f) * (bmp.width - 1)).toInt()
+        val py = (normY.coerceIn(0f, 1f) * (bmp.height - 1)).toInt()
+        val c = bmp.getPixel(px, py)
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(c, hsv)
+        val newSwatch = com.cleanlr.model.PointColorSwatch(
+            id = "pc_${System.currentTimeMillis()}",
+            sourceHue = hsv[0],
+            sourceSaturation = hsv[1],
+            sourceLuminance = hsv[2],
+            isActive = true
+        )
+        val existing = _recipe.value.pointColor.swatches.take(3) + newSwatch
+        updateRecipe("Sample Point Color") {
+            it.copy(pointColor = com.cleanlr.model.PointColorAdjustments(swatches = existing, activeIndex = existing.lastIndex))
+        }
+        _isPointColorSampling.value = false
+        showTransientToast("Sampled H:${hsv[0].toInt()}°")
+    }
+
+    fun sampleFocusPointAt(normX: Float, normY: Float) {
+        val pack = _opticalBlurPack.value
+        if (pack == null) {
+            buildOpticalCleanPlateAndDepth()
+            updateRecipe("Point Focus") {
+                it.copy(blur = it.blur.copy(focusMode = "Point", pointFocusX = normX.coerceIn(0f, 1f), pointFocusY = normY.coerceIn(0f, 1f)))
+            }
+            return
+        }
+        val z = com.cleanlr.ai.AiVisionPipeline.sampleDepthAt(pack, normX, normY)
+        val start = (z - 0.09f).coerceIn(0f, 0.88f)
+        val end = (z + 0.09f).coerceIn((start + 0.10f).coerceAtMost(1f), 1f)
+        updateRecipe("Point Focus") {
+            it.copy(
+                blur = it.blur.copy(
+                    focusMode = "Point",
+                    pointFocusX = normX.coerceIn(0f, 1f),
+                    pointFocusY = normY.coerceIn(0f, 1f),
+                    focalRangeStart = start,
+                    focalRangeEnd = end
+                )
+            )
+        }
+    }
+
+    fun applyDepthRefineStroke(
+        normX: Float,
+        normY: Float,
+        radius: Float,
+        feather: Float,
+        flow: Float,
+        isFocusBrush: Boolean,
+        targetDepthOverride: Float? = null,
+        autoMask: Boolean = false
+    ) {
+        val pack = _opticalBlurPack.value ?: return
+        val blur = _recipe.value.blur
+        val inFocusZ = ((blur.focalRangeStart + blur.focalRangeEnd) * 0.5f).coerceIn(0.05f, 0.95f)
+        val outOfFocusZ = if (inFocusZ > 0.5f) 0.12f else 0.92f
+        val targetZ = targetDepthOverride?.coerceIn(0.05f, 0.95f)
+            ?: if (isFocusBrush) inFocusZ else outOfFocusZ
+        val updatedPack = com.cleanlr.ai.AiVisionPipeline.paintDepthRefinement(
+            pack = pack,
+            normX = normX,
+            normY = normY,
+            radiusNorm = (radius / 250f).coerceIn(0.02f, 0.25f),
+            feather = feather.coerceIn(0f, 100f),
+            flow = flow.coerceIn(5f, 100f),
+            targetDepthZ = targetZ,
+            sourceBitmap = _bitmap.value,
+            autoMask = autoMask
+        )
+        _opticalBlurPack.value = updatedPack
+        _depthHistogramBins.value = com.cleanlr.ai.AiVisionPipeline.computeDepthHistogramBins(updatedPack.depthMap16Bit)
+
+        val stroke = com.cleanlr.model.DepthRefinementStroke(
+            normX = normX.coerceIn(0f, 1f),
+            normY = normY.coerceIn(0f, 1f),
+            radius = radius,
+            feather = feather,
+            flow = flow,
+            targetDepth = targetZ,
+            autoMask = autoMask
+        )
+        val updatedStrokes = (blur.depthRefinements + stroke).takeLast(200)
+        val updatedRecipe = _recipe.value.copy(blur = blur.copy(depthRefinements = updatedStrokes))
+        _recipe.value = updatedRecipe
+        autoSaver.scheduleSave(currentPhotoKey(), updatedRecipe)
+    }
+
+    fun clearDepthRefinements() {
+        val currentBlur = _recipe.value.blur
+        if (currentBlur.depthRefinements.isEmpty()) return
+        updateRecipe("Reset Depth Refinements") { it.copy(blur = it.blur.copy(depthRefinements = emptyList())) }
+        _opticalBlurPack.value = null
+        buildOpticalCleanPlateAndDepth()
+    }
+
+    fun createEditReplayVideo(context: Context, onComplete: (Uri?) -> Unit = {}) {
+        val bmp = _bitmap.value ?: run {
+            showTransientToast("Load a photo first")
+            onComplete(null)
+            return
+        }
+        if (_isGeneratingReplay.value) return
+        _isGeneratingReplay.value = true
+        showTransientToast("Generating MP4 Edit Replay...")
+        viewModelScope.launch(Dispatchers.Default) {
+            val uri = com.cleanlr.export.EditReplayExporter.exportEditReplayMp4(
+                context = context,
+                sourceBitmap = bmp,
+                historyItems = historyManager.getUndoHistoryItems(),
+                finalRecipe = _recipe.value
+            )
+            withContext(Dispatchers.Main) {
+                _isGeneratingReplay.value = false
+                if (uri != null) {
+                    _exportStatus.value = "Edit Replay saved to Movies/CleanLightroom!"
+                    showTransientToast("Edit Replay MP4 saved!")
+                    try {
+                        com.cleanlr.export.MediaStoreWriter.launchShare(context, uri, "video/mp4")
+                    } catch (_: Exception) {}
+                } else {
+                    showTransientToast("Edit Replay generation failed")
+                }
+                onComplete(uri)
+            }
+        }
     }
 
     fun setActiveTab(tab: EditorToolTab) {
@@ -2071,6 +2636,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _tatMode.value = mode
     }
 
+    private var tatSampledLuma255: Float = 128f
+    private var tatGradingBand: String = "Midtones"
+
     fun sampleTatPixel(normX: Float, normY: Float) {
         val bmp = _bitmap.value ?: return
         val px = (normX.coerceIn(0f, 1f) * (bmp.width - 1)).toInt()
@@ -2080,6 +2648,31 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         val r = android.graphics.Color.red(pixel) / 255.0f
         val g = android.graphics.Color.green(pixel) / 255.0f
         val b = android.graphics.Color.blue(pixel) / 255.0f
+        val lum = (0.2126f * r + 0.7152f * g + 0.0722f * b).coerceIn(0f, 1f)
+        tatSampledLuma255 = lum * 255f
+
+        if (_activeTab.value == EditorToolTab.CURVES) {
+            _activeTatTargetName.value = "Curve Tone (${tatSampledLuma255.toInt()})"
+            return
+        }
+        if (_activeTab.value == EditorToolTab.COLOR && _isColorGradingExpanded.value) {
+            tatGradingBand = when {
+                lum < 0.33f -> "Shadows"
+                lum <= 0.67f -> "Midtones"
+                else -> "Highlights"
+            }
+            val hsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(pixel, hsv)
+            val currentGrading = _recipe.value.colorGrading
+            val updated = when (tatGradingBand) {
+                "Shadows" -> currentGrading.copy(shadows = currentGrading.shadows.copy(hue = hsv[0]))
+                "Highlights" -> currentGrading.copy(highlights = currentGrading.highlights.copy(hue = hsv[0]))
+                else -> currentGrading.copy(midtones = currentGrading.midtones.copy(hue = hsv[0]))
+            }
+            updateRecipe { it.copy(colorGrading = updated) }
+            _activeTatTargetName.value = "$tatGradingBand (${hsv[0].toInt()}°)"
+            return
+        }
 
         val hsl = com.cleanlr.engine.TatEngine.rgbToHsl(r, g, b)
         val weights = com.cleanlr.engine.TatEngine.computeChannelWeights(hsl[0])
@@ -2088,6 +2681,38 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     fun dragTat(deltaY: Float) {
+        if (_activeTab.value == EditorToolTab.CURVES) {
+            val deltaCurve = -deltaY * 0.45f
+            val xTarget = tatSampledLuma255.coerceIn(10f, 245f)
+            val currentPts = _recipe.value.curves.composite.sortedBy { it.x }.toMutableList()
+            val nearIdx = currentPts.indexOfFirst { kotlin.math.abs(it.x - xTarget) < 16f }
+            if (nearIdx != -1) {
+                val pt = currentPts[nearIdx]
+                val nextY = (pt.y + deltaCurve).coerceIn(0f, 255f)
+                currentPts[nearIdx] = pt.copy(y = nextY)
+            } else if (currentPts.size < 16) {
+                val baseY = com.cleanlr.engine.SplineInterpolator.evaluateSpline(currentPts)[xTarget.toInt().coerceIn(0, 255)]
+                currentPts.add(com.cleanlr.model.CurvePoint(xTarget, (baseY + deltaCurve).coerceIn(0f, 255f)))
+                currentPts.sortBy { it.x }
+            }
+            updateRecipe("TAT Tone Curve") { r ->
+                r.copy(curves = r.curves.copy(composite = currentPts, pointCurve = currentPts))
+            }
+            return
+        }
+        if (_activeTab.value == EditorToolTab.COLOR && _isColorGradingExpanded.value) {
+            val shift = -deltaY * 0.35f
+            updateRecipe("TAT Grading $tatGradingBand") { r ->
+                val cg = r.colorGrading
+                val nextCg = when (tatGradingBand) {
+                    "Shadows" -> cg.copy(shadows = cg.shadows.copy(saturation = (cg.shadows.saturation + shift).coerceIn(0f, 100f)))
+                    "Highlights" -> cg.copy(highlights = cg.highlights.copy(saturation = (cg.highlights.saturation + shift).coerceIn(0f, 100f)))
+                    else -> cg.copy(midtones = cg.midtones.copy(saturation = (cg.midtones.saturation + shift).coerceIn(0f, 100f)))
+                }
+                r.copy(colorGrading = nextCg)
+            }
+            return
+        }
         val weights = _activeTatWeights.value ?: return
         val updatedHsl = com.cleanlr.engine.TatEngine.applyTatDrag(
             currentHsl = _recipe.value.hsl,
@@ -2138,7 +2763,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 } else {
                     // Export directly via Headless Renderer
                     val renderer = com.cleanlr.export.HeadlessGlRenderer(context)
-                    val rendered = renderer.renderFullResolution(bmp, current)
+                    val rendered = renderer.renderFullResolution(bmp, current, targetGamut = config.colorSpace.gamutCode)
                     val outputUri = com.cleanlr.export.MediaStoreWriter.saveImage(
                         context = context,
                         bitmap = rendered,
@@ -2366,8 +2991,79 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         val color = bmp.getPixel(px, py)
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(color, hsv)
+        val newHue = hsv[0]
         updateActiveSubMask { sub ->
-            if (sub is SubMask.ColorRange) sub.copy(targetHue = hsv[0]) else sub
+            if (sub is SubMask.ColorRange) {
+                val baseList = if (sub.sampledHues.isNotEmpty()) sub.sampledHues else listOf(sub.targetHue)
+                val existingNear = baseList.indexOfFirst { h ->
+                    val d = kotlin.math.abs(h - newHue)
+                    minOf(d, 360f - d) < 8f
+                }
+                val updatedList = when {
+                    existingNear >= 0 -> baseList.toMutableList().apply { set(existingNear, newHue) }
+                    baseList.size < 5 -> baseList + newHue
+                    else -> baseList.drop(1) + newHue
+                }
+                sub.copy(targetHue = newHue, sampledHues = updatedList, sampleRect = null)
+            } else sub
+        }
+    }
+
+    fun sampleColorRangeRegion(x0: Float, y0: Float, x1: Float, y1: Float) {
+        val bmp = _bitmap.value ?: return
+        val left = (minOf(x0, x1).coerceIn(0f, 1f) * (bmp.width - 1)).toInt()
+        val right = (maxOf(x0, x1).coerceIn(0f, 1f) * (bmp.width - 1)).toInt().coerceAtLeast(left + 1)
+        val top = (minOf(y0, y1).coerceIn(0f, 1f) * (bmp.height - 1)).toInt()
+        val bottom = (maxOf(y0, y1).coerceIn(0f, 1f) * (bmp.height - 1)).toInt().coerceAtLeast(top + 1)
+
+        val hsv = FloatArray(3)
+        var sinSum = 0.0
+        var cosSum = 0.0
+        var cnt = 0
+        val stepX = ((right - left) / 10).coerceAtLeast(1)
+        val stepY = ((bottom - top) / 10).coerceAtLeast(1)
+        val collected = mutableListOf<Float>()
+        for (py in top..bottom step stepY) {
+            for (px in left..right step stepX) {
+                android.graphics.Color.colorToHSV(bmp.getPixel(px, py), hsv)
+                if (hsv[1] > 0.06f) {
+                    val rad = Math.toRadians(hsv[0].toDouble())
+                    sinSum += kotlin.math.sin(rad)
+                    cosSum += kotlin.math.cos(rad)
+                    collected.add(hsv[0])
+                    cnt++
+                }
+            }
+        }
+        if (cnt == 0) {
+            sampleColorRangeAt((x0 + x1) * 0.5f, (y0 + y1) * 0.5f)
+            return
+        }
+        val meanHue = ((Math.toDegrees(kotlin.math.atan2(sinSum, cosSum)) + 360.0) % 360.0).toFloat()
+        var spreadSum = 0f
+        for (h in collected) {
+            val d = kotlin.math.abs(h - meanHue)
+            spreadSum += minOf(d, 360f - d)
+        }
+        val avgSpread = (spreadSum / cnt).coerceIn(8f, 65f)
+        updateActiveSubMask { sub ->
+            if (sub is SubMask.ColorRange) {
+                sub.copy(
+                    targetHue = meanHue,
+                    sampledHues = listOf(meanHue),
+                    hueTolerance = (avgSpread * 1.4f).coerceIn(12f, 75f),
+                    sampleRect = listOf(minOf(x0, x1), minOf(y0, y1), maxOf(x0, x1), maxOf(y0, y1))
+                )
+            } else sub
+        }
+    }
+
+    fun removeColorRangeSwatch(index: Int) {
+        updateActiveSubMask { sub ->
+            if (sub is SubMask.ColorRange && sub.sampledHues.size > 1 && index in sub.sampledHues.indices) {
+                val updated = sub.sampledHues.toMutableList().apply { removeAt(index) }
+                sub.copy(sampledHues = updated, targetHue = updated.last())
+            } else sub
         }
     }
 
@@ -2386,18 +3082,28 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
      * Evaluates a real continuous B&W alpha silhouette bitmap for [layer] using bundled
      * BiRefNet-Lite FP16 (Subject/Background), Depth/Sky matte (Sky), or MaskEvaluator (Gradients/Ranges/Brush).
      */
+    private fun evaluateAllEnabledMasksAsync() {
+        _recipe.value.masks.filter { it.enabled && it.subMasks.isNotEmpty() }.forEach { layer ->
+            evaluateMaskPreviewAsync(layer)
+        }
+    }
+
     private fun evaluateMaskPreviewAsync(layer: MaskLayer) {
         val src = _bitmap.value ?: return
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                val maxEdge = 256
+                val highResMasks = getApplication<Application>()
+                    .getSharedPreferences("cleanlr_library_prefs", Context.MODE_PRIVATE)
+                    .getBoolean("early_highres_masks", true)
+                val maxEdge = if (highResMasks) 1024 else 512
                 val scale = kotlin.math.min(1f, maxEdge.toFloat() / kotlin.math.max(src.width, src.height).coerceAtLeast(1))
                 val w = (src.width * scale).toInt().coerceAtLeast(48)
                 val h = (src.height * scale).toInt().coerceAtLeast(48)
 
                 val needsBiRefNet = layer.subMasks.any { it is SubMask.AISubject || it is SubMask.AIBackground }
+                val needsSky = layer.subMasks.any { it is SubMask.AISky }
+
                 val cachedAiAlpha: FloatArray? = if (needsBiRefNet) {
-                    // Use existing opticalBlurPack alpha if already computed, else run bundled BiRefNet-Lite
                     val existingPack = _opticalBlurPack.value
                     if (existingPack != null) {
                         val scaledA = Bitmap.createScaledBitmap(existingPack.alphaMatte, w, h, true)
@@ -2406,17 +3112,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         if (scaledA !== existingPack.alphaMatte) scaledA.recycle()
                         FloatArray(w * h) { i -> android.graphics.Color.red(px[i]) / 255f }
                     } else {
-                        val pack = com.cleanlr.ai.AiVisionPipeline.buildOpticalBlurPack(
-                            bitmap = src,
-                            modelManager = modelManager
-                        )
-                        withContext(Dispatchers.Main) { _opticalBlurPack.value = pack }
-                        val scaledA = Bitmap.createScaledBitmap(pack.alphaMatte, w, h, true)
-                        val px = IntArray(w * h)
-                        scaledA.getPixels(px, 0, w, 0, 0, w, h)
-                        if (scaledA !== pack.alphaMatte) scaledA.recycle()
-                        FloatArray(w * h) { i -> android.graphics.Color.red(px[i]) / 255f }
+                        com.cleanlr.ai.AiVisionPipeline.segmentSubjectAlpha(src, modelManager, w, h)
                     }
+                } else null
+
+                val cachedSkyAlpha: FloatArray? = if (needsSky) {
+                    com.cleanlr.ai.AiVisionPipeline.segmentSkyAlpha(src, modelManager, w, h)
                 } else null
 
                 val acc = FloatArray(w * h)
@@ -2429,6 +3130,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         sub is SubMask.AIBackground && cachedAiAlpha != null -> {
                             val bg = FloatArray(w * h) { 1f - cachedAiAlpha[it] }
                             if (sub.isInverted) FloatArray(w * h) { 1f - bg[it] } else bg
+                        }
+                        sub is SubMask.AISky && cachedSkyAlpha != null -> {
+                            if (sub.isInverted) FloatArray(w * h) { 1f - cachedSkyAlpha[it] } else cachedSkyAlpha.copyOf()
                         }
                         else -> com.cleanlr.mask.MaskEvaluator.evaluateSubMask(sub, w, h, src)
                     }
@@ -2466,7 +3170,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         val idx = _activeMaskLayerIndex.value
         if (currentLayers.isEmpty()) return
         if (idx in currentLayers.indices) {
-            currentLayers.removeAt(idx)
+            val removed = currentLayers.removeAt(idx)
+            val updatedMap = _maskPreviewBitmaps.value.toMutableMap().apply { remove(removed.id) }
+            _maskPreviewBitmaps.value = updatedMap
             updateRecipe("Delete Mask") { it.copy(masks = currentLayers) }
             _activeMaskLayerIndex.value = (idx - 1).coerceAtLeast(0)
         }
@@ -2476,7 +3182,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         val currentLayers = _recipe.value.masks.toMutableList()
         if (currentLayers.isEmpty()) return
         if (idx in currentLayers.indices) {
-            currentLayers.removeAt(idx)
+            val removed = currentLayers.removeAt(idx)
+            val updatedMap = _maskPreviewBitmaps.value.toMutableMap().apply { remove(removed.id) }
+            _maskPreviewBitmaps.value = updatedMap
             updateRecipe("Delete Mask") { it.copy(masks = currentLayers) }
             _activeMaskLayerIndex.value = (idx - 1).coerceAtLeast(0)
         }
@@ -2592,6 +3300,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 r.basic.temperature != 5500f || r.basic.tint != 0f ||
                 r.basic.vibrance != 0f || r.basic.saturation != 0f ||
                 r.hsl != com.cleanlr.model.HslAdjustments() ||
+                r.grayMixer != com.cleanlr.model.HslAdjustments() ||
+                r.isBlackAndWhite ||
+                r.pointColor.swatches.isNotEmpty() ||
                 r.colorGrading != com.cleanlr.model.ColorGrading()
             }
             EditorToolTab.EFFECTS -> {
@@ -2606,7 +3317,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 r.detail.luminanceNoise != 0f || r.detail.colorNoise != 25f
             }
             EditorToolTab.OPTICS -> {
-                r.optics.removeChromaticAberration || r.optics.enableLensCorrections || r.optics.distortion != 0f || r.optics.vignetteAmount != 0f
+                r.optics.removeChromaticAberration || r.optics.enableLensCorrections ||
+                    r.optics.distortion != 0f || r.optics.vignetteAmount != 0f ||
+                    r.optics.defringePurpleAmount != 0f || r.optics.defringeGreenAmount != 0f
             }
             EditorToolTab.PROFILES -> {
                 r.profile != "Adobe Color"
@@ -2650,6 +3363,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     it.copy(
                         basic = it.basic.copy(temperature = 5500f, tint = 0f, vibrance = 0f, saturation = 0f),
                         hsl = com.cleanlr.model.HslAdjustments(),
+                        grayMixer = com.cleanlr.model.HslAdjustments(),
+                        isBlackAndWhite = false,
+                        pointColor = com.cleanlr.model.PointColorAdjustments(),
                         colorGrading = com.cleanlr.model.ColorGrading()
                     )
                 }

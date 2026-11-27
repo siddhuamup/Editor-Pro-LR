@@ -692,21 +692,46 @@ internal fun ColorLandscapeAdjustmentPanel(
             }
 
             "MIXER" -> {
+                val pointColorVisualize by viewModel.pointColorVisualize.collectAsState()
+                val isPointColorSampling by viewModel.isPointColorSampling.collectAsState()
+                val isTatActive by viewModel.isTatActive.collectAsState()
+                val activeTatTargetName by viewModel.activeTatTargetName.collectAsState()
+                val activeTatWeights by viewModel.activeTatWeights.collectAsState()
                 HslMixerPanel(
                     hsl = recipe.hsl,
                     onHslChanged = { updated ->
                         viewModel.updateRecipe("Color Mixer") { it.copy(hsl = updated) }
                     },
+                    activeTatWeights = activeTatWeights,
+                    activeTatTargetName = activeTatTargetName,
+                    isMonochrome = recipe.presence.saturation <= -99f,
+                    onTouchStart = { viewModel.onSliderTouchStart() },
+                    onTouchEnd = { viewModel.onSliderTouchEnd(it) },
+                    isTatActive = isTatActive,
+                    onToggleTat = { viewModel.toggleTat() },
+                    isBlackAndWhite = recipe.isBlackAndWhite,
+                    onToggleBlackAndWhite = { viewModel.toggleBlackAndWhite() },
+                    grayMixer = recipe.grayMixer,
+                    onGrayMixerChanged = { viewModel.updateGrayMixer(it) },
+                    pointColor = recipe.pointColor,
+                    onPointColorChanged = { viewModel.updatePointColor(it) },
+                    pointColorVisualize = pointColorVisualize,
+                    onPointColorVisualizeChanged = { viewModel.setPointColorVisualize(it) },
+                    isPointColorSampling = isPointColorSampling,
+                    onPointColorSamplingChanged = { viewModel.setPointColorSampling(it) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
 
             "GRADING" -> {
+                val isTatActive by viewModel.isTatActive.collectAsState()
                 ColorGradingWheelWidget(
                     colorGrading = recipe.colorGrading,
                     onColorGradingChanged = { updated ->
                         viewModel.updateRecipe("Color Grading") { it.copy(colorGrading = updated) }
                     },
+                    isTatActive = isTatActive,
+                    onToggleTat = { viewModel.toggleTat() },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -722,6 +747,8 @@ internal fun CurvesLandscapeAdjustmentPanel(
     recipe: EditRecipe,
     viewModel: EditorViewModel
 ) {
+    val histogramData by viewModel.histogramData.collectAsState()
+    val isTatActive by viewModel.isTatActive.collectAsState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -732,6 +759,9 @@ internal fun CurvesLandscapeAdjustmentPanel(
             onCurveChanged = { updated ->
                 viewModel.updateRecipe("Tone Curve") { it.copy(curves = updated) }
             },
+            histogramData = histogramData,
+            isTatActive = isTatActive,
+            onToggleTat = { viewModel.toggleTat() },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(260.dp)
@@ -856,10 +886,13 @@ internal fun EffectsLandscapeAdjustmentPanel(
                 RampedSlider("Amount", recipe.effects.vignetteAmount, -100f, 100f, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteAmount = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Vignette") })
                 RampedSlider("Midpoint", recipe.effects.vignetteMidpoint, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteMidpoint = it)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Midpoint") })
                 RampedSlider("Feather", recipe.effects.vignetteFeather, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteFeather = it)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Feather") })
+                RampedSlider("Roundness", recipe.effects.vignetteRoundness, -100f, 100f, defaultValue = 0f, isBipolar = true, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteRoundness = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Vignette Roundness") })
+                RampedSlider("Highlights", recipe.effects.vignetteHighlights, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteHighlights = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Vignette Highlights") })
             }
             "Grain" -> {
                 RampedSlider("Amount", recipe.effects.grainAmount, 0f, 100f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(grainAmount = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Grain") })
-                RampedSlider("Size", recipe.effects.grainSize, 0f, 100f, defaultValue = 25f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(grainSize = it)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Grain Size") })
+                RampedSlider("Size", recipe.effects.grainSize, 0f, 100f, defaultValue = 25f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(grainSize = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Grain Size") })
+                RampedSlider("Roughness", recipe.effects.grainRoughness, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(grainRoughness = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Grain Roughness") })
             }
         }
     }
@@ -908,15 +941,20 @@ internal fun DetailLandscapeAdjustmentPanel(
 
         when (subTab) {
             "Sharpening" -> {
-                RampedSlider("Sharpening", recipe.detail.sharpening, 0f, 150f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(sharpening = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Sharpening") })
-                RampedSlider("Radius", recipe.detail.sharpenRadius, 0.5f, 3.0f, defaultValue = 1.0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(sharpenRadius = it)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Radius") })
-                RampedSlider("Detail", recipe.detail.sharpenDetail, 0f, 100f, defaultValue = 25f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(sharpenDetail = it)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Detail") })
+                RampedSlider("Sharpening", recipe.detail.sharpening, 0f, 150f, defaultValue = 40f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart(); viewModel.setAltClippingMode(4) }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(sharpening = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.setAltClippingMode(0); viewModel.onSliderTouchEnd("Sharpening") })
+                RampedSlider("Radius", recipe.detail.sharpenRadius, 0.5f, 3.0f, defaultValue = 1.0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart(); viewModel.setAltClippingMode(5) }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(sharpenRadius = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.setAltClippingMode(0); viewModel.onSliderTouchEnd("Radius") })
+                RampedSlider("Detail", recipe.detail.sharpenDetail, 0f, 100f, defaultValue = 25f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart(); viewModel.setAltClippingMode(6) }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(sharpenDetail = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.setAltClippingMode(0); viewModel.onSliderTouchEnd("Detail") })
+                RampedSlider("Masking", recipe.detail.sharpenMasking, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart(); viewModel.setAltClippingMode(3) }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(sharpenMasking = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.setAltClippingMode(0); viewModel.onSliderTouchEnd("Masking") })
             }
             "Noise" -> {
-                RampedSlider("Noise Reduction", recipe.detail.luminanceNoise, 0f, 100f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(luminanceNoise = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Noise Reduction") })
+                RampedSlider("Noise Reduction", recipe.detail.luminanceNoise, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(luminanceNoise = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Noise Reduction") })
+                RampedSlider("Detail", recipe.detail.luminanceDetail, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(luminanceDetail = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Noise Detail") })
+                RampedSlider("Contrast", recipe.detail.luminanceContrast, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(luminanceContrast = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Noise Contrast") })
             }
             "Color Noise" -> {
-                RampedSlider("Color Noise Reduction", recipe.detail.colorNoise, 0f, 100f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(colorNoise = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Color Noise") })
+                RampedSlider("Color Noise Reduction", recipe.detail.colorNoise, 0f, 100f, defaultValue = 25f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(colorNoise = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Color Noise") })
+                RampedSlider("Detail", recipe.detail.colorDetail, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(colorDetail = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Color Noise Detail") })
+                RampedSlider("Smoothness", recipe.detail.colorSmoothness, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(colorSmoothness = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Color Noise Smoothness") })
             }
         }
     }
@@ -934,6 +972,7 @@ internal fun OpticsLandscapeAdjustmentPanel(
     onEnableLensCorrectionsChange: (Boolean) -> Unit,
     viewModel: EditorViewModel
 ) {
+    val photoExif by viewModel.photoExif.collectAsState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -958,13 +997,29 @@ internal fun OpticsLandscapeAdjustmentPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Enable Lens Profile Corrections", color = Color.White, fontSize = 13.sp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Enable Lens Profile Corrections", color = Color.White, fontSize = 13.sp)
+                val matchedProfile = com.cleanlr.engine.OpticsProfileDatabase.matchProfile(
+                    cameraModel = photoExif?.cameraModel,
+                    lensMake = recipe.optics.lensMake.ifBlank { photoExif?.cameraModel },
+                    lensModel = photoExif?.lensModel?.ifBlank { null } ?: recipe.optics.lensModel,
+                    focalLengthStr = photoExif?.focalLength
+                )
+                if (enableLensCorrections) {
+                    Text(matchedProfile.displayName, color = SpectrumBlue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             Switch(
                 checked = enableLensCorrections,
                 onCheckedChange = onEnableLensCorrectionsChange,
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
             )
         }
+
+        RampedSlider("Distortion", recipe.optics.distortion, -100f, 100f, defaultValue = 0f, isBipolar = true, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { d -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(distortion = d)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Optics Distortion") })
+        RampedSlider("Lens Vignette", recipe.optics.vignetteAmount, -100f, 100f, defaultValue = 0f, isBipolar = true, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { v -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(vignetteAmount = v)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Optics Vignette") })
+        RampedSlider("Defringe Purple", recipe.optics.defringePurpleAmount, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { p -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(defringePurpleAmount = p)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Defringe Purple") })
+        RampedSlider("Defringe Green", recipe.optics.defringeGreenAmount, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { g -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(defringeGreenAmount = g)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Defringe Green") })
     }
 }
 
@@ -1200,7 +1255,8 @@ internal fun RemoveLandscapeAdjustmentPanel(
 @Composable
 internal fun ActionsLandscapeAdjustmentPanel(
     onAutoTone: () -> Unit,
-    onQuickAction: (String) -> Unit
+    onQuickAction: (String) -> Unit,
+    onAnimateReplay: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -1244,7 +1300,11 @@ internal fun ActionsLandscapeAdjustmentPanel(
             "Enhance Details" to R.drawable.ic_lr_slider_clarity,
             "Select Subject" to R.drawable.ic_lr_mask_subject,
             "Select Sky" to R.drawable.ic_lr_mask_sky,
-            "Select Background" to R.drawable.ic_lr_mask_background
+            "Select Background" to R.drawable.ic_lr_mask_background,
+            "Portrait" to R.drawable.ic_lr_mask_people,
+            "Skin Smooth" to R.drawable.ic_lr_mask_brush,
+            "Eyes" to R.drawable.ic_lr_mask_radial_gradient,
+            "Teeth" to R.drawable.ic_lr_auto
         )
 
         quickActions.forEach { (label, iconRes) ->
@@ -1265,6 +1325,25 @@ internal fun ActionsLandscapeAdjustmentPanel(
                     Spacer(Modifier.width(8.dp))
                     Text(label, color = Color.White, fontSize = 12.sp)
                 }
+            }
+        }
+
+        Surface(
+            color = Color(0xFF262626),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(0.5.dp, Color(0xFF242424)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .clickable { onAnimateReplay() }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(painter = painterResource(R.drawable.ic_lr_edit_replay_video), contentDescription = null, tint = Color(0xFF1686FF), modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Edit Replay MP4", color = Color.White, fontSize = 12.sp)
             }
         }
     }

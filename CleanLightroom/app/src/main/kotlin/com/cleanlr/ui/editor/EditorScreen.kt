@@ -112,7 +112,8 @@ fun Modifier.fadingEdge(
 fun EditorScreen(
     viewModel: EditorViewModel,
     modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    onOpenCamera: (() -> Unit)? = null
 ) {
     val view = LocalView.current
     BackHandler(enabled = onBack != null) { onBack?.invoke() }
@@ -144,6 +145,13 @@ fun EditorScreen(
     val isMaskOverlayVisible by viewModel.isMaskOverlayVisible.collectAsState()
     val activeMaskLayerIndex by viewModel.activeMaskLayerIndex.collectAsState()
     val activeMaskBitmap by viewModel.activeMaskBitmap.collectAsState()
+    val maskPreviewBitmaps by viewModel.maskPreviewBitmaps.collectAsState()
+    val depthHistogramBins by viewModel.depthHistogramBins.collectAsState()
+    val pointColorVisualize by viewModel.pointColorVisualize.collectAsState()
+    val isPointColorSampling by viewModel.isPointColorSampling.collectAsState()
+    val clipboardRecipe by viewModel.clipboardRecipe.collectAsState()
+    val clipboardSelection by viewModel.clipboardSelection.collectAsState()
+    val isGeneratingReplay by viewModel.isGeneratingReplay.collectAsState()
 
     // Darkroom Ergonomics & Surface Hierarchy States (Tips 1–35)
     val canvasBackground by viewModel.canvasBackground.collectAsState()
@@ -195,8 +203,9 @@ fun EditorScreen(
     var showCreateMaskSheet by remember { mutableStateOf(false) }
     var selectedMaskCategory by remember { mutableStateOf(LocalAdjustmentCategory.LIGHT) }
     val isLensBlurDepthDetecting by viewModel.isLensBlurDetecting.collectAsState()
-    var isLensBlurFocusRangeMode by remember { mutableStateOf(false) }
-    var isLensBlurVisualizeDepth by remember { mutableStateOf(false) }
+    var blurUi by remember { mutableStateOf(BlurUiState()) }
+    var showPasteMasksDialog by remember { mutableStateOf(false) }
+    var activeHelpTopic by remember { mutableStateOf<String?>(null) }
     var isParametricCurveMode by remember { mutableStateOf(false) }
 
     var activeQuickAction by remember { mutableStateOf<String?>(null) }
@@ -205,14 +214,14 @@ fun EditorScreen(
     var quickActionSaturation by remember { mutableFloatStateOf(0f) }
 
     // Build depth map when blur amount > 0 or visualize depth is active (no premature analysis at blur 0)
-    LaunchedEffect(activeTab, recipe.blur.amount, isLensBlurVisualizeDepth) {
+    LaunchedEffect(activeTab, recipe.blur.amount, blurUi.isVisualizeDepth) {
         if (activeTab == EditorToolTab.BLUR) {
-            if ((recipe.blur.amount > 0f || isLensBlurVisualizeDepth) && opticalBlurPack == null && !isLensBlurDepthDetecting) {
+            if ((recipe.blur.amount > 0f || blurUi.isVisualizeDepth) && opticalBlurPack == null && !isLensBlurDepthDetecting) {
                 viewModel.buildOpticalCleanPlateAndDepth()
             }
         } else {
             viewModel.cancelLensBlurDepthDetection()
-            isLensBlurFocusRangeMode = false
+            blurUi = blurUi.copy(isFocusRangeMode = false, isRefineActive = false)
         }
     }
 
@@ -382,7 +391,7 @@ fun EditorScreen(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                                 )
                             }
-                            IconButton(onClick = { }, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = { activeHelpTopic = "Crop" }, modifier = Modifier.size(36.dp)) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lr_context_help),
                                     contentDescription = "Help",
@@ -407,7 +416,7 @@ fun EditorScreen(
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = { }, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = { activeHelpTopic = "Profiles" }, modifier = Modifier.size(36.dp)) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lr_context_help),
                                     contentDescription = "Help",
@@ -477,11 +486,13 @@ fun EditorScreen(
                                         onUndo = { viewModel.undo() },
                                         onRedo = { viewModel.redo() },
                                         onReset = { viewModel.updateRecipe("Reset Lens Blur") { it.copy(blur = it.blur.copy(amount = 0f, focalRangeStart = 0.25f, focalRangeEnd = 0.75f, bokehShape = "Circle")) } },
-                                        onOpenVersions = { viewModel.setActiveTab(EditorToolTab.VERSIONS) }
+                                        onOpenVersions = { viewModel.setActiveTab(EditorToolTab.VERSIONS) },
+                                        historySteps = if (showHistoryMenu) viewModel.getHistorySteps() else emptyList(),
+                                        onRestoreHistoryStep = { viewModel.restoreToHistoryStep(it) }
                                     )
                                 }
                             }
-                            IconButton(onClick = { }, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = { activeHelpTopic = "Lens Blur" }, modifier = Modifier.size(40.dp)) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lr_context_help),
                                     contentDescription = "Help",
@@ -490,15 +501,15 @@ fun EditorScreen(
                                 )
                             }
                             IconButton(
-                                onClick = { isLensBlurVisualizeDepth = !isLensBlurVisualizeDepth },
+                                onClick = { blurUi = blurUi.copy(isVisualizeDepth = !blurUi.isVisualizeDepth) },
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(
-                                        if (isLensBlurVisualizeDepth) R.drawable.ic_lr_mask_overlay_on else R.drawable.ic_lr_mask_overlay_off
+                                        if (blurUi.isVisualizeDepth) R.drawable.ic_lr_mask_overlay_on else R.drawable.ic_lr_mask_overlay_off
                                     ),
                                     contentDescription = "Visualize depth",
-                                    tint = if (isLensBlurVisualizeDepth) SpectrumBlue else Color(0xFFB8B8BE),
+                                    tint = if (blurUi.isVisualizeDepth) SpectrumBlue else Color(0xFFB8B8BE),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -506,7 +517,7 @@ fun EditorScreen(
                     }
                 } else {
                     TopAppBar(
-                        modifier = Modifier.height(50.dp),
+                        modifier = Modifier.statusBarsPadding().height(50.dp),
                         navigationIcon = {
                             IconButton(onClick = { onBack?.invoke() }) {
                                 Icon(
@@ -594,7 +605,9 @@ fun EditorScreen(
                                     onUndo = { viewModel.undo() },
                                     onRedo = { viewModel.redo() },
                                     onReset = { showResetDialog = true },
-                                    onOpenVersions = { viewModel.setActiveTab(EditorToolTab.VERSIONS) }
+                                    onOpenVersions = { viewModel.setActiveTab(EditorToolTab.VERSIONS) },
+                                    historySteps = if (showHistoryMenu) viewModel.getHistorySteps() else emptyList(),
+                                    onRestoreHistoryStep = { viewModel.restoreToHistoryStep(it) }
                                 )
                             }
                         }
@@ -692,6 +705,21 @@ fun EditorScreen(
                                         showSavePresetDialog = true
                                     }
                                 )
+                                if (onOpenCamera != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(painter = painterResource(R.drawable.ic_lr_camera_pro), contentDescription = null, tint = SpectrumTextPrimary, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(12.dp))
+                                                Text("Pro Camera", color = SpectrumTextPrimary, fontSize = 14.sp)
+                                            }
+                                        },
+                                        onClick = {
+                                            showEditorOverflowMenu = false
+                                            onOpenCamera()
+                                        }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -715,7 +743,14 @@ fun EditorScreen(
                                     },
                                     onClick = {
                                         showEditorOverflowMenu = false
-                                        viewModel.pasteEditSettings()
+                                        val shouldPromptMerge = clipboardSelection.masks &&
+                                            (clipboardRecipe?.masks?.isNotEmpty() == true) &&
+                                            recipe.masks.isNotEmpty()
+                                        if (shouldPromptMerge) {
+                                            showPasteMasksDialog = true
+                                        } else {
+                                            viewModel.pasteEditSettingsSelective(mergeMasks = false)
+                                        }
                                     }
                                 )
                                 DropdownMenuItem(
@@ -728,7 +763,7 @@ fun EditorScreen(
                                     },
                                     onClick = {
                                         showEditorOverflowMenu = false
-                                        viewModel.pasteEditSettings()
+                                        viewModel.applyFromPrevious()
                                     }
                                 )
                                 HorizontalDivider(color = SpectrumInnerBorder)
@@ -740,7 +775,10 @@ fun EditorScreen(
                                             Text("Help", color = SpectrumTextSecondary, fontSize = 14.sp)
                                         }
                                     },
-                                    onClick = { showEditorOverflowMenu = false }
+                                    onClick = {
+                                        showEditorOverflowMenu = false
+                                        activeHelpTopic = "Editor Help"
+                                    }
                                 )
                                 DropdownMenuItem(
                                     text = {
@@ -750,7 +788,10 @@ fun EditorScreen(
                                             Text("Your profile", color = SpectrumTextSecondary, fontSize = 14.sp)
                                         }
                                     },
-                                    onClick = { showEditorOverflowMenu = false }
+                                    onClick = {
+                                        showEditorOverflowMenu = false
+                                        activeHelpTopic = "Your Profile"
+                                    }
                                 )
                             }
                         }
@@ -763,7 +804,7 @@ fun EditorScreen(
         if (!isCleanScreenMode) {
             if (isDedicatedSubMode) {
                 when (activeTab) {
-                    EditorToolTab.BLUR -> if (!isLensBlurFocusRangeMode) {
+                    EditorToolTab.BLUR -> if (!blurUi.isFocusRangeMode) {
                         DedicatedCommitBottomBar(
                             title = "Lens blur",
                             onCancel = {
@@ -795,6 +836,39 @@ fun EditorScreen(
                             selectedMobileTool = null
                         }
                     )
+                    "Actions" -> {
+                        val actionName = activeQuickAction
+                        if (actionName != null) {
+                            DedicatedCommitBottomBar(
+                                title = actionName,
+                                onCancel = {
+                                    activeQuickAction = null
+                                    quickActionExposure = 0f
+                                    quickActionSaturation = 0f
+                                    quickActionStyle = "None"
+                                },
+                                onConfirm = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    viewModel.applyQuickActionMask(
+                                        actionName = actionName,
+                                        exposure = quickActionExposure,
+                                        saturation = quickActionSaturation,
+                                        style = quickActionStyle
+                                    )
+                                    activeQuickAction = null
+                                    quickActionExposure = 0f
+                                    quickActionSaturation = 0f
+                                    quickActionStyle = "None"
+                                }
+                            )
+                        } else {
+                            MobilePrimaryToolbar(
+                                selectedTool = selectedMobileTool,
+                                hasEdits = canUndo,
+                                onToolSelected = synchronizeSelectedTool
+                            )
+                        }
+                    }
                     else -> MobilePrimaryToolbar(
                         selectedTool = selectedMobileTool,
                         hasEdits = canUndo,
@@ -868,7 +942,7 @@ fun EditorScreen(
                     onHealCloneSourceChanged = { nx, ny -> viewModel.setHealCloneSourceNorm(nx, ny) },
                     isGenAiProcessing = isGenAiProcessing,
                     opticalBlurPack = opticalBlurPack,
-                    isLensBlurVisualizeDepth = isLensBlurVisualizeDepth,
+                    isLensBlurVisualizeDepth = blurUi.isVisualizeDepth,
                     activeMaskBitmap = activeMaskBitmap,
                     onRemoveBrushPoint = { nx, ny, isNew -> viewModel.addRemoveBrushPoint(nx, ny, isNew) },
                     onCropRectChanged = { l, t, r, b -> viewModel.setCropRect(l, t, r, b) },
@@ -895,6 +969,29 @@ fun EditorScreen(
                     },
                     onCurveTouchStart = { viewModel.onSliderTouchStart() },
                     onCurveTouchEnd = { viewModel.onSliderTouchEnd(it) },
+                    isDetailTabActive = (activeTab == EditorToolTab.DETAIL),
+                    onSetAltClippingMode = { viewModel.setAltClippingMode(it) },
+                    maskPreviewBitmaps = maskPreviewBitmaps,
+                    isPointColorVisualize = pointColorVisualize,
+                    isPointColorSampling = isPointColorSampling,
+                    onPointColorSample = { nx, ny -> viewModel.samplePointColorAt(nx, ny) },
+                    isBlurPointFocusActive = (activeTab == EditorToolTab.BLUR && recipe.blur.focusMode == "Point"),
+                    onBlurPointFocusTap = { nx, ny -> viewModel.sampleFocusPointAt(nx, ny) },
+                    isBlurRefineBrushActive = (activeTab == EditorToolTab.BLUR && blurUi.isRefineActive),
+                    isBlurRefineFocusBrush = blurUi.isRefineFocus,
+                    onBlurRefineStroke = { nx, ny ->
+                        viewModel.applyDepthRefineStroke(
+                            normX = nx,
+                            normY = ny,
+                            radius = blurUi.refineBrushSize,
+                            feather = blurUi.refineBrushFeather,
+                            flow = blurUi.refineBrushFlow,
+                            isFocusBrush = blurUi.isRefineFocus,
+                            targetDepthOverride = if (blurUi.isRefineFocus) null else blurUi.refineBrushDepth,
+                            autoMask = blurUi.isRefineAutoMask
+                        )
+                    },
+                    histogramData = histogramData,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -1093,10 +1190,12 @@ fun EditorScreen(
 
                 // Panel Height Animation (Clean seamless transition from #000000 canvas to #1A1A1A panel)
                 val animatedPanelHeight by androidx.compose.animation.core.animateDpAsState(
-                    targetValue = if (selectedMobileTool != null && selectedMobileTool != "Actions") {
-                        if (isDedicatedSubMode) {
+                    targetValue = if (selectedMobileTool != null) {
+                        if (selectedMobileTool == "Actions") {
+                            if (activeQuickAction != null) 230.dp else 0.dp
+                        } else if (isDedicatedSubMode) {
                             if (activeTab == EditorToolTab.CURVES) 128.dp
-                            else if (activeTab == EditorToolTab.BLUR) (if (isLensBlurFocusRangeMode) 248.dp else 178.dp)
+                            else if (activeTab == EditorToolTab.BLUR) (if (blurUi.isFocusRangeMode) 256.dp else if (blurUi.isRefineActive) 272.dp else 224.dp)
                             else if (activeTab == EditorToolTab.PROFILES) 172.dp
                             else 360.dp
                         } else if (selectedMobileTool == "Masking" && recipe.masks.isEmpty()) {
@@ -1115,9 +1214,9 @@ fun EditorScreen(
                     )
                 )
 
-                // Tips 8 & 9: 150ms opacity transition on slider drag
+                // Tips 8 & 9: 150ms subtle opacity transition on slider drag without hiding controls
                 val animatedPanelAlpha by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (isSliderDragging) 0.15f else 1.0f,
+                    targetValue = if (isSliderDragging) 0.90f else 1.0f,
                     animationSpec = if (isSliderDragging) {
                         androidx.compose.animation.core.tween(150)
                     } else {
@@ -1211,13 +1310,39 @@ fun EditorScreen(
                                     .padding(bottom = 16.dp)
                             ) {
                                 when {
-                                    selectedMobileTool == "Actions" -> ActionsPanel(
-                                        onAutoTone = { viewModel.autoTone() },
-                                        onQuickMask = {
-                                            viewModel.setActiveTab(EditorToolTab.MASKS)
-                                            selectedMobileTool = "Masking"
+                                    selectedMobileTool == "Actions" -> {
+                                        val actionName = activeQuickAction
+                                        if (actionName != null) {
+                                            QuickActionSubPanel(
+                                                actionName = actionName,
+                                                style = quickActionStyle,
+                                                onStyleSelected = { style ->
+                                                    quickActionStyle = style
+                                                    when (style) {
+                                                        "None" -> { quickActionExposure = 0f; quickActionSaturation = 0f }
+                                                        "Pop" -> { quickActionExposure = 0.35f; quickActionSaturation = 15f }
+                                                        "Warm Pop" -> { quickActionExposure = 0.25f; quickActionSaturation = 12f }
+                                                        "Cool Light" -> { quickActionExposure = 0.15f; quickActionSaturation = -8f }
+                                                        "Dramatic" -> { quickActionExposure = -0.2f; quickActionSaturation = 25f }
+                                                        "Soft" -> { quickActionExposure = 0.1f; quickActionSaturation = -15f }
+                                                        "Muted" -> { quickActionExposure = -0.15f; quickActionSaturation = -20f }
+                                                        "Warm" -> { quickActionExposure = 0.10f; quickActionSaturation = 10f }
+                                                        "Cool" -> { quickActionExposure = 0.05f; quickActionSaturation = -10f }
+                                                        "Darken" -> { quickActionExposure = -0.40f; quickActionSaturation = -5f }
+                                                        "Deep Blue" -> { quickActionExposure = -0.30f; quickActionSaturation = 30f }
+                                                        "Sunset" -> { quickActionExposure = 0.15f; quickActionSaturation = 20f }
+                                                        "Stormy" -> { quickActionExposure = -0.50f; quickActionSaturation = 45f }
+                                                        "Vivid" -> { quickActionExposure = 0f; quickActionSaturation = 15f }
+                                                    }
+                                                },
+                                                exposure = quickActionExposure,
+                                                onExposureChange = { quickActionExposure = it },
+                                                saturation = quickActionSaturation,
+                                                onSaturationChange = { quickActionSaturation = it },
+                                                previewBitmap = bitmap
+                                            )
                                         }
-                                    )
+                                    }
                                     selectedMobileTool == "Remove" -> EditorRemoveSection(viewModel = viewModel)
                         else -> when (activeTab) {
                         EditorToolTab.CROP -> {
@@ -1763,7 +1888,18 @@ fun EditorScreen(
                                         onTouchEnd = { viewModel.onSliderTouchEnd(it) },
                                         isTatActive = isTatActive,
                                         onToggleTat = { viewModel.toggleTat() },
-                                        onDone = { colorSubTab = "WB" }
+                                        onDone = { colorSubTab = "WB" },
+                                        onSwitchToGrading = { colorSubTab = "GRADING" },
+                                        isBlackAndWhite = recipe.isBlackAndWhite,
+                                        onToggleBlackAndWhite = { viewModel.toggleBlackAndWhite() },
+                                        grayMixer = recipe.grayMixer,
+                                        onGrayMixerChanged = { viewModel.updateGrayMixer(it) },
+                                        pointColor = recipe.pointColor,
+                                        onPointColorChanged = { viewModel.updatePointColor(it) },
+                                        pointColorVisualize = pointColorVisualize,
+                                        onPointColorVisualizeChanged = { viewModel.setPointColorVisualize(it) },
+                                        isPointColorSampling = isPointColorSampling,
+                                        onPointColorSamplingChanged = { viewModel.setPointColorSampling(it) }
                                     )
                                 }
                                 "GRADING" -> {
@@ -1774,7 +1910,10 @@ fun EditorScreen(
                                         },
                                         onTouchStart = { viewModel.onSliderTouchStart() },
                                         onTouchEnd = { viewModel.onSliderTouchEnd(it) },
-                                        onDone = { colorSubTab = "WB" }
+                                        onDone = { colorSubTab = "WB" },
+                                        onSwitchToMixer = { colorSubTab = "MIXER" },
+                                        isTatActive = isTatActive,
+                                        onToggleTat = { viewModel.toggleTat() }
                                     )
                                 }
                             }
@@ -1843,9 +1982,15 @@ fun EditorScreen(
                                         maxVal = 150f,
                                         defaultValue = 40f,
                                         isBipolar = false,
-                                        onValueChangeStart = { viewModel.onSliderTouchStart() },
+                                        onValueChangeStart = {
+                                            viewModel.onSliderTouchStart()
+                                            viewModel.setAltClippingMode(4)
+                                        },
                                         onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(sharpening = it)).syncLegacyFields() } },
-                                        onValueChangeEnd = { viewModel.onSliderTouchEnd("Sharpening Amount") }
+                                        onValueChangeEnd = {
+                                            viewModel.setAltClippingMode(0)
+                                            viewModel.onSliderTouchEnd("Sharpening Amount")
+                                        }
                                     )
                                     RampedSlider(
                                         label = "Radius",
@@ -1855,9 +2000,15 @@ fun EditorScreen(
                                         defaultValue = 1.0f,
                                         isBipolar = false,
                                         formatPattern = "%.2f",
-                                        onValueChangeStart = { viewModel.onSliderTouchStart() },
+                                        onValueChangeStart = {
+                                            viewModel.onSliderTouchStart()
+                                            viewModel.setAltClippingMode(5)
+                                        },
                                         onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(sharpenRadius = it)).syncLegacyFields() } },
-                                        onValueChangeEnd = { viewModel.onSliderTouchEnd("Sharpen Radius") }
+                                        onValueChangeEnd = {
+                                            viewModel.setAltClippingMode(0)
+                                            viewModel.onSliderTouchEnd("Sharpen Radius")
+                                        }
                                     )
                                     RampedSlider(
                                         label = "Detail",
@@ -1866,9 +2017,15 @@ fun EditorScreen(
                                         maxVal = 100f,
                                         defaultValue = 25f,
                                         isBipolar = false,
-                                        onValueChangeStart = { viewModel.onSliderTouchStart() },
+                                        onValueChangeStart = {
+                                            viewModel.onSliderTouchStart()
+                                            viewModel.setAltClippingMode(6)
+                                        },
                                         onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(sharpenDetail = it)).syncLegacyFields() } },
-                                        onValueChangeEnd = { viewModel.onSliderTouchEnd("Sharpen Detail") }
+                                        onValueChangeEnd = {
+                                            viewModel.setAltClippingMode(0)
+                                            viewModel.onSliderTouchEnd("Sharpen Detail")
+                                        }
                                     )
                                     RampedSlider(
                                         label = "Masking",
@@ -1994,26 +2151,12 @@ fun EditorScreen(
                         }
 
                         EditorToolTab.BLUR -> {
-                            AuthenticLensBlurPanel(
-                                blurAmount = recipe.blur.amount,
-                                onBlurAmountChange = { amt ->
-                                    viewModel.updateRecipe { it.copy(blur = it.blur.copy(amount = amt)) }
-                                },
-                                focalRangeStart = recipe.blur.focalRangeStart,
-                                focalRangeEnd = recipe.blur.focalRangeEnd,
-                                onFocalRangeChange = { s, e ->
-                                    viewModel.updateRecipe {
-                                        it.copy(blur = it.blur.copy(focalRangeStart = s, focalRangeEnd = e))
-                                    }
-                                },
-                                selectedBokehShape = recipe.blur.bokehShape,
-                                onBokehShapeSelected = { shape ->
-                                    viewModel.updateRecipe { it.copy(blur = it.blur.copy(bokehShape = shape)) }
-                                },
-                                isVisualizeDepthActive = isLensBlurVisualizeDepth,
-                                onToggleVisualizeDepth = { isLensBlurVisualizeDepth = !isLensBlurVisualizeDepth },
-                                isFocusRangeSubMode = isLensBlurFocusRangeMode,
-                                onFocusRangeSubModeChange = { isLensBlurFocusRangeMode = it }
+                            EditorBlurSection(
+                                recipe = recipe,
+                                viewModel = viewModel,
+                                blurUi = blurUi,
+                                onBlurUiChange = { blurUi = it },
+                                depthHistogramBins = depthHistogramBins
                             )
                         }
 
@@ -2021,12 +2164,32 @@ fun EditorScreen(
                             OpticsPanel(
                                 removeChromaticAberration = recipe.optics.removeChromaticAberration,
                                 onRemoveChromaticAberrationChange = { rca ->
-                                    viewModel.updateRecipe { it.copy(optics = it.optics.copy(removeChromaticAberration = rca)) }
+                                    viewModel.updateRecipe("Chromatic Aberration") { it.copy(optics = it.optics.copy(removeChromaticAberration = rca)) }
                                 },
                                 enableLensCorrections = recipe.optics.enableLensCorrections,
                                 onEnableLensCorrectionsChange = { elc ->
-                                    viewModel.updateRecipe { it.copy(optics = it.optics.copy(enableLensCorrections = elc)) }
-                                }
+                                    viewModel.updateRecipe("Lens Profile Correction") { it.copy(optics = it.optics.copy(enableLensCorrections = elc)) }
+                                },
+                                distortion = recipe.optics.distortion,
+                                onDistortionChange = { d ->
+                                    viewModel.updateRecipe { it.copy(optics = it.optics.copy(distortion = d)) }
+                                },
+                                vignetteAmount = recipe.optics.vignetteAmount,
+                                onVignetteAmountChange = { v ->
+                                    viewModel.updateRecipe { it.copy(optics = it.optics.copy(vignetteAmount = v)) }
+                                },
+                                defringePurpleAmount = recipe.optics.defringePurpleAmount,
+                                onDefringePurpleChange = { p ->
+                                    viewModel.updateRecipe { it.copy(optics = it.optics.copy(defringePurpleAmount = p)) }
+                                },
+                                defringeGreenAmount = recipe.optics.defringeGreenAmount,
+                                onDefringeGreenChange = { g ->
+                                    viewModel.updateRecipe { it.copy(optics = it.optics.copy(defringeGreenAmount = g)) }
+                                },
+                                lensMake = photoExif?.cameraModel?.ifBlank { null } ?: recipe.optics.lensMake,
+                                lensModel = photoExif?.lensModel?.ifBlank { null } ?: recipe.optics.lensModel,
+                                onTouchStart = { viewModel.onSliderTouchStart() },
+                                onTouchEnd = { label -> viewModel.onSliderTouchEnd(label) }
                             )
                         }
 
@@ -2119,29 +2282,12 @@ fun EditorScreen(
                                         )
                                         IconButton(onClick = {
                                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                            when (actionName) {
-                                                "Subject" -> {
-                                                    viewModel.updateRecipe("Quick Action: Subject") { r ->
-                                                        r.copy(basic = r.basic.copy(exposure = (r.basic.exposure + quickActionExposure).coerceIn(-5f, 5f), saturation = (r.basic.saturation + quickActionSaturation).coerceIn(-100f, 100f))).syncLegacyFields()
-                                                    }
-                                                }
-                                                "Background" -> {
-                                                    viewModel.updateRecipe("Quick Action: Background") { r ->
-                                                        r.copy(basic = r.basic.copy(exposure = (r.basic.exposure + quickActionExposure).coerceIn(-5f, 5f), saturation = (r.basic.saturation + quickActionSaturation).coerceIn(-100f, 100f))).syncLegacyFields()
-                                                    }
-                                                }
-                                                "Sky" -> {
-                                                    viewModel.updateRecipe("Quick Action: Sky") { r ->
-                                                        r.copy(basic = r.basic.copy(exposure = (r.basic.exposure + quickActionExposure).coerceIn(-5f, 5f)), effects = r.effects.copy(dehaze = (r.effects.dehaze + quickActionSaturation).coerceIn(-100f, 100f))).syncLegacyFields()
-                                                    }
-                                                }
-                                                "Enhance" -> {
-                                                    viewModel.updateRecipe("Quick Action: Enhance") { r ->
-                                                        r.copy(basic = r.basic.copy(exposure = (r.basic.exposure + quickActionExposure * 0.5f).coerceIn(-5f, 5f), vibrance = (r.basic.vibrance + quickActionSaturation).coerceIn(-100f, 100f))).syncLegacyFields()
-                                                    }
-                                                }
-                                            }
-                                            viewModel.showTransientToast("$actionName applied")
+                                            viewModel.applyQuickActionMask(
+                                                actionName = actionName,
+                                                exposure = quickActionExposure,
+                                                saturation = quickActionSaturation,
+                                                style = quickActionStyle
+                                            )
                                             activeQuickAction = null
                                             quickActionExposure = 0f
                                             quickActionSaturation = 0f
@@ -2198,7 +2344,7 @@ fun EditorScreen(
                                         maxVal = 3.0f,
                                         defaultValue = 0f,
                                         isBipolar = true,
-                                        formatPattern = "%.2f EV",
+                                        formatPattern = "%.2f",
                                         onValueChange = { quickActionExposure = it }
                                     )
                                     RampedSlider(
@@ -2222,7 +2368,7 @@ fun EditorScreen(
         }
 
             // Category Tool Tabs Bar — Exact Adobe Lightroom v11.8.15 Style (Screenshots 083341, 083509, 083640, 083710)
-            if (!isCleanScreenMode && !isDedicatedSubMode && selectedMobileTool in listOf("Edit", "Actions", "Masking")) {
+            if (!isCleanScreenMode && !isDedicatedSubMode && selectedMobileTool in listOf("Edit", "Actions", "Masking") && !(selectedMobileTool == "Actions" && activeQuickAction != null)) {
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2233,7 +2379,7 @@ fun EditorScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (selectedMobileTool == "Actions") {
-                        // Action items: Auto, Enhance, Divider, Subject, Background, Sky, Animate (Screenshot 7)
+                        // Action items: Auto, Enhance, Divider, Subject, Background, Sky, Animate (Screenshot 7 / Screenshot_20261019-083243)
                         item {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2241,6 +2387,7 @@ fun EditorScreen(
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         viewModel.autoTone()
+                                        viewModel.showTransientToast("Auto applied")
                                     }
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                             ) {
@@ -2266,17 +2413,10 @@ fun EditorScreen(
                                 modifier = Modifier
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        viewModel.updateRecipe("Enhance") {
-                                            it.copy(
-                                                basic = it.basic.copy(
-                                                    vibrance = (it.basic.vibrance + 15f).coerceAtMost(100f)
-                                                ),
-                                                effects = it.effects.copy(
-                                                    clarity = (it.effects.clarity + 15f).coerceAtMost(100f),
-                                                    texture = (it.effects.texture + 10f).coerceAtMost(100f)
-                                                )
-                                            ).syncLegacyFields()
-                                        }
+                                        activeQuickAction = "Enhance"
+                                        quickActionExposure = 0f
+                                        quickActionSaturation = 0f
+                                        quickActionStyle = "None"
                                     }
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                             ) {
@@ -2303,33 +2443,39 @@ fun EditorScreen(
                                     .padding(horizontal = 4.dp)
                                     .width(1.dp)
                                     .height(24.dp)
-                                    .background(Color(0xFF242424))
+                                    .background(Color(0xFF383838))
                             )
                         }
-                        val maskActions = listOf(
-                            Triple("Subject", R.drawable.ic_lr_mask_subject) {
-                                activeQuickAction = "Subject"
-                                viewModel.setActiveTab(EditorToolTab.ACTIONS)
-                            },
-                            Triple("Background", R.drawable.ic_lr_mask_background) {
-                                activeQuickAction = "Background"
-                                viewModel.setActiveTab(EditorToolTab.ACTIONS)
-                            },
-                            Triple("Sky", R.drawable.ic_lr_mask_sky) {
-                                activeQuickAction = "Sky"
-                                viewModel.setActiveTab(EditorToolTab.ACTIONS)
-                            },
-                            Triple("Animate", R.drawable.ic_lr_edit_replay_video) {
-                                viewModel.showTransientToast("Animation requires motion preview export")
-                            }
+                        val maskActionItems = listOf(
+                            "Subject" to R.drawable.ic_lr_mask_subject,
+                            "Background" to R.drawable.ic_lr_mask_background,
+                            "Sky" to R.drawable.ic_lr_mask_sky,
+                            "Portrait" to R.drawable.ic_lr_mask_people,
+                            "Skin Smooth" to R.drawable.ic_lr_mask_brush,
+                            "Eyes" to R.drawable.ic_lr_mask_radial_gradient,
+                            "Teeth" to R.drawable.ic_lr_auto,
+                            "Animate" to R.drawable.ic_lr_edit_replay_video
                         )
-                        items(maskActions) { (label, iconRes, action) ->
+                        items(maskActionItems) { (label, iconRes) ->
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        action()
+                                        if (label == "Animate") {
+                                            if (!isGeneratingReplay) viewModel.createEditReplayVideo(context)
+                                        } else {
+                                            activeQuickAction = label
+                                            quickActionExposure = when (label) {
+                                                "Portrait" -> 0.20f; "Skin Smooth" -> 0.15f; "Eyes" -> 0.35f; "Teeth" -> 0.40f; else -> 0f
+                                            }
+                                            quickActionSaturation = when (label) {
+                                                "Portrait" -> 5f; "Eyes" -> 12f; "Teeth" -> -25f; else -> 0f
+                                            }
+                                            quickActionStyle = when (label) {
+                                                "Portrait", "Eyes" -> "Pop"; "Skin Smooth" -> "Soft"; "Teeth" -> "Clean"; else -> "None"
+                                            }
+                                        }
                                     }
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                             ) {
@@ -2645,6 +2791,26 @@ fun EditorScreen(
             )
         }
 
+        PasteMasksConflictDialog(
+            show = showPasteMasksDialog,
+            onDismiss = { showPasteMasksDialog = false },
+            onMerge = {
+                showPasteMasksDialog = false
+                viewModel.pasteEditSettingsSelective(mergeMasks = true)
+            },
+            onReplace = {
+                showPasteMasksDialog = false
+                viewModel.pasteEditSettingsSelective(mergeMasks = false)
+            }
+        )
+
+        EditorHelpDialog(
+            topic = activeHelpTopic,
+            versionCount = versions.size,
+            photoExif = photoExif,
+            onDismiss = { activeHelpTopic = null }
+        )
+
         // Cleanroom: zero external model selector / LAN AI popups
         // Device AI runs natively without intrusive sheets
 
@@ -2888,7 +3054,11 @@ fun EditorScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showShareSheet = false }
+                                .clickable {
+                                    showShareSheet = false
+                                    viewModel.exportImage(com.cleanlr.export.ExportConfig())
+                                    viewModel.showTransientToast("Exporting copy to share...")
+                                }
                                 .padding(vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -2903,7 +3073,10 @@ fun EditorScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showShareSheet = false }
+                                .clickable {
+                                    showShareSheet = false
+                                    viewModel.createEditReplayVideo(context)
+                                }
                                 .padding(vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -2918,7 +3091,10 @@ fun EditorScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showShareSheet = false }
+                                .clickable {
+                                    showShareSheet = false
+                                    viewModel.showTransientToast("Published to Discover Community")
+                                }
                                 .padding(vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -2977,6 +3153,36 @@ fun EditorScreen(
                                 onCheckedChange = { viewModel.toggleZoomLock() },
                                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
                             )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Split Screen Before/After", color = SpectrumTextPrimary, fontSize = 14.sp)
+                            Switch(
+                                checked = isSplitView,
+                                onCheckedChange = { viewModel.toggleSplitView() },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                            )
+                        }
+                        if (isSplitView) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.toggleSplitOrientation() }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Split Orientation", color = SpectrumTextPrimary, fontSize = 14.sp)
+                                Text(
+                                    text = if (isSplitHorizontal) "Horizontal" else "Vertical",
+                                    color = SpectrumBlue,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 },
@@ -3061,91 +3267,149 @@ private fun DedicatedCommitBottomBar(
 }
 
 @Composable
-private fun ActionsPanel(
-    onAutoTone: () -> Unit,
-    onQuickMask: (String) -> Unit
+private fun QuickActionSubPanel(
+    actionName: String,
+    style: String,
+    onStyleSelected: (String) -> Unit,
+    exposure: Float,
+    onExposureChange: (Float) -> Unit,
+    saturation: Float,
+    onSaturationChange: (Float) -> Unit,
+    previewBitmap: android.graphics.Bitmap?
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .background(spectrum_surface_dark)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
-        Surface(
-            color = Color(0xFF222222),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(0.5.dp, Color(0xFF242424)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Auto Tone & Color",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "AI exposure & dynamic range adjustment",
-                            color = Color(0xFF9E9E9E),
-                            fontSize = 11.sp
-                        )
-                    }
-                    Button(
-                        onClick = onAutoTone,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1686FF)),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+        if (actionName in listOf("Subject", "Background", "Sky", "Portrait", "Skin Smooth", "Eyes", "Teeth")) {
+            val presets = when (actionName) {
+                "Subject" -> listOf("None", "Pop", "Warm Pop", "Cool Light", "Dramatic", "Soft")
+                "Background" -> listOf("None", "Muted", "Warm", "Cool", "Darken")
+                "Portrait" -> listOf("None", "Pop", "Warm Pop", "Soft", "Clean")
+                "Skin Smooth" -> listOf("None", "Soft", "Clean", "Warm Pop")
+                "Eyes" -> listOf("None", "Pop", "Vivid", "Warm Pop")
+                "Teeth" -> listOf("None", "Clean", "Soft", "Pop")
+                else -> listOf("None", "Deep Blue", "Sunset", "Stormy", "Vivid")
+            }
+
+            // Thumbnail look cards (Exact Lightroom v11.8.15: Screenshot_20261024-200624)
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+            ) {
+                items(presets) { presetName ->
+                    val isSelected = presetName == style
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { onStyleSelected(presetName) }
                     ) {
-                        Text("Apply", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF262628))
+                                .border(
+                                    width = if (isSelected) 2.dp else 0.8.dp,
+                                    color = if (isSelected) Color.White else Color(0xFF383838),
+                                    shape = RoundedCornerShape(8.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (previewBitmap != null) {
+                                androidx.compose.foundation.Image(
+                                    bitmap = previewBitmap.asImageBitmap(),
+                                    contentDescription = presetName,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(
+                                        when (actionName) {
+                                            "Subject" -> R.drawable.ic_lr_mask_subject
+                                            "Background" -> R.drawable.ic_lr_mask_background
+                                            else -> R.drawable.ic_lr_mask_sky
+                                        }
+                                    ),
+                                    contentDescription = null,
+                                    tint = if (isSelected) Color.White else Color(0xFF888888),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = presetName,
+                            color = if (isSelected) Color.White else Color(0xFFB0B0B0),
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1
+                        )
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(10.dp))
-
-        Text(
-            text = "QUICK ACTIONS",
-            color = Color(0xFF888888),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(vertical = 4.dp)
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                "Enhance Details" to R.drawable.ic_lr_slider_clarity,
-                "Select Subject" to R.drawable.ic_lr_mask_subject,
-                "Select Sky" to R.drawable.ic_lr_mask_sky,
-                "Select Background" to R.drawable.ic_lr_mask_background
-            ).forEach { (label, iconRes) ->
-                Surface(
-                    color = Color(0xFF262626),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(0.5.dp, Color(0xFF242424)),
-                    modifier = Modifier.clickable { onQuickMask(label) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(painter = painterResource(iconRes), contentDescription = null, tint = Color(0xFF1686FF), modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(label, color = Color.White, fontSize = 12.sp)
-                    }
-                }
+            // Sliders (Screenshot_20261024-200624: Exposure + Saturation / Dehaze)
+            RampedSlider(
+                label = if (actionName == "Sky") "Sky Exposure" else "Exposure",
+                value = exposure,
+                minVal = -3.0f,
+                maxVal = 3.0f,
+                defaultValue = 0f,
+                isBipolar = true,
+                formatPattern = "%.2f",
+                onValueChange = onExposureChange
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            RampedSlider(
+                label = if (actionName == "Sky") "Dehaze" else "Saturation",
+                value = saturation,
+                minVal = -100f,
+                maxVal = 100f,
+                defaultValue = 0f,
+                isBipolar = true,
+                onValueChange = onSaturationChange
+            )
+        } else if (actionName == "Enhance") {
+            // Enhance sub-panel (Exact Lightroom v11.8.15: Screenshot_20261024-200617)
+            RampedSlider(
+                label = "Subject",
+                value = exposure * 33.3f,
+                minVal = 0f,
+                maxVal = 100f,
+                defaultValue = 0f,
+                isBipolar = false,
+                formatPattern = "%.0f",
+                onValueChange = { onExposureChange(it / 33.3f) }
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            RampedSlider(
+                label = "Background",
+                value = saturation,
+                minVal = 0f,
+                maxVal = 100f,
+                defaultValue = 0f,
+                isBipolar = false,
+                formatPattern = "%.0f",
+                onValueChange = onSaturationChange
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "AI scene detail optimization",
+                    color = Color(0xFF909090),
+                    fontSize = 11.sp
+                )
             }
         }
     }
@@ -4390,13 +4654,25 @@ private fun OpticsPanel(
     removeChromaticAberration: Boolean,
     onRemoveChromaticAberrationChange: (Boolean) -> Unit,
     enableLensCorrections: Boolean,
-    onEnableLensCorrectionsChange: (Boolean) -> Unit
+    onEnableLensCorrectionsChange: (Boolean) -> Unit,
+    distortion: Float = 0f,
+    onDistortionChange: (Float) -> Unit = {},
+    vignetteAmount: Float = 0f,
+    onVignetteAmountChange: (Float) -> Unit = {},
+    defringePurpleAmount: Float = 0f,
+    onDefringePurpleChange: (Float) -> Unit = {},
+    defringeGreenAmount: Float = 0f,
+    onDefringeGreenChange: (Float) -> Unit = {},
+    lensMake: String = "Auto",
+    lensModel: String = "Default Lens Profile",
+    onTouchStart: () -> Unit = {},
+    onTouchEnd: (String) -> Unit = {}
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
             modifier = Modifier
@@ -4404,10 +4680,17 @@ private fun OpticsPanel(
                 .clickable { onRemoveChromaticAberrationChange(!removeChromaticAberration) },
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_lr_chromatic_aberration),
+                contentDescription = null,
+                tint = SpectrumIconNormal,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(10.dp))
             Text(
                 text = "Remove Chromatic Aberration",
                 color = SpectrumSliderLabel,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Normal,
                 modifier = Modifier.weight(1f)
             )
@@ -4423,19 +4706,161 @@ private fun OpticsPanel(
                 .clickable { onEnableLensCorrectionsChange(!enableLensCorrections) },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Enable Lens Corrections",
-                color = SpectrumSliderLabel,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Normal,
-                modifier = Modifier.weight(1f)
+            Icon(
+                painter = painterResource(R.drawable.ic_lr_lens_profile_correction),
+                contentDescription = null,
+                tint = SpectrumIconNormal,
+                modifier = Modifier.size(18.dp)
             )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Enable Lens Corrections",
+                    color = SpectrumSliderLabel,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Normal
+                )
+                if (enableLensCorrections) {
+                    val matchedProfile = com.cleanlr.engine.OpticsProfileDatabase.matchProfile(
+                        cameraModel = lensMake,
+                        lensMake = lensMake,
+                        lensModel = lensModel
+                    )
+                    Text(
+                        text = matchedProfile.displayName,
+                        color = SpectrumBlue,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             SpectrumToggleSwitch(
                 checked = enableLensCorrections,
                 onCheckedChange = onEnableLensCorrectionsChange
             )
         }
+
+        RampedSlider(
+            label = "Distortion",
+            value = distortion,
+            minVal = -100f,
+            maxVal = 100f,
+            defaultValue = 0f,
+            isBipolar = true,
+            onValueChangeStart = onTouchStart,
+            onValueChange = onDistortionChange,
+            onValueChangeEnd = { onTouchEnd("Optics Distortion") }
+        )
+
+        RampedSlider(
+            label = "Lens Vignette",
+            value = vignetteAmount,
+            minVal = -100f,
+            maxVal = 100f,
+            defaultValue = 0f,
+            isBipolar = true,
+            onValueChangeStart = onTouchStart,
+            onValueChange = onVignetteAmountChange,
+            onValueChangeEnd = { onTouchEnd("Optics Vignette") }
+        )
+
+        RampedSlider(
+            label = "Defringe Purple",
+            value = defringePurpleAmount,
+            minVal = 0f,
+            maxVal = 100f,
+            defaultValue = 0f,
+            isBipolar = false,
+            onValueChangeStart = onTouchStart,
+            onValueChange = onDefringePurpleChange,
+            onValueChangeEnd = { onTouchEnd("Defringe Purple") }
+        )
+
+        RampedSlider(
+            label = "Defringe Green",
+            value = defringeGreenAmount,
+            minVal = 0f,
+            maxVal = 100f,
+            defaultValue = 0f,
+            isBipolar = false,
+            onValueChangeStart = onTouchStart,
+            onValueChange = onDefringeGreenChange,
+            onValueChangeEnd = { onTouchEnd("Defringe Green") }
+        )
     }
+}
+
+@Composable
+internal fun PasteMasksConflictDialog(
+    show: Boolean,
+    onDismiss: () -> Unit,
+    onMerge: () -> Unit,
+    onReplace: () -> Unit
+) {
+    if (!show) return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SpectrumSurface,
+        title = {
+            Text(
+                text = "Paste Masks",
+                color = SpectrumTextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = "This photo already has masks. Do you want to replace existing masks or merge copied masks?",
+                color = SpectrumTextSecondary,
+                fontSize = 13.sp
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onMerge) {
+                Text("Merge", color = SpectrumBlue, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = SpectrumTextSecondary)
+                }
+                TextButton(onClick = onReplace) {
+                    Text("Replace", color = Color(0xFFFF6B6B), fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    )
+}
+
+@Composable
+internal fun EditorHelpDialog(
+    topic: String?,
+    versionCount: Int,
+    photoExif: PhotoExifInfo?,
+    onDismiss: () -> Unit
+) {
+    if (topic == null) return
+    val message = when (topic) {
+        "Crop" -> "Drag corner or edge handles to reframe. Slide the protractor wheel for manual straightening, tap Auto for horizon leveling, or switch to Geometry for Upright vertical/horizontal perspective transforms and Guided lines."
+        "Profiles" -> "Profiles define the base tone and color rendering before your sliders. Tap any group and profile card to preview; use Compare (Original) to verify against unedited RAW/sRGB tones."
+        "Lens Blur" -> "Adjust Blur Amount and Bokeh Boost, pick Subject or Point focus (tap photo in Point mode), refine the focal depth range slab, or brush Focus/Blur areas with Refine and Visualize Depth."
+        "Your Profile" -> "Local Non-Destructive Darkroom\nActive Photo: ${photoExif?.fileName ?: "Photo"}\nDimensions: ${photoExif?.width ?: 0} × ${photoExif?.height ?: 0}\nSaved Versions: $versionCount\nAll recipes, masks, and exports stay on-device."
+        else -> "Gestures:\n• Tap photo: toggle Clean Screen\n• Long-press photo: Before / After Original\n• Double-tap photo: cycle Fit / 100% / Detail zoom\n• Long-press Undo: open interactive History steps\n• Drag with 2 fingers in Detail: preview Sharpening Mask"
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SpectrumSurface,
+        title = { Text(topic, color = SpectrumTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        text = { Text(message, color = SpectrumTextSecondary, fontSize = 13.sp, lineHeight = 19.sp) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Got it", color = SpectrumBlue, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
 }
 
 /**

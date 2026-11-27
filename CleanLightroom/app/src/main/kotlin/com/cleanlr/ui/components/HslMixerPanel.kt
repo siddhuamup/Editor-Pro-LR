@@ -143,12 +143,30 @@ fun HslMixerPanel(
     isTatActive: Boolean = false,
     onToggleTat: () -> Unit = {},
     onDone: () -> Unit = {},
+    onSwitchToGrading: (() -> Unit)? = null,
+    isBlackAndWhite: Boolean = false,
+    onToggleBlackAndWhite: (() -> Unit)? = null,
+    grayMixer: HslAdjustments = HslAdjustments.default(),
+    onGrayMixerChanged: ((HslAdjustments) -> Unit)? = null,
+    pointColor: com.cleanlr.model.PointColorAdjustments = com.cleanlr.model.PointColorAdjustments.default(),
+    onPointColorChanged: ((com.cleanlr.model.PointColorAdjustments) -> Unit)? = null,
+    pointColorVisualize: Boolean = false,
+    onPointColorVisualizeChanged: ((Boolean) -> Unit)? = null,
+    isPointColorSampling: Boolean = false,
+    onPointColorSamplingChanged: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
     var viewMode by remember { mutableStateOf(HslViewMode.BY_COLOR) }
+    var isPointColorTab by remember { mutableStateOf(false) }
     var selectedColor by remember { mutableStateOf(HslColor.RED) }
     var allColorsTargetProperty by remember { mutableStateOf(HslTargetProperty.SATURATION) }
+
+    val effectiveMono = isMonochrome || isBlackAndWhite
+    val activeHsl = if (isBlackAndWhite) grayMixer else hsl
+    val dispatchHsl: (HslAdjustments) -> Unit = { next ->
+        if (isBlackAndWhite && onGrayMixerChanged != null) onGrayMixerChanged(next) else onHslChanged(next)
+    }
 
     // Tip 215: Auto-select swatch when TAT samples a color
     LaunchedEffect(activeTatTargetName) {
@@ -160,28 +178,28 @@ fun HslMixerPanel(
     }
 
     fun getChannel(color: HslColor): HslChannel = when (color) {
-        HslColor.RED -> hsl.red
-        HslColor.ORANGE -> hsl.orange
-        HslColor.YELLOW -> hsl.yellow
-        HslColor.GREEN -> hsl.green
-        HslColor.AQUA -> hsl.aqua
-        HslColor.BLUE -> hsl.blue
-        HslColor.PURPLE -> hsl.purple
-        HslColor.MAGENTA -> hsl.magenta
+        HslColor.RED -> activeHsl.red
+        HslColor.ORANGE -> activeHsl.orange
+        HslColor.YELLOW -> activeHsl.yellow
+        HslColor.GREEN -> activeHsl.green
+        HslColor.AQUA -> activeHsl.aqua
+        HslColor.BLUE -> activeHsl.blue
+        HslColor.PURPLE -> activeHsl.purple
+        HslColor.MAGENTA -> activeHsl.magenta
     }
 
     fun updateChannel(color: HslColor, channel: HslChannel) {
         val updated = when (color) {
-            HslColor.RED -> hsl.copy(red = channel)
-            HslColor.ORANGE -> hsl.copy(orange = channel)
-            HslColor.YELLOW -> hsl.copy(yellow = channel)
-            HslColor.GREEN -> hsl.copy(green = channel)
-            HslColor.AQUA -> hsl.copy(aqua = channel)
-            HslColor.BLUE -> hsl.copy(blue = channel)
-            HslColor.PURPLE -> hsl.copy(purple = channel)
-            HslColor.MAGENTA -> hsl.copy(magenta = channel)
+            HslColor.RED -> activeHsl.copy(red = channel)
+            HslColor.ORANGE -> activeHsl.copy(orange = channel)
+            HslColor.YELLOW -> activeHsl.copy(yellow = channel)
+            HslColor.GREEN -> activeHsl.copy(green = channel)
+            HslColor.AQUA -> activeHsl.copy(aqua = channel)
+            HslColor.BLUE -> activeHsl.copy(blue = channel)
+            HslColor.PURPLE -> activeHsl.copy(purple = channel)
+            HslColor.MAGENTA -> activeHsl.copy(magenta = channel)
         }
-        onHslChanged(updated)
+        dispatchHsl(updated)
     }
 
     fun isChannelModified(color: HslColor): Boolean {
@@ -197,7 +215,7 @@ fun HslMixerPanel(
 
     fun resetAllChannels() {
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        onHslChanged(HslAdjustments.default())
+        dispatchHsl(HslAdjustments.default())
         onTouchEnd("Reset All HSL")
     }
 
@@ -208,7 +226,7 @@ fun HslMixerPanel(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
     ) {
-        // Authentic Top Header Bar: "Color Mix" + TAT Icon + "DONE" Button (Screenshot 083551 & 083601)
+        // Authentic Top Header Bar: [Mixer | Point Color] + [B&W] + TAT + DONE
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -216,17 +234,114 @@ fun HslMixerPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Color Mix",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    color = if (!isPointColorTab) SpectrumElevated else Color.Transparent,
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        isPointColorTab = false
+                        onPointColorSamplingChanged?.invoke(false)
+                        onPointColorVisualizeChanged?.invoke(false)
+                    }
+                ) {
+                    Text(
+                        text = if (isBlackAndWhite) "B&W Mix" else "Mixer",
+                        color = if (!isPointColorTab) Color.White else SpectrumTextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
+
+                if (onPointColorChanged != null) {
+                    Surface(
+                        color = if (isPointColorTab) SpectrumElevated else Color.Transparent,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            isPointColorTab = true
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_point_color),
+                                contentDescription = "Point Color",
+                                tint = if (isPointColorTab) SpectrumBlue else SpectrumTextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Point",
+                                color = if (isPointColorTab) Color.White else SpectrumTextSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                if (onToggleBlackAndWhite != null) {
+                    Surface(
+                        color = if (isBlackAndWhite) SpectrumBlue else SpectrumElevated,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            isPointColorTab = false
+                            onToggleBlackAndWhite()
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_bw_mode),
+                                contentDescription = "B&W",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text("B&W", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // Quick Color Grading jump button
+                if (onSwitchToGrading != null) {
+                    Surface(
+                        color = SpectrumElevated,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onSwitchToGrading()
+                        }
+                    ) {
+                        Box(
+                            modifier = Modifier.size(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_color_grading),
+                                contentDescription = "Color Grading",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
                 // TAT Target Adjustment Tool Toggle Button
                 Surface(
                     color = if (isTatActive) SpectrumBlue else SpectrumElevated,
@@ -271,7 +386,18 @@ fun HslMixerPanel(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        if (viewMode == HslViewMode.BY_COLOR) {
+        if (isPointColorTab && onPointColorChanged != null) {
+            PointColorPanel(
+                pointColor = pointColor,
+                onPointColorChanged = onPointColorChanged,
+                isSampling = isPointColorSampling,
+                onToggleSampling = { onPointColorSamplingChanged?.invoke(!isPointColorSampling) },
+                visualizeRange = pointColorVisualize,
+                onToggleVisualizeRange = { onPointColorVisualizeChanged?.invoke(!pointColorVisualize) },
+                onTouchStart = onTouchStart,
+                onTouchEnd = onTouchEnd
+            )
+        } else if (viewMode == HslViewMode.BY_COLOR) {
             // Tip 232: Compact 8-Color Swatches Row
             Row(
                 modifier = Modifier

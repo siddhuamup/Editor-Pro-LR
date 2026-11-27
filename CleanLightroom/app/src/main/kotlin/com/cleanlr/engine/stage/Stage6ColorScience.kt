@@ -8,6 +8,7 @@ import com.cleanlr.engine.ShaderHelper
 import com.cleanlr.model.ColorGrading
 import com.cleanlr.model.HslAdjustments
 import com.cleanlr.model.HslChannel
+import com.cleanlr.model.PointColorAdjustments
 import kotlin.math.abs
 
 /**
@@ -42,6 +43,11 @@ class Stage6ColorScience(private val context: Context) {
     private var locHslMagenta = -1
     private var locVibrance = -1
     private var locSaturation = -1
+    private var locIsBlackAndWhite = -1
+    private var locPointColorCount = -1
+    private var locPointColorVisualize = -1
+    private val locPointColorSrc = IntArray(4) { -1 }
+    private val locPointColorShift = IntArray(4) { -1 }
 
     var isInitialized = false
         private set
@@ -79,6 +85,13 @@ class Stage6ColorScience(private val context: Context) {
 
         locVibrance = GLES30.glGetUniformLocation(programId, "uVibrance")
         locSaturation = GLES30.glGetUniformLocation(programId, "uSaturation")
+        locIsBlackAndWhite = GLES30.glGetUniformLocation(programId, "uIsBlackAndWhite")
+        locPointColorCount = GLES30.glGetUniformLocation(programId, "uPointColorCount")
+        locPointColorVisualize = GLES30.glGetUniformLocation(programId, "uPointColorVisualize")
+        for (i in 0 until 4) {
+            locPointColorSrc[i] = GLES30.glGetUniformLocation(programId, "uPointColorSrc[$i]")
+            locPointColorShift[i] = GLES30.glGetUniformLocation(programId, "uPointColorShift[$i]")
+        }
 
         isInitialized = true
         Log.i(TAG, "Stage 6 Color Science initialized successfully")
@@ -91,8 +104,12 @@ class Stage6ColorScience(private val context: Context) {
         hsl: HslAdjustments,
         grading: ColorGrading,
         vibrance: Float,
-        saturation: Float
+        saturation: Float,
+        isBlackAndWhite: Boolean = false,
+        pointColor: PointColorAdjustments = PointColorAdjustments.default()
     ): Boolean {
+        if (isBlackAndWhite) return false
+        if (pointColor.swatches.any { abs(it.hueShift) > EPSILON || abs(it.saturationShift) > EPSILON || abs(it.luminanceShift) > EPSILON }) return false
         if (abs(vibrance) > EPSILON || abs(saturation) > EPSILON) return false
 
         if (grading.shadows.saturation > EPSILON ||
@@ -129,11 +146,16 @@ class Stage6ColorScience(private val context: Context) {
         vibrance: Float,
         saturation: Float,
         pingPong: PingPongFbo,
-        vaoId: Int
+        vaoId: Int,
+        isBlackAndWhite: Boolean = false,
+        grayMixer: HslAdjustments = HslAdjustments.default(),
+        pointColor: PointColorAdjustments = PointColorAdjustments.default(),
+        pointColorVisualize: Boolean = false
     ): Boolean {
         if (!isInitialized) return false
 
-        if (shouldSkip(hsl, grading, vibrance, saturation)) {
+        val effectiveHsl = if (isBlackAndWhite) grayMixer else hsl
+        if (shouldSkip(effectiveHsl, grading, vibrance, saturation, isBlackAndWhite, pointColor)) {
             // Skipped to maintain 120 FPS!
             return false
         }
@@ -177,19 +199,32 @@ class Stage6ColorScience(private val context: Context) {
         GLES30.glUniform1f(locGradeBlending, (grading.blending / 100.0f).coerceIn(0f, 1f))
         GLES30.glUniform1f(locGradeBalance, (grading.balance / 100.0f).coerceIn(-1f, 1f))
 
-        // 8 HSL Channels
-        setChannelUniform(locHslRed, hsl.red)
-        setChannelUniform(locHslOrange, hsl.orange)
-        setChannelUniform(locHslYellow, hsl.yellow)
-        setChannelUniform(locHslGreen, hsl.green)
-        setChannelUniform(locHslAqua, hsl.aqua)
-        setChannelUniform(locHslBlue, hsl.blue)
-        setChannelUniform(locHslPurple, hsl.purple)
-        setChannelUniform(locHslMagenta, hsl.magenta)
+        // 8 HSL or B&W GrayMixer Channels
+        setChannelUniform(locHslRed, effectiveHsl.red)
+        setChannelUniform(locHslOrange, effectiveHsl.orange)
+        setChannelUniform(locHslYellow, effectiveHsl.yellow)
+        setChannelUniform(locHslGreen, effectiveHsl.green)
+        setChannelUniform(locHslAqua, effectiveHsl.aqua)
+        setChannelUniform(locHslBlue, effectiveHsl.blue)
+        setChannelUniform(locHslPurple, effectiveHsl.purple)
+        setChannelUniform(locHslMagenta, effectiveHsl.magenta)
 
-        // Vibrance & Saturation
+        // Vibrance & Saturation & B&W + Point Color
         GLES30.glUniform1f(locVibrance, vibrance)
         GLES30.glUniform1f(locSaturation, saturation)
+        if (locIsBlackAndWhite != -1) GLES30.glUniform1i(locIsBlackAndWhite, if (isBlackAndWhite) 1 else 0)
+        val swatches = pointColor.swatches.take(4)
+        if (locPointColorCount != -1) GLES30.glUniform1i(locPointColorCount, swatches.size)
+        if (locPointColorVisualize != -1) GLES30.glUniform1i(locPointColorVisualize, if (pointColorVisualize) 1 else 0)
+        for (i in swatches.indices) {
+            val s = swatches[i]
+            if (locPointColorSrc[i] != -1) {
+                GLES30.glUniform4f(locPointColorSrc[i], (s.sourceHue / 360f) % 1f, s.sourceSaturation.coerceIn(0f, 1f), s.sourceLuminance.coerceIn(0f, 1f), (s.range / 100f).coerceIn(0f, 1f))
+            }
+            if (locPointColorShift[i] != -1) {
+                GLES30.glUniform3f(locPointColorShift[i], s.hueShift, s.saturationShift, s.luminanceShift)
+            }
+        }
 
         // Draw Quad
         GLES30.glBindVertexArray(vaoId)

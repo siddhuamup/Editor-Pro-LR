@@ -31,10 +31,12 @@ data class CopySettingsSelection(
     val detail: Boolean = true,
     val optics: Boolean = true,
     val geometry: Boolean = false,
-    val masks: Boolean = false
+    val masks: Boolean = false,
+    val healing: Boolean = false,
+    val blur: Boolean = false
 ) {
     fun allSelected(): Boolean =
-        tools && profile && light && color && effects && detail && optics && geometry && masks
+        tools && profile && light && color && effects && detail && optics && geometry && masks && healing && blur
 
     fun setAll(selected: Boolean): CopySettingsSelection =
         CopySettingsSelection(
@@ -46,7 +48,9 @@ data class CopySettingsSelection(
             detail = selected,
             optics = selected,
             geometry = selected,
-            masks = selected
+            masks = selected,
+            healing = selected,
+            blur = selected
         )
 }
 
@@ -206,6 +210,20 @@ fun CopySettingsDialog(
                         sublabel = "Distortion, Upright, Perspective adjustments",
                         checked = selection.geometry,
                         onCheckedChange = { selection = selection.copy(geometry = it) }
+                    )
+
+                    CopyCheckItem(
+                        label = "Lens Blur",
+                        sublabel = "Blur amount, Bokeh shape, Focal range",
+                        checked = selection.blur,
+                        onCheckedChange = { selection = selection.copy(blur = it) }
+                    )
+
+                    CopyCheckItem(
+                        label = "Healing & Remove",
+                        sublabel = "Retouched object removal spots & strokes",
+                        checked = selection.healing,
+                        onCheckedChange = { selection = selection.copy(healing = it) }
                     )
 
                     CopyCheckItem(

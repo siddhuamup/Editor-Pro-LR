@@ -9,17 +9,29 @@ import kotlinx.serialization.Serializable
 enum class ExportFormat {
     JPEG,
     PNG,
-    WEBP
+    WEBP,
+    TIFF,
+    AVIF,
+    DNG_ORIGINAL
+}
+
+enum class ExportColorSpace(val label: String, val gamutCode: Int) {
+    SRGB("sRGB", 0),
+    DISPLAY_P3("Display P3", 1),
+    ADOBE_RGB("Adobe RGB (1998)", 2)
+}
+
+enum class OutputSharpening(val label: String, val amount: Float) {
+    NONE("None", 0f),
+    SCREEN_STANDARD("Screen (Standard)", 0.35f),
+    SCREEN_HIGH("Screen (High)", 0.65f),
+    MATTE_PAPER("Matte Paper", 0.55f),
+    GLOSSY_PAPER("Glossy Paper", 0.70f)
 }
 
 /**
  * Export configuration defining output format, compression quality, dimension constraints,
- * and metadata preservation.
- *
- * @param format Output encoding format (JPEG, PNG, WEBP)
- * @param quality Compression quality (1 to 100, applied to lossy formats like JPEG/WebP)
- * @param maxDimension Optional max long-edge dimension in pixels (e.g. 2048 for web export, null for full resolution)
- * @param includeExif Whether to preserve source camera Exif metadata and embed EditRecipe XMP
+ * gamut conversion, output sharpening, watermark, filename template, and metadata preservation.
  */
 @Serializable
 data class ExportConfig(
@@ -27,5 +39,18 @@ data class ExportConfig(
     val quality: Int = 90,
     val maxDimension: Int? = null,
     val includeExif: Boolean = true,
-    val autoShare: Boolean = false
+    val autoShare: Boolean = false,
+    val colorSpace: ExportColorSpace = ExportColorSpace.SRGB,
+    val outputSharpening: OutputSharpening = OutputSharpening.NONE,
+    val includeWatermark: Boolean = false,
+    val watermarkText: String = "© CleanLightroom",
+    val filenameTemplate: String = "{name}_{date}",
+    val customWidthPx: Int? = null,
+    val customHeightPx: Int? = null,
+    val stripLocationInfo: Boolean = false,
+    val watermarkOpacity: Float = 0.75f,
+    val watermarkSizePercent: Float = 2.6f,
+    val watermarkPosition: Int = 8,
+    val watermarkFont: String = "Sans",
+    val watermarkStyle: String = "Text"
 )

@@ -105,7 +105,7 @@ class ExportImageWorker(
             // Run Headless GL rendering
             val renderer = HeadlessGlRenderer(applicationContext)
             val renderedBitmap = try {
-                renderer.renderFullResolution(sourceBitmap, recipe)
+                renderer.renderFullResolution(sourceBitmap, recipe, targetGamut = config.colorSpace.gamutCode)
             } finally {
                 sourceBitmap.recycle()
             }

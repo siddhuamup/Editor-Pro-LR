@@ -24,9 +24,14 @@ uniform vec3 uHslBlue;
 uniform vec3 uHslPurple;
 uniform vec3 uHslMagenta;
 
-// Smart Vibrance & Global Saturation
+// Smart Vibrance & Global Saturation & B&W / Point Color
 uniform float uVibrance;   // [-100.0 .. +100.0]
 uniform float uSaturation; // [-100.0 .. +100.0]
+uniform int uIsBlackAndWhite;
+uniform int uPointColorCount;
+uniform vec4 uPointColorSrc[4];   // (hue [0..1], sat [0..1], lum [0..1], range [0..1])
+uniform vec3 uPointColorShift[4]; // (dHue [-100..100], dSat [-100..100], dLum [-100..100])
+uniform int uPointColorVisualize;
 
 out vec4 fragColor;
 
@@ -170,32 +175,67 @@ void main() {
             wMagenta * uHslMagenta
         ) / sumW;
 
-        // Apply HSL Channel Offsets (Tip 227: Smooth Hue wrap-around)
-        h = fract(h + (deltaHsl.x / 100.0) * (30.0 / 360.0));
-        s = clamp(s * (1.0 + deltaHsl.y / 100.0), 0.0, 1.0);
-        l = clamp(l * (1.0 + deltaHsl.z / 100.0), 0.0, 1.0);
-
-        // Tip 228: Quick B&W Color Filter Mix when Saturation is -100
-        if (uSaturation <= -99.0) {
-            float bwFilterShift = (deltaHsl.z / 100.0) * 0.40;
+        if (uIsBlackAndWhite == 1) {
+            // Genuine Lightroom B&W GrayMixer: color channel luminance weights applied cleanly
+            float bwFilterShift = (deltaHsl.z / 100.0) * 0.45 * smoothstep(0.03, 0.25, s);
             l = clamp(l + bwFilterShift, 0.0, 1.0);
+        } else {
+            // Apply HSL Channel Offsets (Tip 227: Smooth Hue wrap-around)
+            h = fract(h + (deltaHsl.x / 100.0) * (30.0 / 360.0));
+            s = clamp(s * (1.0 + deltaHsl.y / 100.0), 0.0, 1.0);
+            l = clamp(l * (1.0 + deltaHsl.z / 100.0), 0.0, 1.0);
+
+            if (uSaturation <= -99.0) {
+                float bwFilterShift = (deltaHsl.z / 100.0) * 0.40;
+                l = clamp(l + bwFilterShift, 0.0, 1.0);
+            }
         }
     }
 
-    // 3. Smart Vibrance (Skin Protection Algorithm) & Global Saturation
-    if (abs(uVibrance) > 0.001) {
-        float skinDegDist = hueDistance(h, 30.0 / 360.0) * 360.0;
-        float skinDist = skinDegDist / 25.0;
-        float skinWeight = clamp(1.0 - skinDist * skinDist, 0.0, 1.0);
-
-        float baseBoost = (uVibrance / 100.0) * (1.0 - s);
-        float boostFinal = baseBoost * (1.0 - 0.75 * skinWeight);
-
-        s = clamp(s + boostFinal, 0.0, 1.0);
+    // 2.5 Point Color 3D H/S/L Swatch Shifts & Range Visualize (Lightroom v11+)
+    float maxPcWeight = 0.0;
+    if (uPointColorCount > 0 && uIsBlackAndWhite == 0) {
+        for (int i = 0; i < 4; i++) {
+            if (i >= uPointColorCount) break;
+            vec4 pc = uPointColorSrc[i];
+            vec3 sh = uPointColorShift[i];
+            float span = mix(0.03, 0.28, clamp(pc.w, 0.0, 1.0));
+            float dh = hueDistance(h, pc.x) / max(span, 0.01);
+            float ds = abs(s - pc.y) / max(0.25 + pc.w * 0.5, 0.05);
+            float dl = abs(l - pc.z) / max(0.35 + pc.w * 0.6, 0.05);
+            float w = exp(-(dh * dh * 1.4 + ds * ds * 0.8 + dl * dl * 0.5));
+            maxPcWeight = max(maxPcWeight, w);
+            if (w > 0.02) {
+                h = fract(h + (sh.x / 100.0) * (60.0 / 360.0) * w);
+                s = clamp(s * (1.0 + (sh.y / 100.0) * w), 0.0, 1.0);
+                l = clamp(l + (sh.z / 100.0) * 0.35 * w, 0.0, 1.0);
+            }
+        }
     }
 
-    if (abs(uSaturation) > 0.001) {
-        s = clamp(s * (1.0 + uSaturation / 100.0), 0.0, 1.0);
+    // 3. Smart Vibrance (Skin Protection Algorithm) & Global Saturation & B&W Desaturation
+    if (uIsBlackAndWhite == 1) {
+        s = 0.0;
+    } else {
+        if (abs(uVibrance) > 0.001) {
+            float skinDegDist = hueDistance(h, 30.0 / 360.0) * 360.0;
+            float skinDist = skinDegDist / 25.0;
+            float skinWeight = clamp(1.0 - skinDist * skinDist, 0.0, 1.0);
+
+            float baseBoost = (uVibrance / 100.0) * (1.0 - s);
+            float boostFinal = baseBoost * (1.0 - 0.75 * skinWeight);
+
+            s = clamp(s + boostFinal, 0.0, 1.0);
+        }
+
+        if (abs(uSaturation) > 0.001) {
+            s = clamp(s * (1.0 + uSaturation / 100.0), 0.0, 1.0);
+        }
+    }
+
+    // Visualize Range overlay (grayscale unselected regions, colorize selected Point Color swatch)
+    if (uPointColorVisualize == 1 && uPointColorCount > 0) {
+        s = s * clamp(maxPcWeight * 1.35, 0.0, 1.0);
     }
 
     // Convert back from HSL to sRGB, then back to Linear ProPhoto (Tips 225 & 226)

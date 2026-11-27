@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -72,14 +73,16 @@ fun AuthenticUndoRedoPopup(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onReset: () -> Unit,
-    onOpenVersions: () -> Unit
+    onOpenVersions: () -> Unit,
+    historySteps: List<String> = emptyList(),
+    onRestoreHistoryStep: ((Int) -> Unit)? = null
 ) {
     val view = LocalView.current
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier
-            .width(172.dp)
+            .width(210.dp)
             .background(Color(0xFF242426), RoundedCornerShape(8.dp))
             .border(0.8.dp, Color(0xFF3E3E42), RoundedCornerShape(8.dp))
     ) {
@@ -187,6 +190,60 @@ fun AuthenticUndoRedoPopup(
                 maxLines = 1
             )
         }
+
+        // Row 4+: Interactive Clickable Edit History Steps
+        if (historySteps.isNotEmpty() && onRestoreHistoryStep != null) {
+            HorizontalDivider(color = Color(0xFF3A3A3E), thickness = 0.8.dp, modifier = Modifier.padding(vertical = 4.dp))
+            Text(
+                text = "HISTORY",
+                color = Color(0xFF8A8A90),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 180.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                historySteps.asReversed().forEachIndexed { revIdx, desc ->
+                    val realIdx = historySteps.lastIndex - revIdx
+                    val isLatest = realIdx == historySteps.lastIndex
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onRestoreHistoryStep(realIdx)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = desc,
+                            color = if (isLatest) SpectrumBlue else Color(0xFFD6D6DA),
+                            fontSize = 12.sp,
+                            fontWeight = if (isLatest) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isLatest) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(SpectrumBlue)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -194,6 +251,73 @@ fun AuthenticUndoRedoPopup(
 // 2. AUTHENTIC ADOBE LIGHTROOM v11.8.15 LENS BLUR PANEL
 //    (Reference Screenshots 083626, 200919, 200924 — ZERO Model Selector / AI Engine buttons!)
 // =============================================================================
+
+data class BlurUiState(
+    val isFocusRangeMode: Boolean = false,
+    val isVisualizeDepth: Boolean = false,
+    val isRefineActive: Boolean = false,
+    val isRefineFocus: Boolean = true,
+    val refineBrushSize: Float = 24f,
+    val refineBrushFeather: Float = 50f,
+    val refineBrushFlow: Float = 80f,
+    val refineBrushDepth: Float = 0.85f,
+    val isRefineAutoMask: Boolean = false
+)
+
+@Composable
+fun EditorBlurSection(
+    recipe: com.cleanlr.model.EditRecipe,
+    viewModel: com.cleanlr.ui.editor.EditorViewModel,
+    blurUi: BlurUiState,
+    onBlurUiChange: (BlurUiState) -> Unit,
+    depthHistogramBins: FloatArray?
+) {
+    AuthenticLensBlurPanel(
+        blurAmount = recipe.blur.amount,
+        onBlurAmountChange = { amt ->
+            viewModel.updateRecipe { it.copy(blur = it.blur.copy(amount = amt)) }
+        },
+        focalRangeStart = recipe.blur.focalRangeStart,
+        focalRangeEnd = recipe.blur.focalRangeEnd,
+        onFocalRangeChange = { s, e ->
+            viewModel.updateRecipe {
+                it.copy(blur = it.blur.copy(focalRangeStart = s, focalRangeEnd = e))
+            }
+        },
+        selectedBokehShape = recipe.blur.bokehShape,
+        onBokehShapeSelected = { shape ->
+            viewModel.updateRecipe { it.copy(blur = it.blur.copy(bokehShape = shape)) }
+        },
+        isVisualizeDepthActive = blurUi.isVisualizeDepth,
+        onToggleVisualizeDepth = { onBlurUiChange(blurUi.copy(isVisualizeDepth = !blurUi.isVisualizeDepth)) },
+        isFocusRangeSubMode = blurUi.isFocusRangeMode,
+        onFocusRangeSubModeChange = { onBlurUiChange(blurUi.copy(isFocusRangeMode = it)) },
+        bokehBoost = recipe.blur.boost,
+        onBokehBoostChange = { boostVal ->
+            viewModel.updateRecipe { it.copy(blur = it.blur.copy(boost = boostVal)) }
+        },
+        focusMode = recipe.blur.focusMode,
+        onFocusModeChange = { mode ->
+            viewModel.updateRecipe("Blur Focus Mode") { it.copy(blur = it.blur.copy(focusMode = mode)) }
+        },
+        depthHistogramBins = depthHistogramBins,
+        isBlurRefineActive = blurUi.isRefineActive,
+        onBlurRefineActiveChange = { onBlurUiChange(blurUi.copy(isRefineActive = it)) },
+        isBlurRefineFocus = blurUi.isRefineFocus,
+        onBlurRefineFocusChange = { onBlurUiChange(blurUi.copy(isRefineFocus = it)) },
+        refineBrushSize = blurUi.refineBrushSize,
+        onRefineBrushSizeChange = { onBlurUiChange(blurUi.copy(refineBrushSize = it)) },
+        refineBrushFeather = blurUi.refineBrushFeather,
+        onRefineBrushFeatherChange = { onBlurUiChange(blurUi.copy(refineBrushFeather = it)) },
+        refineBrushFlow = blurUi.refineBrushFlow,
+        onRefineBrushFlowChange = { onBlurUiChange(blurUi.copy(refineBrushFlow = it)) },
+        refineBrushDepth = blurUi.refineBrushDepth,
+        onRefineBrushDepthChange = { onBlurUiChange(blurUi.copy(refineBrushDepth = it)) },
+        isBlurAutoMask = blurUi.isRefineAutoMask,
+        onBlurAutoMaskChange = { onBlurUiChange(blurUi.copy(isRefineAutoMask = it)) },
+        onResetDepthRefinements = { viewModel.clearDepthRefinements() }
+    )
+}
 
 @Composable
 fun AuthenticLensBlurPanel(
@@ -207,10 +331,29 @@ fun AuthenticLensBlurPanel(
     isVisualizeDepthActive: Boolean,
     onToggleVisualizeDepth: () -> Unit,
     isFocusRangeSubMode: Boolean,
-    onFocusRangeSubModeChange: (Boolean) -> Unit
+    onFocusRangeSubModeChange: (Boolean) -> Unit,
+    bokehBoost: Float = 0f,
+    onBokehBoostChange: ((Float) -> Unit)? = null,
+    focusMode: String = "Subject",
+    onFocusModeChange: ((String) -> Unit)? = null,
+    depthHistogramBins: FloatArray? = null,
+    isBlurRefineActive: Boolean = false,
+    onBlurRefineActiveChange: ((Boolean) -> Unit)? = null,
+    isBlurRefineFocus: Boolean = true,
+    onBlurRefineFocusChange: ((Boolean) -> Unit)? = null,
+    refineBrushSize: Float = 24f,
+    onRefineBrushSizeChange: ((Float) -> Unit)? = null,
+    refineBrushFeather: Float = 50f,
+    onRefineBrushFeatherChange: ((Float) -> Unit)? = null,
+    refineBrushFlow: Float = 80f,
+    onRefineBrushFlowChange: ((Float) -> Unit)? = null,
+    refineBrushDepth: Float = 0.0f,
+    onRefineBrushDepthChange: ((Float) -> Unit)? = null,
+    isBlurAutoMask: Boolean = false,
+    onBlurAutoMaskChange: ((Boolean) -> Unit)? = null,
+    onResetDepthRefinements: (() -> Unit)? = null
 ) {
     val view = LocalView.current
-    var focusMode by remember { mutableStateOf("Subject") } // "Subject" or "Point"
     var tempStart by remember(focalRangeStart, isFocusRangeSubMode) { mutableFloatStateOf(focalRangeStart) }
     var tempEnd by remember(focalRangeEnd, isFocusRangeSubMode) { mutableFloatStateOf(focalRangeEnd) }
 
@@ -219,7 +362,7 @@ fun AuthenticLensBlurPanel(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
+                .heightIn(min = 236.dp)
                 .background(spectrum_surface_dark)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -283,7 +426,7 @@ fun AuthenticLensBlurPanel(
                                 )
                                 .clickable {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    focusMode = mode
+                                    onFocusModeChange?.invoke(mode)
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -295,6 +438,13 @@ fun AuthenticLensBlurPanel(
                             )
                         }
                     }
+                    if (focusMode == "Point") {
+                        Text(
+                            text = "Tap subject on photo",
+                            color = SpectrumBlue,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
 
                 // Depth Histogram Range Slider ("Near" ... "Far")
@@ -305,7 +455,8 @@ fun AuthenticLensBlurPanel(
                         tempStart = s
                         tempEnd = e
                         onFocalRangeChange(s, e)
-                    }
+                    },
+                    realBins = depthHistogramBins
                 )
             }
 
@@ -358,8 +509,8 @@ fun AuthenticLensBlurPanel(
         modifier = Modifier
             .fillMaxWidth()
             .background(spectrum_surface_dark)
-            .padding(top = 8.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(top = 6.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Row 1: Blur amount slider (exact Lightroom "+ 21" / "+ 57" white track + 20dp hollow thumb)
         RampedSlider(
@@ -372,6 +523,19 @@ fun AuthenticLensBlurPanel(
             formatPattern = "+ %.0f",
             onValueChange = onBlurAmountChange
         )
+
+        if (onBokehBoostChange != null) {
+            RampedSlider(
+                label = "Boost",
+                value = bokehBoost,
+                minVal = 0f,
+                maxVal = 100f,
+                defaultValue = 0f,
+                isBipolar = false,
+                formatPattern = "%.0f",
+                onValueChange = onBokehBoostChange
+            )
+        }
 
         // Row 2: 6 Distinct Bokeh Shape Cards | Vertical Divider | Focus Button
         val bokehShapes = listOf("Circle", "Bubble", "5-blade", "Ring", "Oval", "Cat eye")
@@ -399,7 +563,7 @@ fun AuthenticLensBlurPanel(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(54.dp)
+                                .size(46.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (isSelected) Color(0xFF222225) else Color(0xFF161618))
                                 .border(
@@ -412,7 +576,7 @@ fun AuthenticLensBlurPanel(
                             BokehShapeGlyph(
                                 shapeName = shapeName,
                                 isSelected = isSelected,
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(30.dp)
                             )
                         }
                         Spacer(Modifier.height(5.dp))
@@ -447,7 +611,7 @@ fun AuthenticLensBlurPanel(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(46.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0xFF262629))
                         .border(1.dp, Color(0xFF38383C), RoundedCornerShape(8.dp)),
@@ -457,7 +621,7 @@ fun AuthenticLensBlurPanel(
                         painter = painterResource(R.drawable.ic_lr_focus_subject),
                         contentDescription = "Focus",
                         tint = Color(0xFFE3E3E3),
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 Spacer(Modifier.height(5.dp))
@@ -467,6 +631,158 @@ fun AuthenticLensBlurPanel(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Normal
                 )
+            }
+
+            if (onBlurRefineActiveChange != null) {
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onBlurRefineActiveChange(!isBlurRefineActive)
+                    }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isBlurRefineActive) Color(0xFF1E3A5F) else Color(0xFF262629))
+                            .border(
+                                width = if (isBlurRefineActive) 1.5.dp else 1.dp,
+                                color = if (isBlurRefineActive) SpectrumBlue else Color(0xFF38383C),
+                                shape = RoundedCornerShape(8.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_refine_brush),
+                            contentDescription = "Refine depth",
+                            tint = Color(0xFFE3E3E3),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = "Refine",
+                        color = if (isBlurRefineActive) SpectrumBlue else Color(0xFFE3E3E3),
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
+
+        if (isBlurRefineActive && onBlurRefineFocusChange != null && onRefineBrushSizeChange != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("Focus" to true, "Blur" to false).forEach { (lbl, foc) ->
+                        val active = isBlurRefineFocus == foc
+                        Surface(
+                            color = if (active) SpectrumBlue else Color(0xFF262628),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onBlurRefineFocusChange(foc)
+                            }
+                        ) {
+                            Text(
+                                text = lbl,
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                    if (onBlurAutoMaskChange != null) {
+                        Surface(
+                            color = if (isBlurAutoMask) SpectrumBlue.copy(alpha = 0.28f) else Color(0xFF262628),
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.8.dp,
+                                if (isBlurAutoMask) SpectrumBlue else Color(0xFF424246)
+                            ),
+                            modifier = Modifier.clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onBlurAutoMaskChange(!isBlurAutoMask)
+                            }
+                        ) {
+                            Text(
+                                text = "Auto Mask",
+                                color = if (isBlurAutoMask) Color.White else Color(0xFFBBBBBF),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (onResetDepthRefinements != null) {
+                        Text(
+                            text = "Clear",
+                            color = Color(0xFFE57373),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clickable { onResetDepthRefinements() }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                RampedSlider(
+                    label = "Brush Size",
+                    value = refineBrushSize,
+                    minVal = 6f,
+                    maxVal = 80f,
+                    defaultValue = 24f,
+                    isBipolar = false,
+                    formatPattern = "%.0fdp",
+                    onValueChange = onRefineBrushSizeChange
+                )
+                if (onRefineBrushFeatherChange != null) {
+                    RampedSlider(
+                        label = "Feather",
+                        value = refineBrushFeather,
+                        minVal = 0f,
+                        maxVal = 100f,
+                        defaultValue = 50f,
+                        isBipolar = false,
+                        formatPattern = "%.0f",
+                        onValueChange = onRefineBrushFeatherChange
+                    )
+                }
+                if (onRefineBrushFlowChange != null) {
+                    RampedSlider(
+                        label = "Flow",
+                        value = refineBrushFlow,
+                        minVal = 5f,
+                        maxVal = 100f,
+                        defaultValue = 80f,
+                        isBipolar = false,
+                        formatPattern = "%.0f",
+                        onValueChange = onRefineBrushFlowChange
+                    )
+                }
+                if (onRefineBrushDepthChange != null && !isBlurRefineFocus) {
+                    RampedSlider(
+                        label = "Amount",
+                        value = (refineBrushDepth * 100f).coerceIn(0f, 100f),
+                        minVal = 0f,
+                        maxVal = 100f,
+                        defaultValue = 85f,
+                        isBipolar = false,
+                        formatPattern = "%.0f",
+                        onValueChange = { onRefineBrushDepthChange((it / 100f).coerceIn(0f, 1f)) }
+                    )
+                }
             }
         }
     }
@@ -573,7 +889,8 @@ private fun BokehShapeGlyph(
 private fun DepthHistogramRangeBar(
     rangeStart: Float,
     rangeEnd: Float,
-    onRangeChange: (Float, Float) -> Unit
+    onRangeChange: (Float, Float) -> Unit,
+    realBins: FloatArray? = null
 ) {
     var activeHandle by remember { mutableStateOf(0) } // 1=left, 2=right, 3=center
     val curStart by rememberUpdatedState(rangeStart)
@@ -641,8 +958,8 @@ private fun DepthHistogramRangeBar(
                     }
                 }
 
-                // Synthesized foreground/background depth histogram silhouette
-                val histBins = floatArrayOf(
+                // Real depth histogram from DepthAnythingV2 16-bit depth map (fallback until ready)
+                val histBins = realBins?.takeIf { it.isNotEmpty() } ?: floatArrayOf(
                     0.05f, 0.08f, 0.22f, 0.55f, 0.85f, 0.70f, 0.45f, 0.30f, 0.12f, 0.06f,
                     0.04f, 0.03f, 0.03f, 0.04f, 0.05f, 0.06f, 0.08f, 0.10f, 0.12f, 0.14f,
                     0.18f, 0.25f, 0.42f, 0.65f, 0.88f, 0.72f, 0.48f, 0.90f

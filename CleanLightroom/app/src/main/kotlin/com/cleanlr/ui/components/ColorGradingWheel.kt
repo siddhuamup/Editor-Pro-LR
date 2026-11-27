@@ -3,6 +3,7 @@ package com.cleanlr.ui.components
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,6 +64,9 @@ fun ColorGradingWheelWidget(
     onTouchStart: () -> Unit = {},
     onTouchEnd: (actionName: String) -> Unit = {},
     onDone: () -> Unit = {},
+    onSwitchToMixer: (() -> Unit)? = null,
+    isTatActive: Boolean = false,
+    onToggleTat: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
@@ -96,7 +100,7 @@ fun ColorGradingWheelWidget(
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 1. Top Header Bar: "Color Grading" + "DONE" button (Screenshot 083519)
+        // 1. Top Header Bar: "Color Grading" + Quick "Mix" jump + "DONE" button (Screenshot 083519)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -104,12 +108,51 @@ fun ColorGradingWheelWidget(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Color Grading",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Color Grading",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (onToggleTat != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    IconButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onToggleTat()
+                        },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(com.cleanlr.R.drawable.ic_lr_color_target_tool),
+                            contentDescription = "Targeted Color Grading",
+                            tint = if (isTatActive) SpectrumBlue else Color(0xFFA2A2A2),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                if (onSwitchToMixer != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        color = Color(0xFF1E1E1E),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.8.dp, Color(0xFF3A3A3C)),
+                        modifier = Modifier.clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onSwitchToMixer()
+                        }
+                    ) {
+                        Text(
+                            text = "Mix",
+                            color = SpectrumBlue,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
 
             // Authentic DONE Button (Screenshot 083519)
             Surface(
@@ -201,50 +244,82 @@ fun ColorGradingWheelWidget(
                     modifier = Modifier.size(18.dp)
                 )
             }
+
+            // 4-Wheel Overview Switcher Icon
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 10.dp)
+                    .size(26.dp)
+                    .clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        is3UpMode = !is3UpMode
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lr_cg_3way_wheels),
+                    contentDescription = "Overview Wheels",
+                    tint = if (is3UpMode) SpectrumBlue else Color(0xFF727272),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(2.dp))
 
         if (is3UpMode) {
-            // 3-Up Simultaneous Mini Wheels View
-            Row(
+            // 4-Wheel Simultaneous Overview Grid (Shadows, Midtones, Highlights, Global)
+            val allWheels = listOf(
+                listOf(GradingTarget.SHADOWS to colorGrading.shadows, GradingTarget.MIDTONES to colorGrading.midtones),
+                listOf(GradingTarget.HIGHLIGHTS to colorGrading.highlights, GradingTarget.GLOBAL to colorGrading.global)
+            )
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(
-                    GradingTarget.SHADOWS to colorGrading.shadows,
-                    GradingTarget.MIDTONES to colorGrading.midtones,
-                    GradingTarget.HIGHLIGHTS to colorGrading.highlights
-                ).forEach { (target, wheel) ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f)
+                allWheels.forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = target.label,
-                            color = SpectrumTextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        SingleColorGradingWheelCanvas(
-                            wheel = wheel,
-                            diameterDp = 92,
-                            onWheelChanged = { updated ->
-                                updateWheelForTarget(target, updated)
-                            },
-                            onTouchStart = onTouchStart,
-                            onTouchEnd = { onTouchEnd("${target.label} Wheel") }
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (wheel.saturation > 0.01f) "${wheel.hue.toInt()}° • ${wheel.saturation.toInt()}%" else "Neutral",
-                            color = SpectrumTextTertiary,
-                            fontSize = 10.sp
-                        )
+                        pair.forEach { (target, wheel) ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        activeTarget = target
+                                        is3UpMode = false
+                                    }
+                            ) {
+                                Text(
+                                    text = target.label,
+                                    color = SpectrumTextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                SingleColorGradingWheelCanvas(
+                                    wheel = wheel,
+                                    diameterDp = 86,
+                                    onWheelChanged = { updated ->
+                                        updateWheelForTarget(target, updated)
+                                    },
+                                    onTouchStart = onTouchStart,
+                                    onTouchEnd = { onTouchEnd("${target.label} Wheel") }
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (wheel.saturation > 0.01f) "${wheel.hue.toInt()}° • ${wheel.saturation.toInt()}%" else "Neutral",
+                                    color = SpectrumTextTertiary,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
                     }
                 }
             }

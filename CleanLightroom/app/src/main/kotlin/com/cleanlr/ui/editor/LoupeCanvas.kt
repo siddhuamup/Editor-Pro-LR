@@ -17,7 +17,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.ui.res.painterResource
 import com.cleanlr.R
@@ -141,6 +140,20 @@ class LoupeGLView(context: Context) : GLSurfaceView(context) {
             requestRender()
         }
     }
+
+    fun setLayerMaskBitmaps(bitmaps: Map<String, Bitmap>) {
+        queueEvent {
+            renderer.setLayerMaskBitmaps(bitmaps)
+            requestRender()
+        }
+    }
+
+    fun setPointColorVisualize(active: Boolean) {
+        queueEvent {
+            renderer.setPointColorVisualize(active)
+            requestRender()
+        }
+    }
 }
 
 class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
@@ -199,6 +212,15 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
         } else {
             p.clearMaskTexture()
         }
+    }
+
+    fun setLayerMaskBitmaps(bitmaps: Map<String, Bitmap>) {
+        val p = pipeline ?: return
+        p.uploadLayerMaskBitmaps(bitmaps)
+    }
+
+    fun setPointColorVisualize(active: Boolean) {
+        pipeline?.isPointColorVisualizeActive = active
     }
 
     fun setFilm3dLut(lut: com.cleanlr.engine.stage.Film3dLut, intensity: Float) {
@@ -329,6 +351,8 @@ fun LoupeCanvas(
     film3dLutIntensity: Float = 1.0f,
     onNextPhoto: (() -> Unit)? = null,
     onPrevPhoto: (() -> Unit)? = null,
+    isDetailTabActive: Boolean = false,
+    onSetAltClippingMode: ((Int) -> Unit)? = null,
     isCropActive: Boolean = false,
     isExpandEnabled: Boolean = false,
     isGuidedUprightActive: Boolean = false,
@@ -354,6 +378,16 @@ fun LoupeCanvas(
     onCurvePointChanged: ((List<CurvePoint>) -> Unit)? = null,
     onCurveTouchStart: (() -> Unit)? = null,
     onCurveTouchEnd: ((String) -> Unit)? = null,
+    maskPreviewBitmaps: Map<String, Bitmap> = emptyMap(),
+    isPointColorVisualize: Boolean = false,
+    isPointColorSampling: Boolean = false,
+    onPointColorSample: ((Float, Float) -> Unit)? = null,
+    isBlurPointFocusActive: Boolean = false,
+    onBlurPointFocusTap: ((Float, Float) -> Unit)? = null,
+    isBlurRefineBrushActive: Boolean = false,
+    isBlurRefineFocusBrush: Boolean = true,
+    onBlurRefineStroke: ((Float, Float) -> Unit)? = null,
+    histogramData: HistogramData? = null,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
@@ -471,16 +505,91 @@ fun LoupeCanvas(
         glView?.setVisualizeDepth(isLensBlurVisualizeDepth)
     }
 
-    LaunchedEffect(activeMaskBitmap, glView) {
-        glView?.setActiveMaskBitmap(activeMaskBitmap)
+    LaunchedEffect(activeMaskBitmap, maskPreviewBitmaps, glView) {
+        glView?.setLayerMaskBitmaps(maskPreviewBitmaps)
+        glView?.setActiveMaskBitmap(activeMaskBitmap ?: maskPreviewBitmaps.values.firstOrNull())
     }
+
+    LaunchedEffect(isPointColorVisualize, glView) {
+        glView?.setPointColorVisualize(isPointColorVisualize)
+    }
+
+    var infoCycleMode by remember { mutableIntStateOf(0) } // 0: Full EXIF, 1: File/Dim, 2: Live Histogram
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { canvasSize = it }
             .then(
-                if (activeTool == ActiveTool.BRUSH) {
+                if (isPointColorSampling) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures { pos ->
+                            val imgW = bitmap?.width ?: 1200
+                            val imgH = bitmap?.height ?: 800
+                            val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
+                                size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
+                            )
+                            if (disp.width > 1f && disp.height > 1f) {
+                                val nx = ((pos.x - disp.left) / disp.width).coerceIn(0f, 1f)
+                                val ny = ((pos.y - disp.top) / disp.height).coerceIn(0f, 1f)
+                                onPointColorSample?.invoke(nx, ny)
+                            }
+                        }
+                    }
+                } else if (isBlurRefineBrushActive) {
+                    Modifier.pointerInput(isBlurRefineFocusBrush) {
+                        detectDragGestures(
+                            onDragStart = { pos ->
+                                brushTouchPos = pos
+                                val imgW = bitmap?.width ?: 1200
+                                val imgH = bitmap?.height ?: 800
+                                val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
+                                    size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
+                                )
+                                if (disp.width > 1f && disp.height > 1f) {
+                                    onBlurRefineStroke?.invoke(
+                                        ((pos.x - disp.left) / disp.width).coerceIn(0f, 1f),
+                                        ((pos.y - disp.top) / disp.height).coerceIn(0f, 1f)
+                                    )
+                                }
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                val pos = change.position
+                                brushTouchPos = pos
+                                val imgW = bitmap?.width ?: 1200
+                                val imgH = bitmap?.height ?: 800
+                                val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
+                                    size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
+                                )
+                                if (disp.width > 1f && disp.height > 1f) {
+                                    onBlurRefineStroke?.invoke(
+                                        ((pos.x - disp.left) / disp.width).coerceIn(0f, 1f),
+                                        ((pos.y - disp.top) / disp.height).coerceIn(0f, 1f)
+                                    )
+                                }
+                            },
+                            onDragEnd = { brushTouchPos = null },
+                            onDragCancel = { brushTouchPos = null }
+                        )
+                    }
+                } else if (isBlurPointFocusActive) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures { pos ->
+                            val imgW = bitmap?.width ?: 1200
+                            val imgH = bitmap?.height ?: 800
+                            val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
+                                size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
+                            )
+                            if (disp.width > 1f && disp.height > 1f) {
+                                val nx = ((pos.x - disp.left) / disp.width).coerceIn(0f, 1f)
+                                val ny = ((pos.y - disp.top) / disp.height).coerceIn(0f, 1f)
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onBlurPointFocusTap?.invoke(nx, ny)
+                            }
+                        }
+                    }
+                } else if (activeTool == ActiveTool.BRUSH) {
                     Modifier.pointerInput(activeTool) {
                         detectDragGestures(
                             onDragStart = { startOffset -> brushTouchPos = startOffset },
@@ -497,10 +606,15 @@ fun LoupeCanvas(
                         detectDragGestures(
                             onDragStart = { startOffset ->
                                 tatTouchPos = startOffset
-                                val w = size.width.toFloat()
-                                val h = size.height.toFloat()
-                                if (w > 0 && h > 0) {
-                                    onTatSample(startOffset.x / w, startOffset.y / h)
+                                val imgW = bitmap?.width ?: 1200
+                                val imgH = bitmap?.height ?: 800
+                                val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
+                                    size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
+                                )
+                                if (disp.width > 0f && disp.height > 0f) {
+                                    val nx = ((startOffset.x - disp.left) / disp.width).coerceIn(0f, 1f)
+                                    val ny = ((startOffset.y - disp.top) / disp.height).coerceIn(0f, 1f)
+                                    onTatSample(nx, ny)
                                 }
                             },
                             onDragEnd = { tatTouchPos = null },
@@ -508,9 +622,34 @@ fun LoupeCanvas(
                             onDrag = { change, dragAmount ->
                                 change.consume()
                                 tatTouchPos = change.position
+                                val imgW = bitmap?.width ?: 1200
+                                val imgH = bitmap?.height ?: 800
+                                val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
+                                    size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
+                                )
+                                if (disp.width > 0f && disp.height > 0f) {
+                                    val nx = ((change.position.x - disp.left) / disp.width).coerceIn(0f, 1f)
+                                    val ny = ((change.position.y - disp.top) / disp.height).coerceIn(0f, 1f)
+                                    onTatSample(nx, ny)
+                                }
                                 onTatDrag(dragAmount.y)
                             }
                         )
+                    }
+                } else if (isDetailTabActive) {
+                    // Authentic Lightroom 2-Finger Alt-Masking Sharpening Edge Preview (uAltClippingMode = 3)
+                    Modifier.pointerInput(isDetailTabActive) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val activePointers = event.changes.filter { it.pressed }
+                                if (activePointers.size >= 2) {
+                                    onSetAltClippingMode?.invoke(3)
+                                } else if (altClippingMode == 3) {
+                                    onSetAltClippingMode?.invoke(0)
+                                }
+                            }
+                        }
                     }
                 } else if (isInfoOverlayVisible) {
                     // Tip 99: Live Pixel RGB Eyedropper on touch drag when Info Overlay is open
@@ -710,10 +849,37 @@ fun LoupeCanvas(
                 curvePoints = curvePoints,
                 curveChannelColor = curveChannelColor,
                 isParametricMode = isParametricCurveMode,
+                histogramData = histogramData,
+                sourceBitmap = bitmap,
                 onCurvePointChanged = { onCurvePointChanged?.invoke(it) },
                 onTouchStart = { onCurveTouchStart?.invoke() },
                 onTouchEnd = { onCurveTouchEnd?.invoke(it) }
             )
+        }
+
+        // LENS BLUR POINT FOCUS TARGET RETICLE
+        if (isBlurPointFocusActive && canvasSize.width > 0 && canvasSize.height > 0) {
+            val bmpW = bitmap?.width ?: 1200
+            val bmpH = bitmap?.height ?: 800
+            val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
+                canvasSize.width.toFloat(), canvasSize.height.toFloat(), bmpW, bmpH, recipe.crop, false
+            )
+            if (disp.width > 1f && disp.height > 1f) {
+                val rx = disp.left + recipe.blur.pointFocusX * disp.width
+                val ry = disp.top + recipe.blur.pointFocusY * disp.height
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val r = 18.dp.toPx()
+                    val arm = 7.dp.toPx()
+                    val col = Color(0xFFFFD54F)
+                    drawCircle(color = Color.Black.copy(alpha = 0.55f), radius = r + 2.dp.toPx(), center = Offset(rx, ry), style = Stroke(width = 3.dp.toPx()))
+                    drawCircle(color = col, radius = r, center = Offset(rx, ry), style = Stroke(width = 1.8.dp.toPx()))
+                    drawLine(col, Offset(rx - r - arm, ry), Offset(rx - r + 2.dp.toPx(), ry), strokeWidth = 1.8.dp.toPx())
+                    drawLine(col, Offset(rx + r - 2.dp.toPx(), ry), Offset(rx + r + arm, ry), strokeWidth = 1.8.dp.toPx())
+                    drawLine(col, Offset(rx, ry - r - arm), Offset(rx, ry - r + 2.dp.toPx()), strokeWidth = 1.8.dp.toPx())
+                    drawLine(col, Offset(rx, ry + r - 2.dp.toPx()), Offset(rx, ry + r + arm), strokeWidth = 1.8.dp.toPx())
+                    drawCircle(color = col, radius = 2.5.dp.toPx(), center = Offset(rx, ry))
+                }
+            }
         }
 
         // ════════════════════════════════════════════════════
@@ -1042,35 +1208,64 @@ fun LoupeCanvas(
                     .align(Alignment.TopStart)
                     .padding(start = 12.dp, top = 16.dp)
                     .widthIn(max = 280.dp)
+                    .clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        infoCycleMode = (infoCycleMode + 1) % 3
+                    }
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     val info = photoExif ?: PhotoExifInfo()
-                    Text(text = info.fileName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-
-                    if (info.width > 0 && info.height > 0) {
-                        Text(
-                            text = "${info.width} × ${info.height} • ${info.megaPixels} MP",
-                            color = Color(0xFFB0B0B0),
-                            fontSize = 11.sp
-                        )
+                    val modeBadge = when (infoCycleMode) { 0 -> "EXIF"; 1 -> "FILE"; else -> "HISTOGRAM" }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(text = info.fileName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                        Text(text = "$modeBadge • Tap", color = SpectrumBlue, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                     }
 
-                    if (info.cameraModel.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = "📷 ${info.cameraModel}", color = Color(0xFFE0E0E0), fontSize = 11.sp)
+                    if (infoCycleMode == 1 || infoCycleMode == 0) {
+                        if (info.width > 0 && info.height > 0) {
+                            Text(
+                                text = "${info.width} × ${info.height} • ${info.megaPixels} MP",
+                                color = Color(0xFFB0B0B0),
+                                fontSize = 11.sp
+                            )
+                        }
                     }
 
-                    if (info.lensModel.isNotEmpty()) {
-                        Text(text = "🔍 ${info.lensModel}", color = Color(0xFF909090), fontSize = 10.sp)
+                    if (infoCycleMode == 0) {
+                        if (info.cameraModel.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(text = info.cameraModel, color = Color(0xFFE0E0E0), fontSize = 11.sp)
+                        }
+                        if (info.lensModel.isNotEmpty()) {
+                            Text(text = info.lensModel, color = Color(0xFF909090), fontSize = 10.sp)
+                        }
+                        val exposureDetails = listOf(info.iso, info.focalLength, info.aperture, info.shutterSpeed)
+                            .filter { it.isNotEmpty() }
+                            .joinToString(" • ")
+                        if (exposureDetails.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(text = exposureDetails, color = Color(0xFFE0E0E0), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        }
                     }
 
-                    val exposureDetails = listOf(info.iso, info.focalLength, info.aperture, info.shutterSpeed)
-                        .filter { it.isNotEmpty() }
-                        .joinToString(" • ")
-
-                    if (exposureDetails.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = exposureDetails, color = Color(0xFFE0E0E0), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    if (infoCycleMode == 2 && histogramData != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Canvas(modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                            val bins = 64
+                            val bw = size.width / bins
+                            val maxL = histogramData.lumaBins.maxOrNull()?.coerceAtLeast(1) ?: 1
+                            for (i in 0 until bins) {
+                                val srcIdx = (i * histogramData.lumaBins.size / bins).coerceIn(0, histogramData.lumaBins.lastIndex)
+                                val rH = (histogramData.redBins[srcIdx].toFloat() / maxL).coerceIn(0f, 1f) * size.height
+                                val gH = (histogramData.greenBins[srcIdx].toFloat() / maxL).coerceIn(0f, 1f) * size.height
+                                val bH = (histogramData.blueBins[srcIdx].toFloat() / maxL).coerceIn(0f, 1f) * size.height
+                                val lH = (histogramData.lumaBins[srcIdx].toFloat() / maxL).coerceIn(0f, 1f) * size.height
+                                drawRect(Color(0x66FF453A), Offset(i * bw, size.height - rH), Size(bw, rH))
+                                drawRect(Color(0x6630D158), Offset(i * bw, size.height - gH), Size(bw, gH))
+                                drawRect(Color(0x660A84FF), Offset(i * bw, size.height - bH), Size(bw, bH))
+                                drawRect(Color(0x55FFFFFF), Offset(i * bw, size.height - lH), Size(bw, lH))
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -1088,7 +1283,7 @@ fun LoupeCanvas(
                             color = Color(0xFF222222),
                             shape = RoundedCornerShape(4.dp)
                         ) {
-                            Text(text = "GPU: 3.2ms • 120 FPS", color = Color(0xFF81C784), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+                            Text(text = "16-bit Linear GPU", color = Color(0xFF81C784), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
                         }
                     }
 
@@ -1178,7 +1373,7 @@ fun LoupeCanvas(
         }
 
         // Dual-Ring Brush Cursor Overlay (PDF Page 7)
-        if (activeTool == ActiveTool.BRUSH) {
+        if (activeTool == ActiveTool.BRUSH || isBlurRefineBrushActive) {
             DualRingBrushCursor(
                 center = brushTouchPos,
                 brushRadiusDp = brushSize,
@@ -1891,6 +2086,8 @@ private fun ToneCurveCanvasOverlay(
     curvePoints: List<CurvePoint>,
     curveChannelColor: Color,
     isParametricMode: Boolean = false,
+    histogramData: HistogramData? = null,
+    sourceBitmap: Bitmap? = null,
     onCurvePointChanged: (List<CurvePoint>) -> Unit,
     onTouchStart: () -> Unit,
     onTouchEnd: (String) -> Unit,
@@ -1899,6 +2096,8 @@ private fun ToneCurveCanvasOverlay(
     val view = LocalView.current
     var selectedIndex by remember { mutableStateOf(-1) }
     var isDragging by remember { mutableStateOf(false) }
+    var isCurveTatActive by remember { mutableStateOf(false) }
+    var dragInOutReadout by remember { mutableStateOf<String?>(null) }
 
     // Parametric 3 split-point handles matching Screenshot 083452 (0.25, 0.50, 0.75)
     var splitLow by remember { mutableFloatStateOf(0.25f) }
@@ -1918,6 +2117,55 @@ private fun ToneCurveCanvasOverlay(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        // Floating In -> Out HUD Pill & Curve TAT Toggle
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = Color(0xCC1A1A1C),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(0.6.dp, Color(0xFF424246))
+            ) {
+                Text(
+                    text = dragInOutReadout ?: "Tap or drag curve • Double-tap reset",
+                    color = if (dragInOutReadout != null) SpectrumBlue else Color(0xFFB4B4B8),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+            if (!isParametricMode) {
+                Surface(
+                    color = if (isCurveTatActive) SpectrumBlue else Color(0xCC1A1A1C),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.8.dp, if (isCurveTatActive) SpectrumBlue else Color(0xFF48484C)),
+                    modifier = Modifier.clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        isCurveTatActive = !isCurveTatActive
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_color_target_tool),
+                            contentDescription = "Curve TAT",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text("TAT", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1966,11 +2214,13 @@ private fun ToneCurveCanvasOverlay(
                         onDragEnd = {
                             isDragging = false
                             activeParamZone = -1
+                            dragInOutReadout = null
                             currentOnTouchEnd(if (isParametricMode) "Parametric Curve" else "Curve Point")
                         },
                         onDragCancel = {
                             isDragging = false
                             activeParamZone = -1
+                            dragInOutReadout = null
                             currentOnTouchEnd("Cancel")
                         },
                         onDrag = { change, dragAmount ->
@@ -1994,23 +2244,33 @@ private fun ToneCurveCanvasOverlay(
                                     CurvePoint(c3, (c3 + updatedZones[3]).coerceIn(0f, 255f)),
                                     CurvePoint(255f, 255f)
                                 )
+                                val zoneLabel = when (activeParamZone) {
+                                    0 -> "Shadows"
+                                    1 -> "Darks"
+                                    2 -> "Lights"
+                                    else -> "Highlights"
+                                }
+                                dragInOutReadout = "$zoneLabel: ${if (updatedZones[activeParamZone] >= 0) "+" else ""}${updatedZones[activeParamZone].toInt()}"
                                 currentOnCurvePointChanged(resPts)
                             } else if (selectedIndex != -1 && selectedIndex in pts.indices) {
-                                var newX = (change.position.x / w * 255f).coerceIn(0f, 255f)
-                                var newY = ((1f - change.position.y / h) * 255f).coerceIn(0f, 255f)
+                                var newX = if (isCurveTatActive) pts[selectedIndex].x else (change.position.x / w * 255f).coerceIn(0f, 255f)
+                                var newY = if (isCurveTatActive) (pts[selectedIndex].y - (dragAmount.y / h) * 180f).coerceIn(0f, 255f) else ((1f - change.position.y / h) * 255f).coerceIn(0f, 255f)
 
-                                if (selectedIndex == 0) {
-                                    val maxBoundX = maxOf(0f, if (pts.size > 1) pts[1].x - 1.0f else 128f)
-                                    newX = newX.coerceIn(0f, maxBoundX)
-                                } else if (selectedIndex == pts.lastIndex) {
-                                    val minBoundX = minOf(255f, if (pts.size > 1) pts[pts.size - 2].x + 1.0f else 128f)
-                                    newX = newX.coerceIn(minBoundX, 255f)
-                                } else {
-                                    val minBoundX = pts[selectedIndex - 1].x + 1.0f
-                                    val maxBoundX = maxOf(minBoundX, pts[selectedIndex + 1].x - 1.0f)
-                                    newX = newX.coerceIn(minBoundX, maxBoundX)
+                                if (!isCurveTatActive) {
+                                    if (selectedIndex == 0) {
+                                        val maxBoundX = maxOf(0f, if (pts.size > 1) pts[1].x - 1.0f else 128f)
+                                        newX = newX.coerceIn(0f, maxBoundX)
+                                    } else if (selectedIndex == pts.lastIndex) {
+                                        val minBoundX = minOf(255f, if (pts.size > 1) pts[pts.size - 2].x + 1.0f else 128f)
+                                        newX = newX.coerceIn(minBoundX, 255f)
+                                    } else {
+                                        val minBoundX = pts[selectedIndex - 1].x + 1.0f
+                                        val maxBoundX = maxOf(minBoundX, pts[selectedIndex + 1].x - 1.0f)
+                                        newX = newX.coerceIn(minBoundX, maxBoundX)
+                                    }
                                 }
 
+                                dragInOutReadout = "In: ${newX.toInt()}  ->  Out: ${newY.toInt()}"
                                 val updated = pts.toMutableList()
                                 updated[selectedIndex] = CurvePoint(newX, newY)
                                 currentOnCurvePointChanged(updated)
@@ -2022,6 +2282,23 @@ private fun ToneCurveCanvasOverlay(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
+
+                // Live Histogram Backdrop inside Tone Curve Grid
+                if (histogramData != null) {
+                    val bins = histogramData.lumaBins
+                    val maxBin = bins.maxOrNull()?.coerceAtLeast(1) ?: 1
+                    val histPath = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(0f, h)
+                        for (i in bins.indices step 2) {
+                            val hx = (i / 255f) * w
+                            val hy = h - ((bins[i].toFloat() / maxBin).coerceIn(0f, 1f) * h * 0.72f)
+                            lineTo(hx, hy)
+                        }
+                        lineTo(w, h)
+                        close()
+                    }
+                    drawPath(histPath, color = curveChannelColor.copy(alpha = 0.16f))
+                }
 
                 // 4x4 Grid (5 vertical, 5 horizontal lines) matching Screenshot 083439 & 083452
                 val gridColor = Color.White.copy(alpha = 0.24f)

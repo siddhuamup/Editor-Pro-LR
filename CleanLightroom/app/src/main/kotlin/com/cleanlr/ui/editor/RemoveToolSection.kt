@@ -42,9 +42,12 @@ fun EditorRemoveSection(viewModel: EditorViewModel) {
     val opacity by viewModel.healOpacity.collectAsState()
     val detectObjects by viewModel.detectObjectsRemove.collectAsState()
     val useGenerativeAi by viewModel.useGenerativeAiRemove.collectAsState()
+    val removeShadows by viewModel.removeShadows.collectAsState()
     val isRefineMode by viewModel.isRefineEraseMode.collectAsState()
     val brushPoints by viewModel.removeBrushPoints.collectAsState()
     val isProcessing by viewModel.isGenAiProcessing.collectAsState()
+    val variations by viewModel.removeVariations.collectAsState()
+    val selectedVariationIdx by viewModel.selectedVariationIndex.collectAsState()
     var showGenAiInfoDialog by remember { mutableStateOf(false) }
 
     RemoveToolPanel(
@@ -60,13 +63,18 @@ fun EditorRemoveSection(viewModel: EditorViewModel) {
         onDetectObjectsChange = { viewModel.setDetectObjectsRemove(it) },
         useGenerativeAi = useGenerativeAi,
         onUseGenerativeAiChange = { viewModel.setUseGenerativeAiRemove(it) },
+        removeShadows = removeShadows,
+        onRemoveShadowsChange = { viewModel.setRemoveShadows(it) },
         isRefineMode = isRefineMode,
         onToggleRefineMode = { viewModel.toggleRefineEraseMode() },
         hasBrushStrokes = brushPoints.isNotEmpty(),
         isProcessing = isProcessing,
         onApplyRemove = { viewModel.executeRemoveStrokes() },
         onClearStrokes = { viewModel.clearRemoveBrushPoints() },
-        onOpenAiInfo = { showGenAiInfoDialog = true }
+        onOpenAiInfo = { showGenAiInfoDialog = true },
+        variationCount = variations.size,
+        selectedVariationIndex = selectedVariationIdx,
+        onSelectVariation = { viewModel.selectRemoveVariation(it) }
     )
 
     if (showGenAiInfoDialog) {
@@ -119,13 +127,18 @@ fun RemoveToolPanel(
     onDetectObjectsChange: (Boolean) -> Unit = {},
     useGenerativeAi: Boolean = true,
     onUseGenerativeAiChange: (Boolean) -> Unit = {},
+    removeShadows: Boolean = false,
+    onRemoveShadowsChange: ((Boolean) -> Unit)? = null,
     isRefineMode: Boolean = false,
     onToggleRefineMode: () -> Unit = {},
     hasBrushStrokes: Boolean = false,
     isProcessing: Boolean = false,
     onApplyRemove: () -> Unit = {},
     onClearStrokes: () -> Unit = {},
-    onOpenAiInfo: () -> Unit = {}
+    onOpenAiInfo: () -> Unit = {},
+    variationCount: Int = 0,
+    selectedVariationIndex: Int = 0,
+    onSelectVariation: ((Int) -> Unit)? = null
 ) {
     val view = LocalView.current
     var showModeFlyout by remember { mutableStateOf(false) }
@@ -325,6 +338,61 @@ fun RemoveToolPanel(
                 }
             }
 
+            if (variationCount > 1 && onSelectVariation != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Variations",
+                        color = Color(0xFFC8C8CC),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Surface(
+                        color = Color(0xFF242428),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.8.dp, Color(0xFF424246))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_variation_prev),
+                                contentDescription = "Previous variation",
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        onSelectVariation((selectedVariationIndex - 1 + variationCount) % variationCount)
+                                    }
+                            )
+                            Text(
+                                text = "${selectedVariationIndex + 1}/$variationCount",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_variation_next),
+                                contentDescription = "Next variation",
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        onSelectVariation((selectedVariationIndex + 1) % variationCount)
+                                    }
+                            )
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -413,6 +481,26 @@ fun RemoveToolPanel(
                             fontWeight = FontWeight.Medium
                         )
                     }
+                }
+            }
+
+            if (onRemoveShadowsChange != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    com.cleanlr.ui.components.SpectrumToggleSwitch(
+                        checked = removeShadows,
+                        onCheckedChange = onRemoveShadowsChange
+                    )
+                    Text(
+                        text = "Remove Cast Shadows",
+                        color = Color(0xFFEBEBED),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        modifier = Modifier.clickable { onRemoveShadowsChange(!removeShadows) }
+                    )
                 }
             }
         } else {

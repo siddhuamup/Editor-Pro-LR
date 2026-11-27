@@ -22,9 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.res.painterResource
 import com.cleanlr.R
 import androidx.compose.material3.*
@@ -34,7 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -76,12 +74,22 @@ fun LightroomLibraryScreen(
     var workspace by remember { mutableStateOf(LightroomWorkspace.LIGHTROOM) }
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var rawOnly by remember { mutableStateOf(false) }
+    var filterMode by remember { mutableStateOf("All") } // All, RAW Only, Edited, Picked, Rejected, 3+ Stars
+    var sortMode by remember { mutableStateOf("Newest") } // Newest, Oldest, Name
+    var showSortMenu by remember { mutableStateOf(false) }
     var collection by remember { mutableStateOf("Imports") }
     var galleryCollection by remember { mutableStateOf("Photos on device") }
     var showCollectionMenu by remember { mutableStateOf(false) }
     var showFilterMenu by remember { mutableStateOf(false) }
     var showViewOptionsSheet by remember { mutableStateOf(false) }
+    var showSlideshow by remember { mutableStateOf(false) }
+    var activeDrawerDialogTopic by remember { mutableStateOf<String?>(null) }
+    var isMultiSelectMode by remember { mutableStateOf(false) }
+    var selectedUriStrings by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pinchColumnOverride by remember { mutableStateOf<Int?>(null) }
+    var metaVersion by remember { mutableIntStateOf(0) }
+
+    val docStore = remember { com.cleanlr.storage.LocalDocumentStore(context) }
 
     // View Options state (Reference Screenshot 36)
     var isJustifiedGrid by remember { mutableStateOf(true) }
@@ -115,10 +123,23 @@ fun LightroomLibraryScreen(
         isScanning = false
     }
 
-    val visiblePhotos = remember(photos, query, rawOnly) {
-        photos.filter { photo ->
-            (query.isBlank() || photo.fileName.contains(query, ignoreCase = true)) &&
-                (!rawOnly || photo.isRaw)
+    val visiblePhotos = remember(photos, query, filterMode, sortMode, metaVersion) {
+        val filtered = photos.filter { photo ->
+            val qOk = query.isBlank() || photo.fileName.contains(query, ignoreCase = true)
+            if (!qOk) return@filter false
+            when (filterMode) {
+                "RAW Only" -> photo.isRaw
+                "Edited" -> photo.hasEdits || docStore.loadRecipe(photo.uriString) != null
+                "Picked" -> docStore.loadAssetMeta(photo.uriString).second == "PICK"
+                "Rejected" -> docStore.loadAssetMeta(photo.uriString).second == "REJECT"
+                "3+ Stars" -> docStore.loadAssetMeta(photo.uriString).first >= 3
+                else -> true
+            }
+        }
+        when (sortMode) {
+            "Oldest" -> filtered.sortedBy { it.dateTaken }
+            "Name" -> filtered.sortedBy { it.fileName.lowercase() }
+            else -> filtered.sortedByDescending { it.dateTaken }
         }
     }
 
@@ -133,7 +154,11 @@ fun LightroomLibraryScreen(
                 modifier = Modifier.width(310.dp)
             ) {
                 LibraryNavigationDrawerContent(
-                    onCloseDrawer = { coroutineScope.launch { drawerState.close() } }
+                    onCloseDrawer = { coroutineScope.launch { drawerState.close() } },
+                    onSelectTopic = { topic ->
+                        activeDrawerDialogTopic = topic
+                        coroutineScope.launch { drawerState.close() }
+                    }
                 )
             }
         }
@@ -201,11 +226,11 @@ fun LightroomLibraryScreen(
                         IconButton(onClick = { searchOpen = !searchOpen }) {
                             Icon(painter = painterResource(R.drawable.ic_lr_search_bar), contentDescription = "Search", tint = Color(0xFFE3E3E3), modifier = Modifier.size(22.dp))
                         }
-                        IconButton(onClick = { }) {
+                        IconButton(onClick = { activeDrawerDialogTopic = "Notifications" }) {
                             Icon(painter = painterResource(R.drawable.ic_lr_notifications_bell), contentDescription = "Notifications", tint = Color(0xFFE3E3E3), modifier = Modifier.size(22.dp))
                         }
-                        IconButton(onClick = { }) {
-                            Icon(painter = painterResource(R.drawable.ic_lr_cloud_uploading), contentDescription = "Cloud sync", tint = Color(0xFFE3E3E3), modifier = Modifier.size(22.dp))
+                        IconButton(onClick = { activeDrawerDialogTopic = "Local storage" }) {
+                            Icon(painter = painterResource(R.drawable.ic_lr_cloud_uploading), contentDescription = "Cloud & Local Storage", tint = Color(0xFFE3E3E3), modifier = Modifier.size(22.dp))
                         }
                     }
                     IconButton(onClick = { showViewOptionsSheet = true }) {
@@ -214,7 +239,15 @@ fun LightroomLibraryScreen(
                 }
 
                 if (workspace == LightroomWorkspace.COMMUNITY) {
-                    CommunityWorkspace()
+                    InteractiveCommunityWorkspace(
+                        photos = photos,
+                        onOpenWithPreset = { asset, preset ->
+                            val applied = com.cleanlr.preset.PresetManager.applyPresetWithAmount(com.cleanlr.model.EditRecipe(), preset, 100f)
+                            docStore.saveLastEditedRecipe(asset.uriString, applied)
+                            onPhotoSelected(asset.uri)
+                        },
+                        onPickPhoto = { importLauncher.launch("image/*") }
+                    )
                 } else {
                     // Header Row: Dropdown, Photo Count, Filter & Sort
                     Row(
@@ -294,29 +327,115 @@ fun LightroomLibraryScreen(
                             }
                         }
 
-                        // Filter Button
+                        // Filter Button (All / RAW / Edited / Picked / Rejected / 3+ Stars)
                         Box {
                             IconButton(onClick = { showFilterMenu = true }) {
-                                Icon(painter = painterResource(R.drawable.ic_lr_filter_funnel), contentDescription = "Filter photos", tint = Color(0xFFE3E3E3), modifier = Modifier.size(22.dp))
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_filter_funnel),
+                                    contentDescription = "Filter photos",
+                                    tint = if (filterMode != "All") Color(0xFF1686FF) else Color(0xFFE3E3E3),
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                             DropdownMenu(
                                 expanded = showFilterMenu,
                                 onDismissRequest = { showFilterMenu = false }
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text(if (rawOnly) "Show all photos" else "RAW photos only") },
-                                    onClick = {
-                                        rawOnly = !rawOnly
-                                        showFilterMenu = false
-                                    }
-                                )
+                                listOf("All", "RAW Only", "Edited", "Picked", "Rejected", "3+ Stars").forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (filterMode == mode) "✓ $mode" else mode,
+                                                color = if (filterMode == mode) Color(0xFF1686FF) else Color.White
+                                            )
+                                        },
+                                        onClick = {
+                                            filterMode = mode
+                                            showFilterMenu = false
+                                        }
+                                    )
+                                }
                             }
                         }
 
-                        // Sort Button (Shown only in Gallery workspace: Screenshot 082951 vs 083018)
-                        if (workspace == LightroomWorkspace.GALLERY) {
-                            IconButton(onClick = { }) {
-                                Icon(painter = painterResource(R.drawable.ic_lr_sort_order), contentDescription = "Sort photos", tint = Color(0xFFE3E3E3), modifier = Modifier.size(22.dp))
+                        // Sort Button (Available in both Gallery & Lightroom workspaces)
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_sort_order),
+                                    contentDescription = "Sort photos",
+                                    tint = if (sortMode != "Newest") Color(0xFF1686FF) else Color(0xFFE3E3E3),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false }
+                            ) {
+                                listOf("Newest" to "Capture Date (Newest)", "Oldest" to "Capture Date (Oldest)", "Name" to "File Name (A-Z)").forEach { (key, label) ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (sortMode == key) "✓ $label" else label,
+                                                color = if (sortMode == key) Color(0xFF1686FF) else Color.White
+                                            )
+                                        },
+                                        onClick = {
+                                            sortMode = key
+                                            showSortMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Multi-Select Contextual Batch Toolbar
+                    if (isMultiSelectMode) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFF162436))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${selectedUriStrings.size} selected",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = {
+                                    selectedUriStrings.forEach { u ->
+                                        val (curRating, _) = docStore.loadAssetMeta(u)
+                                        docStore.saveAssetMeta(u, rating = curRating, flagName = "PICK")
+                                    }
+                                    metaVersion++
+                                    isMultiSelectMode = false
+                                    selectedUriStrings = emptySet()
+                                }) { Text("Pick", color = Color(0xFF4CD964), fontSize = 12.sp) }
+
+                                TextButton(onClick = {
+                                    selectedUriStrings.forEach { u ->
+                                        val (_, curFlag) = docStore.loadAssetMeta(u)
+                                        docStore.saveAssetMeta(u, rating = 5, flagName = curFlag)
+                                    }
+                                    metaVersion++
+                                    isMultiSelectMode = false
+                                    selectedUriStrings = emptySet()
+                                }) { Text("5★", color = Color(0xFFFFB300), fontSize = 12.sp) }
+
+                                TextButton(onClick = {
+                                    selectedUriStrings = if (selectedUriStrings.size == visiblePhotos.size) emptySet()
+                                    else visiblePhotos.map { it.uriString }.toSet()
+                                }) { Text("All", color = Color(0xFF1686FF), fontSize = 12.sp) }
+
+                                TextButton(onClick = {
+                                    isMultiSelectMode = false
+                                    selectedUriStrings = emptySet()
+                                }) { Text("Done", color = Color.White, fontSize = 12.sp) }
                             }
                         }
                     }
@@ -344,11 +463,26 @@ fun LightroomLibraryScreen(
                             )
                             else -> {
                                 val isGallery = workspace == LightroomWorkspace.GALLERY
-                                val columnCount = if (isGallery) 4 else if (isJustifiedGrid) 2 else 3
+                                val baseCols = if (isGallery) 4 else if (isJustifiedGrid) 2 else 3
+                                val columnCount = (pinchColumnOverride ?: baseCols).coerceIn(2, 5)
+                                var cumulativeZoom by remember { mutableFloatStateOf(1f) }
 
                                 LazyVerticalGrid(
                                     columns = GridCells.Fixed(columnCount),
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .pointerInput(columnCount) {
+                                            detectTransformGestures { _, _, zoom, _ ->
+                                                cumulativeZoom *= zoom
+                                                if (cumulativeZoom > 1.25f) {
+                                                    pinchColumnOverride = (columnCount - 1).coerceIn(2, 5)
+                                                    cumulativeZoom = 1f
+                                                } else if (cumulativeZoom < 0.78f) {
+                                                    pinchColumnOverride = (columnCount + 1).coerceIn(2, 5)
+                                                    cumulativeZoom = 1f
+                                                }
+                                            }
+                                        },
                                     contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 80.dp),
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -398,11 +532,24 @@ fun LightroomLibraryScreen(
                                             if (!isGallery && isJustifiedGrid && index % 7 == 2) GridItemSpan(2) else GridItemSpan(1)
                                         }
                                     ) { index, photo ->
+                                        val isTileSelected = selectedUriStrings.contains(photo.uriString)
                                         LibraryPhotoTile(
                                             photo = photo,
-                                            wide = !isGallery && isJustifiedGrid && index % 7 == 2,
-                                            compact = isGallery,
-                                            onClick = { onPhotoSelected(photo.uri) }
+                                            wide = !isGallery && isJustifiedGrid && index % 7 == 2 && columnCount <= 3,
+                                            compact = isGallery || columnCount >= 4,
+                                            isSelectionMode = isMultiSelectMode,
+                                            isSelected = isTileSelected,
+                                            onClick = {
+                                                if (isMultiSelectMode) {
+                                                    selectedUriStrings = if (isTileSelected) {
+                                                        selectedUriStrings - photo.uriString
+                                                    } else {
+                                                        selectedUriStrings + photo.uriString
+                                                    }
+                                                } else {
+                                                    onPhotoSelected(photo.uri)
+                                                }
+                                            }
                                         )
                                     }
                                 }
@@ -484,13 +631,17 @@ fun LightroomLibraryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showViewOptionsSheet = false }
+                        .clickable {
+                            isMultiSelectMode = !isMultiSelectMode
+                            selectedUriStrings = emptySet()
+                            showViewOptionsSheet = false
+                        }
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(painter = painterResource(R.drawable.ic_lr_select_all), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(16.dp))
-                    Text("Select", color = Color.White, fontSize = 15.sp)
+                    Text(if (isMultiSelectMode) "Exit select mode" else "Select", color = Color.White, fontSize = 15.sp)
                 }
 
                 HorizontalDivider(color = Color(0xFF333333), modifier = Modifier.padding(vertical = 4.dp))
@@ -568,7 +719,10 @@ fun LightroomLibraryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showViewOptionsSheet = false }
+                        .clickable {
+                            showViewOptionsSheet = false
+                            if (visiblePhotos.isNotEmpty()) showSlideshow = true
+                        }
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -596,6 +750,25 @@ fun LightroomLibraryScreen(
             }
         }
     }
+
+    activeDrawerDialogTopic?.let { topic ->
+        LibraryDrawerDetailDialog(
+            topic = topic,
+            photoCount = photos.size,
+            onOpenSamplePhoto = {
+                activeDrawerDialogTopic = null
+                photos.firstOrNull()?.let { onPhotoSelected(it.uri) }
+            },
+            onDismiss = { activeDrawerDialogTopic = null }
+        )
+    }
+
+    if (showSlideshow && visiblePhotos.isNotEmpty()) {
+        LibrarySlideshowDialog(
+            photos = visiblePhotos,
+            onClose = { showSlideshow = false }
+        )
+    }
 }
 
 /**
@@ -603,7 +776,8 @@ fun LightroomLibraryScreen(
  */
 @Composable
 private fun LibraryNavigationDrawerContent(
-    onCloseDrawer: () -> Unit
+    onCloseDrawer: () -> Unit,
+    onSelectTopic: (String) -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -629,10 +803,10 @@ private fun LibraryNavigationDrawerContent(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.AccountCircle,
+                    painter = painterResource(R.drawable.ic_lr_mask_people),
                     contentDescription = "User Avatar",
                     tint = Color(0xFFB0B0B0),
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(32.dp)
                 )
             }
             Spacer(Modifier.width(14.dp))
@@ -655,21 +829,21 @@ private fun LibraryNavigationDrawerContent(
         HorizontalDivider(color = Color(0xFF2C2C2C))
 
         // Navigation Items (Reference Screenshot 2)
-        DrawerItem(icon = Icons.Default.Person, label = "Account", onClick = onCloseDrawer)
+        DrawerItem(painter = painterResource(R.drawable.ic_lr_mask_people), label = "Account", onClick = { onSelectTopic("Account") })
         DrawerItem(
             painter = painterResource(R.drawable.ic_lr_star_filled),
             label = "Premium Features",
             tint = Color(0xFF1686FF),
             labelColor = Color(0xFF1686FF),
-            onClick = onCloseDrawer
+            onClick = { onSelectTopic("Premium Features") }
         )
-        DrawerItem(icon = Icons.Default.Science, label = "Early access", onClick = onCloseDrawer)
-        DrawerItem(icon = Icons.Default.Settings, label = "Preferences", onClick = onCloseDrawer)
-        DrawerItem(icon = Icons.Default.Campaign, label = "What's New", onClick = onCloseDrawer)
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_mobile_badge), label = "About Lightroom", onClick = onCloseDrawer)
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_device_tab), label = "Local storage", onClick = onCloseDrawer)
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_context_help), label = "Help & Support", onClick = onCloseDrawer)
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_star_filled), tint = Color(0xFFFFB300), label = "Rate Lightroom", onClick = onCloseDrawer)
+        DrawerItem(painter = painterResource(R.drawable.ic_lr_ai_edit_status), label = "Early access", onClick = { onSelectTopic("Early access") })
+        DrawerItem(painter = painterResource(R.drawable.ic_lr_edit_sliders), label = "Preferences", onClick = { onSelectTopic("Preferences") })
+        DrawerItem(painter = painterResource(R.drawable.ic_lr_quick_actions), label = "What's New", onClick = { onSelectTopic("What's New") })
+        DrawerItem(painter = painterResource(R.drawable.ic_lr_mobile_badge), label = "About Lightroom", onClick = { onSelectTopic("About Lightroom") })
+        DrawerItem(painter = painterResource(R.drawable.ic_lr_device_tab), label = "Local storage", onClick = { onSelectTopic("Local storage") })
+        DrawerItem(painter = painterResource(R.drawable.ic_lr_context_help), label = "Help & Support", onClick = { onSelectTopic("Help & Support") })
+        DrawerItem(painter = painterResource(R.drawable.ic_lr_star_filled), tint = Color(0xFFFFB300), label = "Rate Lightroom", onClick = { onSelectTopic("Rate Lightroom") })
 
         HorizontalDivider(color = Color(0xFF2C2C2C), modifier = Modifier.padding(vertical = 8.dp))
 
@@ -697,8 +871,7 @@ private fun LibraryNavigationDrawerContent(
 
 @Composable
 private fun DrawerItem(
-    icon: ImageVector? = null,
-    painter: androidx.compose.ui.graphics.painter.Painter? = null,
+    painter: androidx.compose.ui.graphics.painter.Painter,
     label: String,
     tint: Color = Color(0xFFCCCCCC),
     labelColor: Color = Color.White,
@@ -711,21 +884,12 @@ private fun DrawerItem(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (painter != null) {
-            Icon(
-                painter = painter,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(22.dp)
-            )
-        } else if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        Icon(
+            painter = painter,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(22.dp)
+        )
         Spacer(Modifier.width(18.dp))
         Text(
             text = label,
@@ -785,6 +949,8 @@ private fun LibraryPhotoTile(
     photo: MediaAsset,
     wide: Boolean,
     compact: Boolean = false,
+    isSelectionMode: Boolean = false,
+    isSelected: Boolean = false,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -801,6 +967,7 @@ private fun LibraryPhotoTile(
             .aspectRatio(aspectRatio)
             .clip(RoundedCornerShape(2.dp))
             .background(Color(0xFF282828))
+            .then(if (isSelected) Modifier.border(2.5.dp, Color(0xFF1686FF), RoundedCornerShape(2.dp)) else Modifier)
             .clickable(onClick = onClick)
     ) {
         bitmap?.let {
@@ -810,6 +977,27 @@ private fun LibraryPhotoTile(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
+        }
+        if (isSelectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(if (isSelected) Color(0xFF1686FF) else Color(0x88000000))
+                    .border(1.5.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lr_select_checkmark),
+                        contentDescription = "Selected",
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
         }
         if (photo.isRaw) {
             Text(

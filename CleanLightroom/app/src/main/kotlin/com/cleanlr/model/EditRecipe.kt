@@ -43,7 +43,10 @@ data class EditRecipe(
         dehaze = effects.dehaze,
         vibrance = basic.vibrance,
         saturation = basic.saturation
-    )
+    ),
+    val isBlackAndWhite: Boolean = false,
+    val grayMixer: HslAdjustments = HslAdjustments.default(),
+    val pointColor: PointColorAdjustments = PointColorAdjustments()
 ) {
     /**
      * Tip 465: Complete Unified EditRecipe Sync Helper
@@ -61,6 +64,8 @@ data class EditRecipe(
         val syncedVignetteAmount = effects.vignetteAmount
         val syncedVignetteMidpoint = effects.vignetteMidpoint
         val syncedVignetteFeather = effects.vignetteFeather
+        val syncedVignetteRoundness = effects.vignetteRoundness
+        val syncedVignetteHighlights = effects.vignetteHighlights
 
         val syncedGrainAmount = effects.grainAmount
         val syncedGrainSize = effects.grainSize
@@ -81,6 +86,8 @@ data class EditRecipe(
             vignetteAmount = syncedVignetteAmount,
             vignetteMidpoint = syncedVignetteMidpoint,
             vignetteFeather = syncedVignetteFeather,
+            vignetteRoundness = syncedVignetteRoundness,
+            vignetteHighlights = syncedVignetteHighlights,
             grainAmount = syncedGrainAmount,
             grainSize = syncedGrainSize,
             grainRoughness = syncedGrainRoughness
@@ -89,6 +96,8 @@ data class EditRecipe(
             vignetteAmount = syncedVignetteAmount,
             vignetteMidpoint = syncedVignetteMidpoint,
             vignetteFeather = syncedVignetteFeather,
+            vignetteRoundness = syncedVignetteRoundness,
+            vignetteHighlights = syncedVignetteHighlights,
             grainAmount = syncedGrainAmount,
             grainSize = syncedGrainSize,
             grainRoughness = syncedGrainRoughness
@@ -144,12 +153,27 @@ data class CropAdjustments(
 )
 
 @Serializable
+data class DepthRefinementStroke(
+    val normX: Float,
+    val normY: Float,
+    val radius: Float = 24f,
+    val feather: Float = 50f,
+    val flow: Float = 80f,
+    val targetDepth: Float = 0.25f,
+    val autoMask: Boolean = false
+)
+
+@Serializable
 data class BlurAdjustments(
     val amount: Float = 0.0f,               // 0f to 100f
     val bokehShape: String = "Circle",      // Circle, Bubble, 5-blade, Ring, Cat eye
     val boost: Float = 0.0f,
     val focalRangeStart: Float = 0.0f,
-    val focalRangeEnd: Float = 1.0f
+    val focalRangeEnd: Float = 1.0f,
+    val focusMode: String = "Subject",      // "Subject" or "Point"
+    val pointFocusX: Float = 0.5f,
+    val pointFocusY: Float = 0.5f,
+    val depthRefinements: List<DepthRefinementStroke> = emptyList()
 )
 
 @Serializable
@@ -157,7 +181,11 @@ data class OpticsAdjustments(
     val removeChromaticAberration: Boolean = false,
     val enableLensCorrections: Boolean = false,
     val distortion: Float = 0.0f,
-    val vignetteAmount: Float = 0.0f
+    val vignetteAmount: Float = 0.0f,
+    val defringePurpleAmount: Float = 0.0f,
+    val defringeGreenAmount: Float = 0.0f,
+    val lensMake: String = "Auto",
+    val lensModel: String = "Default Lens Profile"
 )
 
 @Serializable
@@ -215,11 +243,23 @@ data class DetailAdjustments(
     val vignetteFeather: Float = 50.0f,
     val grainAmount: Float = 0.0f,
     val grainSize: Float = 25.0f,
-    val grainRoughness: Float = 50.0f
+    val grainRoughness: Float = 50.0f,
+    val vignetteRoundness: Float = 0.0f,
+    val vignetteHighlights: Float = 0.0f
 ) {
     // Backward compatibility aliases synced to primary fields
     val masking: Float get() = sharpenMasking
     val noiseReduction: Float get() = luminanceNoise
+
+    fun copy(
+        sharpening: Float = this.sharpening,
+        masking: Float,
+        noiseReduction: Float = this.luminanceNoise
+    ): DetailAdjustments = copy(
+        sharpening = sharpening,
+        sharpenMasking = masking,
+        luminanceNoise = noiseReduction
+    )
 }
 
 @Serializable
@@ -292,6 +332,29 @@ data class ColorGrading(
     }
 }
 
+@Serializable
+data class PointColorSwatch(
+    val id: String = "pc_1",
+    val sourceHue: Float = 0.0f,        // 0..360
+    val sourceSaturation: Float = 0.5f, // 0..1
+    val sourceLuminance: Float = 0.5f,  // 0..1
+    val hueShift: Float = 0.0f,         // -100..+100
+    val saturationShift: Float = 0.0f,  // -100..+100
+    val luminanceShift: Float = 0.0f,   // -100..+100
+    val range: Float = 50.0f,           // 0..100 overall span
+    val isActive: Boolean = false
+)
+
+@Serializable
+data class PointColorAdjustments(
+    val swatches: List<PointColorSwatch> = emptyList(),
+    val activeIndex: Int = 0
+) {
+    companion object {
+        fun default() = PointColorAdjustments()
+    }
+}
+
 // -----------------------------------------------------------------------------
 // Phase 5 Masking Architecture & Sealed SubMask Hierarchy
 // -----------------------------------------------------------------------------
@@ -312,7 +375,11 @@ data class MaskLayer(
     val subMasks: List<SubMask> = emptyList(),
     val localAdjustments: BasicAdjustments = BasicAdjustments(),
     val effectsAdjustments: EffectsAdjustments = EffectsAdjustments(),
-    val detailAdjustments: DetailAdjustments = DetailAdjustments()
+    val detailAdjustments: DetailAdjustments = DetailAdjustments(),
+    val hslAdjustments: HslAdjustments = HslAdjustments(),
+    val pointColorAdjustments: PointColorAdjustments = PointColorAdjustments(),
+    val colorGrading: ColorGrading = ColorGrading(),
+    val curves: ToneCurves = ToneCurves()
 )
 
 @Serializable
@@ -384,7 +451,10 @@ sealed class SubMask {
         override val combineMode: MaskCombineMode = MaskCombineMode.ADD,
         val targetHue: Float = 0f,
         val hueTolerance: Float = 30f,
-        val feather: Float = 25f
+        val feather: Float = 25f,
+        val sampledHues: List<Float> = emptyList(),
+        val refine: Float = 50f,
+        val sampleRect: List<Float>? = null
     ) : SubMask()
 
     @Serializable
@@ -394,7 +464,8 @@ sealed class SubMask {
         override val combineMode: MaskCombineMode = MaskCombineMode.ADD,
         val minLuminance: Float = 0f,
         val maxLuminance: Float = 100f,
-        val feather: Float = 25f
+        val feather: Float = 25f,
+        val refine: Float = 50f
     ) : SubMask()
 }
 

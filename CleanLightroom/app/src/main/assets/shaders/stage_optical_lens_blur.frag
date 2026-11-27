@@ -25,6 +25,8 @@ uniform sampler2D uDecontaminatedFgTex;// Stage 1: Foreground-color-decontaminat
 uniform int uHasOpticalMaps;           // 1 = full BiRefNet+Depth+LaMa maps loaded, 0 = ground-plane fallback
 uniform float uBlurAmount;             // 0.0..1.0 (aperture strength K)
 uniform float uFocalDepthS;            // 0.05..0.95 (focal plane depth S sampled at subject/feet)
+uniform float uFocalRangeMin;          // Lower depth bound of in-focus slab
+uniform float uFocalRangeMax;          // Upper depth bound of in-focus slab
 uniform float uBokehBoost;             // 0.0..1.0 (HDR specular highlight bokeh disc boost)
 uniform int uBokehShape;               // 0=Circle, 1=Bubble, 2=5-blade, 3=7-blade, 4=9-blade, 5=Oval, 6=Cat Eye
 uniform float uNoiseSigma;             // Measured high-frequency subject sensor grain sigma
@@ -87,13 +89,21 @@ float sampleAlpha(vec2 mapUv) {
     return 1.0 - smoothstep(0.20, 0.42, centerDist);
 }
 
-// Stage 2: Physical Circle of Confusion with Optical Depth-of-Field Focal Tolerance
-// Keeps the floor/ground directly beneath the subject's feet 100% razor sharp!
+// Stage 2: Physical Circle of Confusion with Focal Range Slab [uFocalRangeMin .. uFocalRangeMax]
+// Pixels inside the slab remain 100% razor sharp; blur ramps smoothly outside.
 float computeCoC(float z) {
     float K = uBlurAmount * 0.034;
     float maxR = 0.038;
-    float dofDeadZone = 0.032; // Physical focal plane thickness around subject & feet contact patch
-    float dz = max(abs(z - uFocalDepthS) - dofDeadZone, 0.0);
+    float rMin = min(uFocalRangeMin, uFocalRangeMax);
+    float rMax = max(uFocalRangeMin, uFocalRangeMax);
+    // Keep focal plane thickness around the selected range slab
+    float slabDist = 0.0;
+    if (z < rMin) {
+        slabDist = rMin - z;
+    } else if (z > rMax) {
+        slabDist = z - rMax;
+    }
+    float dz = max(slabDist - 0.015, 0.0);
     return clamp(K * dz / max(z, 0.05), 0.0, maxR);
 }
 
@@ -140,12 +150,28 @@ void main() {
     // Align Android top-down Bitmaps (mapUv.y=0 top) with GL FBO (uv.y=1 top)
     vec2 mapUv = vec2(uv.x, 1.0 - uv.y);
 
-    // Adobe Lightroom Visualize Depth False Color Mode
+    // Adobe Lightroom Visualize Depth False Color Mode (Translucent Depth Overlay)
     if (uVisualizeDepth == 1) {
         float z = sampleDepth16(mapUv);
-        float inFocus = 1.0 - smoothstep(0.0, 0.045, abs(z - uFocalDepthS));
-        vec3 depthGradient = mix(vec3(0.95, 0.35, 0.08), vec3(0.08, 0.42, 0.95), clamp(z, 0.0, 1.0));
-        vec3 visColor = mix(depthGradient, vec3(0.05, 0.95, 0.35), inFocus * 0.88);
+        // Distance outside the focal range slab [uFocalRangeMin, uFocalRangeMax]
+        float rangeLow = min(uFocalRangeMin, uFocalRangeMax);
+        float rangeHigh = max(uFocalRangeMin, uFocalRangeMax);
+        float slabDist = max(0.0, max(rangeLow - z, z - rangeHigh));
+        // Normalize falloff relative to slab width so narrow vs wide ranges read clearly
+        float feather = max(0.035, (rangeHigh - rangeLow) * 0.25);
+        float inFocus = 1.0 - smoothstep(0.0, feather, slabDist);
+
+        // Near foreground (< rangeLow): warm amber/peach; In-focus: crisp white/green highlight; Far (> rangeHigh): cool purple/magenta
+        vec3 nearWarm = vec3(1.00, 0.72, 0.22);
+        vec3 focalTint = vec3(0.95, 0.98, 0.96);
+        vec3 farPurple = vec3(0.76, 0.16, 0.92);
+        vec3 outOfFocusTint = (z < rangeLow) ? nearWarm : farPurple;
+        vec3 overlayColor = mix(outOfFocusTint, focalTint, inFocus);
+
+        // Keep underlying photo sharp and recognizable using translucent soft-tinted blend
+        vec3 baseSrgb = clamp(origLinear * 0.85 + 0.12 * dot(origLinear, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+        float overlayAlpha = mix(0.46, 0.18, inFocus);
+        vec3 visColor = mix(baseSrgb, overlayColor, overlayAlpha);
         fragColor = vec4(visColor, 1.0);
         return;
     }

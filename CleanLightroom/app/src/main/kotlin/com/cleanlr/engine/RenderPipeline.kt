@@ -86,12 +86,16 @@ class RenderPipeline(private val context: Context) {
     private var imageTextureId = 0
     private var lutTextureId = 0
     private var maskTextureId = 0
+    private val layerMaskTextures = mutableMapOf<String, Int>()
+    private var activeTargetGamut = Stage9ColorManagement.GAMUT_SRGB
 
     // Ping-Pong FBO chain
     private val pingPong = PingPongFbo()
+    private val localPingPong = PingPongFbo()
 
     // 9-Stage Pipeline instances
     private val stage1Linearize = Stage1Linearize(context)
+    private val stageOptics = StageOptics(context)
     private val stage2WhiteBalance = Stage2WhiteBalance(context)
     private val stage3ExposureTone = Stage3ExposureTone(context)
     private val stage4Presence = Stage4Presence(context)
@@ -162,6 +166,7 @@ class RenderPipeline(private val context: Context) {
 
         // 1. Initialize all 9 authentic Lightroom stages
         stage1Linearize.initGL()
+        stageOptics.initGL()
         stage2WhiteBalance.initGL()
         stage3ExposureTone.initGL()
         stage4Presence.initGL()
@@ -370,14 +375,15 @@ class RenderPipeline(private val context: Context) {
         showOriginal: Boolean = false,
         splitPosition: Float? = null,
         isSplitHorizontal: Boolean = false,
-        isCropActive: Boolean = false
+        isCropActive: Boolean = false,
+        targetGamut: Int = Stage9ColorManagement.GAMUT_SRGB
     ) {
         if (!isInitialized || imageTextureId == 0) return
 
         if (splitPosition != null && splitPosition in 0.01f..0.99f) {
-            renderSplit(recipe, altClippingMode, splitPosition, isSplitHorizontal, isCropActive)
+            renderSplit(recipe, altClippingMode, splitPosition, isSplitHorizontal, isCropActive, targetGamut)
         } else if (useNineStagePipeline) {
-            renderNineStage(recipe, altClippingMode, showOriginal, isCropActive)
+            renderNineStage(recipe, altClippingMode, showOriginal, isCropActive, targetGamut)
         } else {
             renderLegacy(recipe, altClippingMode, showOriginal)
         }
@@ -399,7 +405,8 @@ class RenderPipeline(private val context: Context) {
         altClippingMode: Int,
         splitPosition: Float,
         isSplitHorizontal: Boolean,
-        isCropActive: Boolean = false
+        isCropActive: Boolean = false,
+        targetGamut: Int = Stage9ColorManagement.GAMUT_SRGB
     ) {
         val currentViewport = IntArray(4)
         GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, currentViewport, 0)
@@ -414,22 +421,22 @@ class RenderPipeline(private val context: Context) {
 
             // Pass 1: Before (original) on left
             GLES30.glScissor(0, 0, splitPx, vpHeight)
-            renderNineStage(recipe, altClippingMode, showOriginal = true, isCropActive = isCropActive)
+            renderNineStage(recipe, altClippingMode, showOriginal = true, isCropActive = isCropActive, targetGamut = targetGamut)
 
             // Pass 2: After (edited) on right
             GLES30.glScissor(splitPx, 0, vpWidth - splitPx, vpHeight)
-            renderNineStage(recipe, altClippingMode, showOriginal = false, isCropActive = isCropActive)
+            renderNineStage(recipe, altClippingMode, showOriginal = false, isCropActive = isCropActive, targetGamut = targetGamut)
         } else {
             // Tip 95: Horizontal Split: Top = Before, Bottom = After
             val splitPy = (vpHeight * (1f - splitPosition)).toInt().coerceIn(1, vpHeight - 1)
 
             // Pass 1: After on bottom
             GLES30.glScissor(0, 0, vpWidth, splitPy)
-            renderNineStage(recipe, altClippingMode, showOriginal = false, isCropActive = isCropActive)
+            renderNineStage(recipe, altClippingMode, showOriginal = false, isCropActive = isCropActive, targetGamut = targetGamut)
 
             // Pass 2: Before on top
             GLES30.glScissor(0, splitPy, vpWidth, vpHeight - splitPy)
-            renderNineStage(recipe, altClippingMode, showOriginal = true, isCropActive = isCropActive)
+            renderNineStage(recipe, altClippingMode, showOriginal = true, isCropActive = isCropActive, targetGamut = targetGamut)
         }
 
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
@@ -442,7 +449,8 @@ class RenderPipeline(private val context: Context) {
         recipe: EditRecipe,
         altClippingMode: Int,
         showOriginal: Boolean,
-        isCropActive: Boolean = false
+        isCropActive: Boolean = false,
+        targetGamut: Int = Stage9ColorManagement.GAMUT_SRGB
     ) {
         // 1. Capture target destination framebuffer and viewport
         val currentFbo = IntArray(1)
@@ -472,6 +480,16 @@ class RenderPipeline(private val context: Context) {
         )
 
         if (!showOriginal) {
+            // -----------------------------------------------------------------
+            // STAGE 1.5: Optical Lens Corrections, Distortion, Vignette & Defringe
+            // -----------------------------------------------------------------
+            stageOptics.process(
+                optics = activeRecipe.optics,
+                pingPong = pingPong,
+                vaoId = vaoFboId,
+                imageAspect = imageWidth.coerceAtLeast(1).toFloat() / imageHeight.coerceAtLeast(1).toFloat()
+            )
+
             // -----------------------------------------------------------------
             // STAGE 2: Camera Calibration & White Balance (CAT Kelvin/Tint)
             // Tip 82: Uses vaoFboId for standard FBO-to-FBO coordinate mapping
@@ -513,19 +531,23 @@ class RenderPipeline(private val context: Context) {
             // (Section 2.1 Order of Operations: Step 7 Local Masking)
             // Tip 336: Bypassed cleanly when no local masks are active (120 FPS rule)
             // -----------------------------------------------------------------
+            // STAGE 5: Sequential Multi-Layer Local Mask Delta Adjustments
+            // Each enabled MaskLayer renders its local tone/WB/presence/color/detail
+            // delta into an isolated localPingPong FBO, then composites via Stage 5.
+            // -----------------------------------------------------------------
             val activeMaskLayers = activeRecipe.masks.filter { it.enabled && it.subMasks.isNotEmpty() }
-            if (activeMaskLayers.isNotEmpty() && maskTextureId != 0) {
-                val primaryMask = activeMaskLayers.first()
-                val currentReadTex = pingPong.currentRead?.textureId ?: 0
-                if (currentReadTex != 0) {
-                    stage5DeltaMask.process(
-                        hasActiveMask = true,
-                        adjustedTextureId = currentReadTex,
-                        maskTextureId = maskTextureId,
-                        maskIntensity = primaryMask.opacity,
-                        pingPong = pingPong,
-                        vaoId = vaoFboId
-                    )
+            if (activeMaskLayers.isNotEmpty()) {
+                for ((idx, layer) in activeMaskLayers.withIndex()) {
+                    val layerMaskTexId = layerMaskTextures[layer.id]
+                        ?: if (idx == 0 && maskTextureId != 0) maskTextureId else 0
+                    if (layerMaskTexId != 0) {
+                        renderSingleLocalMaskLayer(
+                            layer = layer,
+                            layerMaskTexId = layerMaskTexId,
+                            fboW = pingPong.width.coerceAtLeast(1),
+                            fboH = pingPong.height.coerceAtLeast(1)
+                        )
+                    }
                 }
             }
 
@@ -548,13 +570,18 @@ class RenderPipeline(private val context: Context) {
             // STAGE 6: Color Science & Color Mixer (8 HSL channels & Wheels)
             // (Section 2.1 Order of Operations: Step 9 HSL & Color Grading)
             // -----------------------------------------------------------------
+            val effectiveHsl = if (activeRecipe.isBlackAndWhite) activeRecipe.grayMixer else activeRecipe.hsl
             stage6ColorScience.process(
-                hsl = activeRecipe.hsl,
+                hsl = effectiveHsl,
                 grading = activeRecipe.colorGrading,
                 vibrance = activeRecipe.presence.vibrance,
                 saturation = activeRecipe.presence.saturation,
                 pingPong = pingPong,
-                vaoId = vaoFboId
+                vaoId = vaoFboId,
+                isBlackAndWhite = activeRecipe.isBlackAndWhite,
+                grayMixer = activeRecipe.grayMixer,
+                pointColor = activeRecipe.pointColor,
+                pointColorVisualize = isPointColorVisualizeActive
             )
 
             // -----------------------------------------------------------------
@@ -566,6 +593,8 @@ class RenderPipeline(private val context: Context) {
                 vignetteAmount = if (activeRecipe.effects.vignetteAmount != 0f) activeRecipe.effects.vignetteAmount else activeRecipe.detail.vignetteAmount,
                 vignetteMidpoint = if (activeRecipe.effects.vignetteMidpoint != 50f) activeRecipe.effects.vignetteMidpoint else activeRecipe.detail.vignetteMidpoint,
                 vignetteFeather = if (activeRecipe.effects.vignetteFeather != 50f) activeRecipe.effects.vignetteFeather else activeRecipe.detail.vignetteFeather,
+                vignetteRoundness = if (activeRecipe.effects.vignetteRoundness != 0f) activeRecipe.effects.vignetteRoundness else activeRecipe.detail.vignetteRoundness,
+                vignetteHighlights = if (activeRecipe.effects.vignetteHighlights != 0f) activeRecipe.effects.vignetteHighlights else activeRecipe.detail.vignetteHighlights,
                 grainAmount = if (activeRecipe.effects.grainAmount != 0f) activeRecipe.effects.grainAmount else activeRecipe.detail.grainAmount,
                 grainSize = if (activeRecipe.effects.grainSize != 25f) activeRecipe.effects.grainSize else activeRecipe.detail.grainSize,
                 grainRoughness = if (activeRecipe.effects.grainRoughness != 50f) activeRecipe.effects.grainRoughness else activeRecipe.detail.grainRoughness
@@ -601,7 +630,7 @@ class RenderPipeline(private val context: Context) {
         stage9ColorManagement.renderToScreen(
             inputTextureId = finalInputTexture,
             targetFbo = targetFramebuffer,
-            targetGamut = Stage9ColorManagement.GAMUT_SRGB,
+            targetGamut = targetGamut,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
             vaoId = vaoFboId,
@@ -705,6 +734,7 @@ class RenderPipeline(private val context: Context) {
 
     fun release() {
         stage1Linearize.release()
+        stageOptics.release()
         stage2WhiteBalance.release()
         stage3ExposureTone.release()
         stage4Presence.release()
@@ -716,6 +746,8 @@ class RenderPipeline(private val context: Context) {
         stage9ColorManagement.release()
 
         pingPong.release()
+        localPingPong.release()
+        clearLayerMaskTextures()
 
         if (vaoUploadId != 0) {
             GLES30.glDeleteVertexArrays(1, intArrayOf(vaoUploadId), 0)
@@ -754,6 +786,95 @@ class RenderPipeline(private val context: Context) {
     }
 
     var isLensBlurVisualizeDepth: Boolean = false
+    var isPointColorVisualizeActive: Boolean = false
+
+    private fun renderSingleLocalMaskLayer(
+        layer: com.cleanlr.model.MaskLayer,
+        layerMaskTexId: Int,
+        fboW: Int,
+        fboH: Int
+    ) {
+        val adj = layer.localAdjustments
+        val eff = layer.effectsAdjustments
+        val det = layer.detailAdjustments
+        val hasWb = kotlin.math.abs(adj.temperature - 5500f) > 1f || kotlin.math.abs(adj.tint) > 0.1f
+        val hasTone = kotlin.math.abs(adj.exposure) > 0.001f || kotlin.math.abs(adj.contrast) > 0.01f ||
+            kotlin.math.abs(adj.highlights) > 0.01f || kotlin.math.abs(adj.shadows) > 0.01f ||
+            kotlin.math.abs(adj.whites) > 0.01f || kotlin.math.abs(adj.blacks) > 0.01f
+        val hasPresence = kotlin.math.abs(eff.clarity) > 0.01f || kotlin.math.abs(eff.texture) > 0.01f || kotlin.math.abs(eff.dehaze) > 0.01f
+        val hasColor = !stage6ColorScience.shouldSkip(
+            hsl = layer.hslAdjustments,
+            grading = layer.colorGrading,
+            vibrance = adj.vibrance,
+            saturation = adj.saturation,
+            pointColor = layer.pointColorAdjustments
+        )
+        val hasCurves = !stage7CurvesLut.shouldSkip(layer.curves, hasCustom3dLut = false, lut3dIntensity = 0f)
+        val hasDetail = !stage8Details.shouldSkip(det)
+        if (!hasWb && !hasTone && !hasPresence && !hasColor && !hasCurves && !hasDetail) return
+
+        val baseFbo = pingPong.currentRead?.framebufferId ?: return
+        if (baseFbo == 0) return
+        localPingPong.ensureCapacity(fboW, fboH, preferHalfFloat = true)
+        val dstFbo = localPingPong.currentWrite?.framebufferId ?: return
+
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, baseFbo)
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, dstFbo)
+        GLES30.glBlitFramebuffer(0, 0, fboW, fboH, 0, 0, fboW, fboH, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_NEAREST)
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0)
+        localPingPong.swap()
+
+        if (hasWb) {
+            stage2WhiteBalance.process(adj.temperature, adj.tint, localPingPong, vaoFboId)
+        }
+        if (hasTone) {
+            stage3ExposureTone.process(
+                exposure = adj.exposure,
+                contrast = adj.contrast,
+                highlights = adj.highlights,
+                shadows = adj.shadows,
+                whites = adj.whites,
+                blacks = adj.blacks,
+                pingPong = localPingPong,
+                vaoId = vaoFboId
+            )
+        }
+        if (hasPresence) {
+            stage4Presence.process(eff.clarity, eff.texture, eff.dehaze, localPingPong, vaoFboId)
+        }
+        if (hasColor) {
+            stage6ColorScience.process(
+                hsl = layer.hslAdjustments,
+                grading = layer.colorGrading,
+                vibrance = adj.vibrance,
+                saturation = adj.saturation,
+                pingPong = localPingPong,
+                vaoId = vaoFboId,
+                pointColor = layer.pointColorAdjustments
+            )
+        }
+        if (hasCurves) {
+            stage7CurvesLut.process(
+                curves = layer.curves,
+                pingPong = localPingPong,
+                vaoId = vaoFboId
+            )
+        }
+        if (hasDetail) {
+            stage8Details.process(det, localPingPong, vaoFboId)
+        }
+
+        val adjustedTexId = localPingPong.currentRead?.textureId ?: return
+        stage5DeltaMask.process(
+            hasActiveMask = true,
+            adjustedTextureId = adjustedTexId,
+            maskTextureId = layerMaskTexId,
+            maskIntensity = layer.opacity,
+            pingPong = pingPong,
+            vaoId = vaoFboId
+        )
+    }
 
     /**
      * Uploads a single-channel 8-bit alpha mask into GPU texture for Stage 5 Delta Masking.
@@ -771,6 +892,7 @@ class RenderPipeline(private val context: Context) {
         } else {
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, maskTextureId)
         }
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
         val buffer = java.nio.ByteBuffer.allocateDirect(alphaData.size).apply {
             put(alphaData)
             position(0)
@@ -779,21 +901,87 @@ class RenderPipeline(private val context: Context) {
             GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R8, width, height, 0,
             GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, buffer
         )
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
     }
 
     /**
-     * Uploads an ARGB_8888 mask bitmap (using its alpha channel) for Stage 5 GPU Delta Masking.
+     * Uploads an ARGB_8888 mask bitmap (flipping vertically so Android top-down y=0 matches GL FBO top y=1).
      */
     fun uploadMaskBitmap(bitmap: Bitmap) {
         val w = bitmap.width
         val h = bitmap.height
         val pixels = IntArray(w * h)
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-        val alphaData = ByteArray(w * h) { i ->
-            android.graphics.Color.alpha(pixels[i]).toByte()
+        val alphaData = ByteArray(w * h)
+        for (y in 0 until h) {
+            val srcRow = (h - 1 - y) * w
+            val dstRow = y * w
+            for (x in 0 until w) {
+                alphaData[dstRow + x] = android.graphics.Color.alpha(pixels[srcRow + x]).toByte()
+            }
         }
         uploadMaskAlpha(w, h, alphaData)
+    }
+
+    /**
+     * Uploads distinct 8-bit GPU mask textures keyed by MaskLayer.id for multi-layer Stage 5 rendering.
+     */
+    fun uploadLayerMaskBitmaps(bitmaps: Map<String, Bitmap>) {
+        val staleIds = layerMaskTextures.keys.filter { it !in bitmaps.keys }
+        staleIds.forEach { staleId ->
+            layerMaskTextures.remove(staleId)?.let { tex ->
+                if (tex != 0) GLES30.glDeleteTextures(1, intArrayOf(tex), 0)
+            }
+        }
+        for ((layerId, bitmap) in bitmaps) {
+            if (bitmap.isRecycled) continue
+            val w = bitmap.width
+            val h = bitmap.height
+            val pixels = IntArray(w * h)
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+            val alphaData = ByteArray(w * h)
+            for (y in 0 until h) {
+                val srcRow = (h - 1 - y) * w
+                val dstRow = y * w
+                for (x in 0 until w) {
+                    alphaData[dstRow + x] = android.graphics.Color.alpha(pixels[srcRow + x]).toByte()
+                }
+            }
+            var texId = layerMaskTextures[layerId] ?: 0
+            if (texId == 0) {
+                val textures = IntArray(1)
+                GLES30.glGenTextures(1, textures, 0)
+                texId = textures[0]
+                layerMaskTextures[layerId] = texId
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            } else {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+            }
+            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
+            val buffer = java.nio.ByteBuffer.allocateDirect(alphaData.size).apply {
+                put(alphaData)
+                position(0)
+            }
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R8, w, h, 0,
+                GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, buffer
+            )
+            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        }
+    }
+
+    private fun clearLayerMaskTextures() {
+        if (layerMaskTextures.isNotEmpty()) {
+            val ids = layerMaskTextures.values.filter { it != 0 }.toIntArray()
+            if (ids.isNotEmpty()) GLES30.glDeleteTextures(ids.size, ids, 0)
+            layerMaskTextures.clear()
+        }
     }
 
     fun clearMaskTexture() {
@@ -801,6 +989,7 @@ class RenderPipeline(private val context: Context) {
             GLES30.glDeleteTextures(1, intArrayOf(maskTextureId), 0)
             maskTextureId = 0
         }
+        clearLayerMaskTextures()
     }
 
     /**

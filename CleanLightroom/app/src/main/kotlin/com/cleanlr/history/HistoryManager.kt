@@ -139,6 +139,9 @@ class HistoryManager(initialRecipe: EditRecipe) {
     /** Get the full undo history descriptions for UI display. */
     fun getHistoryDescriptions(): List<String> = undoStack.map { it.description }
 
+    /** Get full snapshot items for Edit Replay export. */
+    fun getUndoHistoryItems(): List<HistoryItem> = undoStack.toList()
+
     /**
      * Tip 122: Restore history state directly to a specific historical step index.
      */

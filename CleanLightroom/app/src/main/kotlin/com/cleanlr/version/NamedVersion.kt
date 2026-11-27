@@ -110,6 +110,25 @@ class VersionManager(initialRecipe: EditRecipe) {
     }
 
     /**
+     * Loads persisted versions for a photo while ensuring a base "Original" exists.
+     */
+    fun loadVersions(persisted: List<NamedVersion>?, fallbackBaseRecipe: EditRecipe) {
+        if (persisted.isNullOrEmpty()) {
+            val original = NamedVersion(
+                id = "version_original",
+                name = "Original",
+                recipe = fallbackBaseRecipe,
+                isBase = true
+            )
+            _versions.value = listOf(original)
+            activeVersionId = original.id
+        } else {
+            _versions.value = persisted
+            activeVersionId = persisted.first().id
+        }
+    }
+
+    /**
      * Overwrite an existing version with a new recipe state.
      */
     fun updateVersionRecipe(id: String, recipe: EditRecipe): Boolean {

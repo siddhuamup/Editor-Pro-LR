@@ -39,6 +39,8 @@ class StageOpticalLensBlur(private val context: Context) {
     private var locHasOpticalMaps = -1
     private var locBlurAmount = -1
     private var locFocalDepthS = -1
+    private var locFocalRangeMin = -1
+    private var locFocalRangeMax = -1
     private var locBokehBoost = -1
     private var locBokehShape = -1
     private var locNoiseSigma = -1
@@ -79,6 +81,8 @@ class StageOpticalLensBlur(private val context: Context) {
         locHasOpticalMaps = GLES30.glGetUniformLocation(programId, "uHasOpticalMaps")
         locBlurAmount = GLES30.glGetUniformLocation(programId, "uBlurAmount")
         locFocalDepthS = GLES30.glGetUniformLocation(programId, "uFocalDepthS")
+        locFocalRangeMin = GLES30.glGetUniformLocation(programId, "uFocalRangeMin")
+        locFocalRangeMax = GLES30.glGetUniformLocation(programId, "uFocalRangeMax")
         locBokehBoost = GLES30.glGetUniformLocation(programId, "uBokehBoost")
         locBokehShape = GLES30.glGetUniformLocation(programId, "uBokehShape")
         locNoiseSigma = GLES30.glGetUniformLocation(programId, "uNoiseSigma")
@@ -169,13 +173,20 @@ class StageOpticalLensBlur(private val context: Context) {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (hasOpticalMaps) decontaminatedFgTexId else inputTex)
         GLES30.glUniform1i(locDecontaminatedFgTex, 4)
 
-        val userFocal = if (blur.focalRangeStart > 0.01f || blur.focalRangeEnd < 0.99f) {
-            ((blur.focalRangeStart + blur.focalRangeEnd) * 0.5f).coerceIn(0.05f, 0.95f)
-        } else focalDepthS
+        val hasCustomRange = blur.focalRangeStart > 0.005f || blur.focalRangeEnd < 0.995f
+        val rangeMin = if (hasCustomRange) {
+            minOf(blur.focalRangeStart, blur.focalRangeEnd).coerceIn(0.02f, 0.98f)
+        } else (focalDepthS - 0.08f).coerceIn(0.02f, 0.95f)
+        val rangeMax = if (hasCustomRange) {
+            maxOf(blur.focalRangeStart, blur.focalRangeEnd).coerceIn(0.02f, 0.98f)
+        } else (focalDepthS + 0.08f).coerceIn(0.05f, 0.98f)
+        val userFocal = ((rangeMin + rangeMax) * 0.5f).coerceIn(0.05f, 0.95f)
 
         GLES30.glUniform1i(locHasOpticalMaps, if (hasOpticalMaps) 1 else 0)
         GLES30.glUniform1f(locBlurAmount, (blur.amount / 100f).coerceIn(0f, 1f))
         GLES30.glUniform1f(locFocalDepthS, userFocal)
+        if (locFocalRangeMin != -1) GLES30.glUniform1f(locFocalRangeMin, rangeMin)
+        if (locFocalRangeMax != -1) GLES30.glUniform1f(locFocalRangeMax, rangeMax)
         GLES30.glUniform1f(locBokehBoost, (blur.boost / 100f).coerceIn(0f, 1f))
         GLES30.glUniform1i(locBokehShape, bokehShapeToInt(blur.bokehShape))
         GLES30.glUniform1f(locNoiseSigma, noiseSigma)

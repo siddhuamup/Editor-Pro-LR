@@ -96,16 +96,44 @@ fun EditorScreenLandscape(
     var showExportConfigSheet by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showCreateMaskSheet by remember { mutableStateOf(false) }
+    var showCopySettingsDialog by remember { mutableStateOf(false) }
+    var showPasteMasksDialog by remember { mutableStateOf(false) }
+    var activeHelpTopic by remember { mutableStateOf<String?>(null) }
 
     var selectedMaskCategory by remember { mutableStateOf(LocalAdjustmentCategory.LIGHT) }
-    var isLensBlurDepthDetecting by remember { mutableStateOf(true) }
+    val isLensBlurDepthDetecting by viewModel.isLensBlurDetecting.collectAsState()
+    var isLensBlurVisualizeDepth by remember { mutableStateOf(false) }
+    var isLensBlurFocusRangeMode by remember { mutableStateOf(false) }
+    var isBlurRefineBrushActive by remember { mutableStateOf(false) }
+    var isBlurRefineFocusBrush by remember { mutableStateOf(true) }
+    var blurRefineBrushSize by remember { mutableFloatStateOf(24f) }
+    var blurRefineBrushFeather by remember { mutableFloatStateOf(50f) }
+    var blurRefineBrushFlow by remember { mutableFloatStateOf(80f) }
+    var blurRefineBrushDepth by remember { mutableFloatStateOf(0.85f) }
+    var isBlurRefineAutoMask by remember { mutableStateOf(false) }
+
+    val clipboardRecipe by viewModel.clipboardRecipe.collectAsState()
+    val clipboardSelection by viewModel.clipboardSelection.collectAsState()
+    val versions by viewModel.versions.collectAsState()
+    val photoExif by viewModel.photoExif.collectAsState()
 
     var isHdrModeActive by remember { mutableStateOf(recipe.isHdrEnabled) }
     var hdrLimitEv by remember { mutableFloatStateOf(1.0f) }
-    var lensBlurAmount by remember { mutableFloatStateOf(21f) }
-    var selectedBokehShape by remember { mutableStateOf("Circle") }
     var selectedProfileGroup by remember { mutableStateOf("Basic") }
     var selectedProfile by remember { mutableStateOf("Artistic 01") }
+
+    val opticalBlurPack by viewModel.opticalBlurPack.collectAsState()
+    LaunchedEffect(activeTab, recipe.blur.amount, isLensBlurVisualizeDepth) {
+        if (activeTab == EditorToolTab.BLUR) {
+            if ((recipe.blur.amount > 0f || isLensBlurVisualizeDepth) && opticalBlurPack == null && !isLensBlurDepthDetecting) {
+                viewModel.buildOpticalCleanPlateAndDepth()
+            }
+        } else {
+            viewModel.cancelLensBlurDepthDetection()
+            isLensBlurFocusRangeMode = false
+            isBlurRefineBrushActive = false
+        }
+    }
 
     var colorSubTab by remember { mutableStateOf("WB") }
     var selectedCurveChannel by remember { mutableStateOf(CurveChannel.RGB) }
@@ -158,6 +186,8 @@ fun EditorScreenLandscape(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+            .displayCutoutPadding()
     ) {
         LandscapeCanvasWorkspace(
             viewModel = viewModel,
@@ -179,7 +209,20 @@ fun EditorScreenLandscape(
             isAspectLocked = isAspectLocked,
             onToggleAspectLocked = { isAspectLocked = !isAspectLocked },
             isLensBlurDepthDetecting = isLensBlurDepthDetecting,
-            onCancelLensBlurDetecting = { isLensBlurDepthDetecting = false },
+            onCancelLensBlurDetecting = { viewModel.cancelLensBlurDepthDetection() },
+            isLensBlurVisualizeDepth = isLensBlurVisualizeDepth,
+            isBlurRefineBrushActive = isBlurRefineBrushActive,
+            isBlurRefineFocusBrush = isBlurRefineFocusBrush,
+            blurRefineBrushSize = blurRefineBrushSize,
+            blurRefineBrushFeather = blurRefineBrushFeather,
+            blurRefineBrushFlow = blurRefineBrushFlow,
+            blurRefineBrushDepth = blurRefineBrushDepth,
+            isBlurRefineAutoMask = isBlurRefineAutoMask,
+            onShowHelpTopic = { activeHelpTopic = it },
+            onShowCopySettingsDialog = { showCopySettingsDialog = true },
+            onShowPasteMasksDialog = { showPasteMasksDialog = true },
+            clipboardRecipe = clipboardRecipe,
+            clipboardSelection = clipboardSelection,
             modifier = Modifier.weight(1f)
         )
 
@@ -211,10 +254,24 @@ fun EditorScreenLandscape(
                 onToggleHdrMode = { isHdrModeActive = it },
                 hdrLimitEv = hdrLimitEv,
                 onHdrLimitEvChange = { hdrLimitEv = it },
-                lensBlurAmount = lensBlurAmount,
-                onLensBlurAmountChange = { lensBlurAmount = it },
-                selectedBokehShape = selectedBokehShape,
-                onSelectBokehShape = { selectedBokehShape = it },
+                isLensBlurVisualizeDepth = isLensBlurVisualizeDepth,
+                onToggleLensBlurVisualizeDepth = { isLensBlurVisualizeDepth = !isLensBlurVisualizeDepth },
+                isLensBlurFocusRangeMode = isLensBlurFocusRangeMode,
+                onLensBlurFocusRangeModeChange = { isLensBlurFocusRangeMode = it },
+                isBlurRefineBrushActive = isBlurRefineBrushActive,
+                onBlurRefineBrushActiveChange = { isBlurRefineBrushActive = it },
+                isBlurRefineFocusBrush = isBlurRefineFocusBrush,
+                onBlurRefineFocusBrushChange = { isBlurRefineFocusBrush = it },
+                blurRefineBrushSize = blurRefineBrushSize,
+                onBlurRefineBrushSizeChange = { blurRefineBrushSize = it },
+                blurRefineBrushFeather = blurRefineBrushFeather,
+                onBlurRefineBrushFeatherChange = { blurRefineBrushFeather = it },
+                blurRefineBrushFlow = blurRefineBrushFlow,
+                onBlurRefineBrushFlowChange = { blurRefineBrushFlow = it },
+                blurRefineBrushDepth = blurRefineBrushDepth,
+                onBlurRefineBrushDepthChange = { blurRefineBrushDepth = it },
+                isBlurRefineAutoMask = isBlurRefineAutoMask,
+                onBlurRefineAutoMaskChange = { isBlurRefineAutoMask = it },
                 onShowCreateMaskSheet = { showCreateMaskSheet = true },
                 modifier = Modifier.width(320.dp)
             )
@@ -243,7 +300,7 @@ fun EditorScreenLandscape(
                 viewModel = viewModel,
                 selectedMobileTool = selectedMobileTool,
                 onSelectMobileTool = onSelectMobileTool,
-                modifier = Modifier.width(64.dp)
+                modifier = Modifier.width(68.dp)
             )
         }
     }
@@ -258,6 +315,14 @@ fun EditorScreenLandscape(
         onDismissResetDialog = { showResetDialog = false },
         showExportConfigSheet = showExportConfigSheet,
         onDismissExportConfigSheet = { showExportConfigSheet = false },
+        showCopySettingsDialog = showCopySettingsDialog,
+        onDismissCopySettingsDialog = { showCopySettingsDialog = false },
+        showPasteMasksDialog = showPasteMasksDialog,
+        onDismissPasteMasksDialog = { showPasteMasksDialog = false },
+        activeHelpTopic = activeHelpTopic,
+        onDismissHelpTopic = { activeHelpTopic = null },
+        versionCount = versions.size,
+        photoExif = photoExif,
         batchPickerLauncher = batchPickerLauncher
     )
 }
@@ -287,9 +352,23 @@ internal fun LandscapeCanvasWorkspace(
     onToggleAspectLocked: () -> Unit,
     isLensBlurDepthDetecting: Boolean,
     onCancelLensBlurDetecting: () -> Unit,
+    isLensBlurVisualizeDepth: Boolean,
+    isBlurRefineBrushActive: Boolean,
+    isBlurRefineFocusBrush: Boolean,
+    blurRefineBrushSize: Float,
+    blurRefineBrushFeather: Float,
+    blurRefineBrushFlow: Float,
+    blurRefineBrushDepth: Float,
+    isBlurRefineAutoMask: Boolean,
+    onShowHelpTopic: (String) -> Unit,
+    onShowCopySettingsDialog: () -> Unit,
+    onShowPasteMasksDialog: () -> Unit,
+    clipboardRecipe: EditRecipe?,
+    clipboardSelection: CopySettingsSelection,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val recipe by viewModel.recipe.collectAsState()
     val bitmap by viewModel.bitmap.collectAsState()
     val histogramData by viewModel.histogramData.collectAsState()
@@ -305,6 +384,18 @@ internal fun LandscapeCanvasWorkspace(
     val brushSize by viewModel.brushSize.collectAsState()
     val brushFeather by viewModel.brushFeather.collectAsState()
     val activeMaskLayerIndex by viewModel.activeMaskLayerIndex.collectAsState()
+    val activeMaskBitmap by viewModel.activeMaskBitmap.collectAsState()
+    val maskPreviewBitmaps by viewModel.maskPreviewBitmaps.collectAsState()
+    val isMaskOverlayVisible by viewModel.isMaskOverlayVisible.collectAsState()
+    val opticalBlurPack by viewModel.opticalBlurPack.collectAsState()
+    val pointColorVisualize by viewModel.pointColorVisualize.collectAsState()
+    val isPointColorSampling by viewModel.isPointColorSampling.collectAsState()
+    val removeBrushPoints by viewModel.removeBrushPoints.collectAsState()
+    val removeStrokeBreakIndices by viewModel.removeStrokeBreakIndices.collectAsState()
+    val removeToolMode by viewModel.removeToolMode.collectAsState()
+    val isRefineEraseMode by viewModel.isRefineEraseMode.collectAsState()
+    val healCloneSourceNorm by viewModel.healCloneSourceNorm.collectAsState()
+    val isGenAiProcessing by viewModel.isGenAiProcessing.collectAsState()
     val canvasBackground by viewModel.canvasBackground.collectAsState()
     val isCanvasMattingActive by viewModel.isCanvasMattingActive.collectAsState()
     val canvasMattingWidthDp by viewModel.canvasMattingWidthDp.collectAsState()
@@ -363,6 +454,21 @@ internal fun LandscapeCanvasWorkspace(
             aspectRatioGuide = aspectRatioGuide,
             isCropActive = (selectedMobileTool == "Crop" || isCropActive),
             isExpandEnabled = recipe.crop.isExpandEnabled,
+            isRemoveBrushActive = (selectedMobileTool == "Remove"),
+            removeBrushPoints = removeBrushPoints,
+            removeStrokeBreakIndices = removeStrokeBreakIndices,
+            removeToolMode = removeToolMode,
+            isRefineEraseMode = isRefineEraseMode,
+            healCloneSourceNorm = healCloneSourceNorm,
+            onHealCloneSourceChanged = { nx, ny -> viewModel.setHealCloneSourceNorm(nx, ny) },
+            isGenAiProcessing = isGenAiProcessing,
+            opticalBlurPack = opticalBlurPack,
+            isLensBlurVisualizeDepth = isLensBlurVisualizeDepth,
+            activeMaskBitmap = activeMaskBitmap,
+            onRemoveBrushPoint = { nx, ny, isNew -> viewModel.addRemoveBrushPoint(nx, ny, isNew) },
+            onCropRectChanged = { l, t, r, b -> viewModel.setCropRect(l, t, r, b) },
+            onGuidedLineChanged = { id, x1, y1, x2, y2 -> viewModel.updateGuidedLine(id, x1, y1, x2, y2) },
+            onTriggerExpandPreview = { viewModel.triggerGenerativeExpandPreview() },
             isCurveActive = (activeTab == EditorToolTab.CURVES),
             curvePoints = when (selectedCurveChannel) {
                 CurveChannel.RGB -> recipe.curves.composite
@@ -382,6 +488,29 @@ internal fun LandscapeCanvasWorkspace(
             },
             onCurveTouchStart = { viewModel.onSliderTouchStart() },
             onCurveTouchEnd = { viewModel.onSliderTouchEnd(it) },
+            isDetailTabActive = (activeTab == EditorToolTab.DETAIL),
+            onSetAltClippingMode = { viewModel.setAltClippingMode(it) },
+            maskPreviewBitmaps = maskPreviewBitmaps,
+            isPointColorVisualize = pointColorVisualize,
+            isPointColorSampling = isPointColorSampling,
+            onPointColorSample = { nx, ny -> viewModel.samplePointColorAt(nx, ny) },
+            isBlurPointFocusActive = (activeTab == EditorToolTab.BLUR && recipe.blur.focusMode == "Point"),
+            onBlurPointFocusTap = { nx, ny -> viewModel.sampleFocusPointAt(nx, ny) },
+            isBlurRefineBrushActive = (activeTab == EditorToolTab.BLUR && isBlurRefineBrushActive),
+            isBlurRefineFocusBrush = isBlurRefineFocusBrush,
+            onBlurRefineStroke = { nx, ny ->
+                viewModel.applyDepthRefineStroke(
+                    normX = nx,
+                    normY = ny,
+                    radius = blurRefineBrushSize,
+                    feather = blurRefineBrushFeather,
+                    flow = blurRefineBrushFlow,
+                    isFocusBrush = isBlurRefineFocusBrush,
+                    targetDepthOverride = if (isBlurRefineFocusBrush) null else blurRefineBrushDepth,
+                    autoMask = isBlurRefineAutoMask
+                )
+            },
+            histogramData = histogramData,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -443,7 +572,7 @@ internal fun LandscapeCanvasWorkspace(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (selectedMobileTool == "Crop") {
-                        IconButton(onClick = { }, modifier = Modifier.size(36.dp)) {
+                        IconButton(onClick = { onShowHelpTopic("Crop") }, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_lr_context_help),
                                 contentDescription = "Help",
@@ -584,6 +713,88 @@ internal fun LandscapeCanvasWorkspace(
                                     .border(1.dp, SpectrumInnerBorder, RoundedCornerShape(8.dp))
                             ) {
                                 DropdownMenuItem(
+                                    text = { Text("Save copy to device", color = Color.White, fontSize = 13.sp) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_share_export),
+                                            contentDescription = null,
+                                            tint = SpectrumBlue,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        onDismissEditorOverflowMenu()
+                                        viewModel.exportImage(com.cleanlr.export.ExportConfig())
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Copy Settings", color = Color.White, fontSize = 13.sp) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_copy_settings),
+                                            contentDescription = null,
+                                            tint = SpectrumIconNormal,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        onDismissEditorOverflowMenu()
+                                        onShowCopySettingsDialog()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Paste Settings", color = Color.White, fontSize = 13.sp) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_paste_settings),
+                                            contentDescription = null,
+                                            tint = SpectrumIconNormal,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        onDismissEditorOverflowMenu()
+                                        val shouldPromptMerge = clipboardSelection.masks &&
+                                            (clipboardRecipe?.masks?.isNotEmpty() == true) &&
+                                            recipe.masks.isNotEmpty()
+                                        if (shouldPromptMerge) {
+                                            onShowPasteMasksDialog()
+                                        } else {
+                                            viewModel.pasteEditSettingsSelective(mergeMasks = false)
+                                        }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Apply from previous", color = Color.White, fontSize = 13.sp) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_versions),
+                                            contentDescription = null,
+                                            tint = SpectrumIconNormal,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        onDismissEditorOverflowMenu()
+                                        viewModel.applyFromPrevious()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Create edit replay", color = Color.White, fontSize = 13.sp) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_edit_replay_video),
+                                            contentDescription = null,
+                                            tint = SpectrumIconNormal,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        onDismissEditorOverflowMenu()
+                                        viewModel.createEditReplayVideo(context)
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text("View Options...", color = Color.White, fontSize = 13.sp) },
                                     leadingIcon = {
                                         Icon(
@@ -596,6 +807,21 @@ internal fun LandscapeCanvasWorkspace(
                                     onClick = {
                                         onDismissEditorOverflowMenu()
                                         onShowViewOptionsMenu()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Help", color = Color.White, fontSize = 13.sp) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_context_help),
+                                            contentDescription = null,
+                                            tint = SpectrumIconNormal,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        onDismissEditorOverflowMenu()
+                                        onShowHelpTopic("Editor Help")
                                     }
                                 )
                                 HorizontalDivider(color = SpectrumInnerBorder)
@@ -621,38 +847,19 @@ internal fun LandscapeCanvasWorkspace(
             }
 
             if (selectedMobileTool == "Masking" && !isCleanScreenMode) {
-                MaskOverlayCanvas(
-                    masks = recipe.masks,
-                    activeMaskIndex = activeMaskLayerIndex,
-                    isOverlayVisible = true,
-                    onPinClick = { },
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                FloatingMaskDock(
-                    masks = recipe.masks,
-                    activeMaskIndex = activeMaskLayerIndex,
-                    onSelectMask = { viewModel.selectMaskLayer(it) },
-                    onToggleLayer = { idx ->
-                        val layer = recipe.masks.getOrNull(idx)
-                        if (layer != null) {
-                            viewModel.updateMaskLayer(layer.copy(enabled = !layer.enabled))
-                        }
-                    },
-                    onInvertMask = { idx -> viewModel.invertMaskLayer(idx) },
-                    onDuplicateMask = { idx -> viewModel.duplicateMaskLayer(idx) },
-                    onDeleteMask = { idx -> viewModel.deleteMaskLayer(idx) },
+                EditorMaskingOverlayHost(
+                    viewModel = viewModel,
+                    recipe = recipe,
+                    bitmap = bitmap,
                     onAddNewMaskClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         onShowCreateMaskSheet()
                     },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 16.dp)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
-            if (selectedMobileTool == "Remove") {
+            if (selectedMobileTool == "Remove" && removeToolMode == com.cleanlr.engine.RemoveToolMode.REMOVE) {
                 Surface(
                     color = Color(0xFF2C2C2C),
                     shape = RoundedCornerShape(20.dp),
@@ -660,7 +867,10 @@ internal fun LandscapeCanvasWorkspace(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 16.dp)
-                        .clickable { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
+                        .clickable(enabled = !isGenAiProcessing) {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            viewModel.executeRemoveExtraPeople()
+                        }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -689,7 +899,7 @@ internal fun LandscapeCanvasWorkspace(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .fillMaxWidth(0.7f)
+                        .fillMaxWidth(0.84f)
                         .padding(bottom = 16.dp)
                 ) {
                     Row(
@@ -697,7 +907,10 @@ internal fun LandscapeCanvasWorkspace(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             CircularProgressIndicator(
                                 color = Color.White,
                                 strokeWidth = 2.dp,
@@ -708,7 +921,9 @@ internal fun LandscapeCanvasWorkspace(
                                 text = "Detecting depth using AI...",
                                 color = Color.White,
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Text(
@@ -716,6 +931,8 @@ internal fun LandscapeCanvasWorkspace(
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.clickable { onCancelLensBlurDetecting() }
                         )
                     }
@@ -921,23 +1138,39 @@ internal fun LandscapeAdjustmentColumn(
     onToggleHdrMode: (Boolean) -> Unit,
     hdrLimitEv: Float,
     onHdrLimitEvChange: (Float) -> Unit,
-    lensBlurAmount: Float,
-    onLensBlurAmountChange: (Float) -> Unit,
-    selectedBokehShape: String,
-    onSelectBokehShape: (String) -> Unit,
+    isLensBlurVisualizeDepth: Boolean,
+    onToggleLensBlurVisualizeDepth: () -> Unit,
+    isLensBlurFocusRangeMode: Boolean,
+    onLensBlurFocusRangeModeChange: (Boolean) -> Unit,
+    isBlurRefineBrushActive: Boolean,
+    onBlurRefineBrushActiveChange: (Boolean) -> Unit,
+    isBlurRefineFocusBrush: Boolean,
+    onBlurRefineFocusBrushChange: (Boolean) -> Unit,
+    blurRefineBrushSize: Float,
+    onBlurRefineBrushSizeChange: (Float) -> Unit,
+    blurRefineBrushFeather: Float,
+    onBlurRefineBrushFeatherChange: (Float) -> Unit,
+    blurRefineBrushFlow: Float,
+    onBlurRefineBrushFlowChange: (Float) -> Unit,
+    blurRefineBrushDepth: Float,
+    onBlurRefineBrushDepthChange: (Float) -> Unit,
+    isBlurRefineAutoMask: Boolean,
+    onBlurRefineAutoMaskChange: (Boolean) -> Unit,
     onShowCreateMaskSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val recipe by viewModel.recipe.collectAsState()
     val activePreset by viewModel.activePreset.collectAsState()
     val presetAmount by viewModel.presetAmount.collectAsState()
     val allPresets by viewModel.allPresets.collectAsState()
     val activeMaskLayerIndex by viewModel.activeMaskLayerIndex.collectAsState()
     val aspectRatioGuide by viewModel.aspectRatioGuide.collectAsState()
+    val depthHistogramBins by viewModel.depthHistogramBins.collectAsState()
     val adjustmentScrollState = rememberScrollState()
 
     val animatedPanelAlpha by animateFloatAsState(
-        targetValue = if (isSliderDragging) 0.15f else 1.0f,
+        targetValue = if (isSliderDragging) 0.90f else 1.0f,
         animationSpec = if (isSliderDragging) tween(150) else tween(200, easing = FastOutSlowInEasing),
         label = "panelAlpha"
     )
@@ -946,6 +1179,7 @@ internal fun LandscapeAdjustmentColumn(
         modifier = modifier
             .fillMaxHeight()
             .background(SpectrumSurface)
+            .statusBarsPadding()
     ) {
         Column(
             modifier = Modifier
@@ -1006,10 +1240,7 @@ internal fun LandscapeAdjustmentColumn(
                 }
 
                 "Remove" -> {
-                    RemoveLandscapeAdjustmentPanel(
-                        brushSize = viewModel.brushSize.collectAsState().value,
-                        onBrushSizeChange = { viewModel.setBrushSize(it) }
-                    )
+                    EditorRemoveSection(viewModel = viewModel)
                 }
 
                 "Presets" -> {
@@ -1027,19 +1258,19 @@ internal fun LandscapeAdjustmentColumn(
                         onAutoTone = { viewModel.autoTone() },
                         onQuickAction = { action ->
                             when (action) {
-                                "B&W" -> {
-                                    val isBw = (recipe.basic.saturation <= -99.9f)
-                                    viewModel.updateRecipe(if (isBw) "Exit B&W" else "Enter B&W") {
-                                        val nextSat = if (isBw) 0f else -100f
-                                        it.copy(
-                                            basic = it.basic.copy(saturation = nextSat),
-                                            presence = it.presence.copy(saturation = nextSat)
-                                        ).syncLegacyFields()
-                                    }
-                                }
+                                "Enhance Details" -> viewModel.applyQuickActionMask("Enhance", 0.25f, 15f, "Pop")
+                                "Select Subject" -> viewModel.applyQuickActionMask("Subject", 0.35f, 10f, "Pop")
+                                "Select Sky" -> viewModel.applyQuickActionMask("Sky", -0.35f, 20f, "Dramatic")
+                                "Select Background" -> viewModel.applyQuickActionMask("Background", -0.45f, -10f, "Cool Light")
+                                "Portrait" -> viewModel.applyQuickActionMask("Portrait", 0.20f, 5f, "Pop")
+                                "Skin Smooth" -> viewModel.applyQuickActionMask("Skin Smooth", 0.15f, 0f, "Soft")
+                                "Eyes" -> viewModel.applyQuickActionMask("Eyes", 0.35f, 12f, "Pop")
+                                "Teeth" -> viewModel.applyQuickActionMask("Teeth", 0.40f, -25f, "Clean")
+                                "B&W" -> viewModel.toggleBlackAndWhite()
                                 else -> {}
                             }
-                        }
+                        },
+                        onAnimateReplay = { viewModel.createEditReplayVideo(context) }
                     )
                 }
 
@@ -1074,11 +1305,50 @@ internal fun LandscapeAdjustmentColumn(
                         }
 
                         EditorToolTab.BLUR -> {
-                            BlurLandscapeAdjustmentPanel(
-                                blurAmount = lensBlurAmount,
-                                selectedBokehShape = selectedBokehShape,
-                                onBlurAmountChange = onLensBlurAmountChange,
-                                onBokehShapeChange = onSelectBokehShape
+                            AuthenticLensBlurPanel(
+                                blurAmount = recipe.blur.amount,
+                                onBlurAmountChange = { amt ->
+                                    viewModel.updateRecipe { it.copy(blur = it.blur.copy(amount = amt)) }
+                                },
+                                focalRangeStart = recipe.blur.focalRangeStart,
+                                focalRangeEnd = recipe.blur.focalRangeEnd,
+                                onFocalRangeChange = { s, e ->
+                                    viewModel.updateRecipe {
+                                        it.copy(blur = it.blur.copy(focalRangeStart = s, focalRangeEnd = e))
+                                    }
+                                },
+                                selectedBokehShape = recipe.blur.bokehShape,
+                                onBokehShapeSelected = { shape ->
+                                    viewModel.updateRecipe { it.copy(blur = it.blur.copy(bokehShape = shape)) }
+                                },
+                                isVisualizeDepthActive = isLensBlurVisualizeDepth,
+                                onToggleVisualizeDepth = onToggleLensBlurVisualizeDepth,
+                                isFocusRangeSubMode = isLensBlurFocusRangeMode,
+                                onFocusRangeSubModeChange = onLensBlurFocusRangeModeChange,
+                                bokehBoost = recipe.blur.boost,
+                                onBokehBoostChange = { boostVal ->
+                                    viewModel.updateRecipe { it.copy(blur = it.blur.copy(boost = boostVal)) }
+                                },
+                                focusMode = recipe.blur.focusMode,
+                                onFocusModeChange = { mode ->
+                                    viewModel.updateRecipe("Blur Focus Mode") { it.copy(blur = it.blur.copy(focusMode = mode)) }
+                                },
+                                depthHistogramBins = depthHistogramBins,
+                                isBlurRefineActive = isBlurRefineBrushActive,
+                                onBlurRefineActiveChange = onBlurRefineBrushActiveChange,
+                                isBlurRefineFocus = isBlurRefineFocusBrush,
+                                onBlurRefineFocusChange = onBlurRefineFocusBrushChange,
+                                refineBrushSize = blurRefineBrushSize,
+                                onRefineBrushSizeChange = onBlurRefineBrushSizeChange,
+                                refineBrushFeather = blurRefineBrushFeather,
+                                onRefineBrushFeatherChange = onBlurRefineBrushFeatherChange,
+                                refineBrushFlow = blurRefineBrushFlow,
+                                onRefineBrushFlowChange = onBlurRefineBrushFlowChange,
+                                refineBrushDepth = blurRefineBrushDepth,
+                                onRefineBrushDepthChange = onBlurRefineBrushDepthChange,
+                                isBlurAutoMask = isBlurRefineAutoMask,
+                                onBlurAutoMaskChange = onBlurRefineAutoMaskChange,
+                                onResetDepthRefinements = { viewModel.clearDepthRefinements() }
                             )
                         }
 
@@ -1169,6 +1439,7 @@ internal fun LandscapeSubToolRail(
         modifier = modifier
             .fillMaxHeight()
             .background(SpectrumSurface)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(vertical = 12.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1226,6 +1497,7 @@ internal fun LandscapeMaskingSubToolRail(
         modifier = modifier
             .fillMaxHeight()
             .background(SpectrumSurface)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(vertical = 12.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1264,7 +1536,7 @@ internal fun LandscapePrimaryDockRail(
         modifier = modifier
             .fillMaxHeight()
             .background(SpectrumSurface)
-            .navigationBarsPadding()
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1376,11 +1648,22 @@ internal fun LandscapeDialogsAndSheets(
     onDismissResetDialog: () -> Unit,
     showExportConfigSheet: Boolean,
     onDismissExportConfigSheet: () -> Unit,
+    showCopySettingsDialog: Boolean,
+    onDismissCopySettingsDialog: () -> Unit,
+    showPasteMasksDialog: Boolean,
+    onDismissPasteMasksDialog: () -> Unit,
+    activeHelpTopic: String?,
+    onDismissHelpTopic: () -> Unit,
+    versionCount: Int,
+    photoExif: PhotoExifInfo?,
     batchPickerLauncher: androidx.activity.result.ActivityResultLauncher<String>
 ) {
     val isInfoOverlayVisible by viewModel.isInfoOverlayVisible.collectAsState()
     val showGrid by viewModel.showGrid.collectAsState()
     val isZoomLocked by viewModel.isZoomLocked.collectAsState()
+    val isSplitView by viewModel.isSplitView.collectAsState()
+    val isSplitHorizontal by viewModel.isSplitHorizontal.collectAsState()
+    val clipboardSelection by viewModel.clipboardSelection.collectAsState()
 
     if (showCreateMaskSheet) {
         CreateNewMaskBottomSheet(
@@ -1436,6 +1719,36 @@ internal fun LandscapeDialogsAndSheets(
                             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
                         )
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Split Screen Before/After", color = SpectrumTextPrimary, fontSize = 14.sp)
+                        Switch(
+                            checked = isSplitView,
+                            onCheckedChange = { viewModel.toggleSplitView() },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                        )
+                    }
+                    if (isSplitView) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.toggleSplitOrientation() }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Split Orientation", color = SpectrumTextPrimary, fontSize = 14.sp)
+                            Text(
+                                text = if (isSplitHorizontal) "Horizontal" else "Vertical",
+                                color = SpectrumBlue,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -1490,6 +1803,37 @@ internal fun LandscapeDialogsAndSheets(
             }
         )
     }
+
+    if (showCopySettingsDialog) {
+        CopySettingsDialog(
+            initialSelection = clipboardSelection,
+            onDismissRequest = onDismissCopySettingsDialog,
+            onConfirmCopy = { sel ->
+                onDismissCopySettingsDialog()
+                viewModel.copyEditSettingsSelective(sel)
+            }
+        )
+    }
+
+    PasteMasksConflictDialog(
+        show = showPasteMasksDialog,
+        onDismiss = onDismissPasteMasksDialog,
+        onMerge = {
+            onDismissPasteMasksDialog()
+            viewModel.pasteEditSettingsSelective(mergeMasks = true)
+        },
+        onReplace = {
+            onDismissPasteMasksDialog()
+            viewModel.pasteEditSettingsSelective(mergeMasks = false)
+        }
+    )
+
+    EditorHelpDialog(
+        topic = activeHelpTopic,
+        versionCount = versionCount,
+        photoExif = photoExif,
+        onDismiss = onDismissHelpTopic
+    )
 }
 
 // =============================================================================
@@ -1603,7 +1947,10 @@ private fun PrimaryDockRailItem(
             text = label,
             color = if (isActive) Color(0xFF2680EB) else Color(0xFF9E9E9E),
             fontSize = 9.sp,
-            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal
+            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

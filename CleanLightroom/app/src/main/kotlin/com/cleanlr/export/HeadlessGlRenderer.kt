@@ -82,17 +82,25 @@ class HeadlessGlRenderer(private val context: Context) {
      * Automatically splits images exceeding 2048x2048 into tiles with 64px halo margins
      * via TileProcessor to prevent GPU texture limits and Android OOM.
      */
-    fun renderFullResolution(sourceBitmap: Bitmap, recipe: EditRecipe): Bitmap {
+    fun renderFullResolution(
+        sourceBitmap: Bitmap,
+        recipe: EditRecipe,
+        targetGamut: Int = com.cleanlr.engine.stage.Stage9ColorManagement.GAMUT_SRGB
+    ): Bitmap {
         if (sourceBitmap.width > TileGeometry.TILE_SIZE || sourceBitmap.height > TileGeometry.TILE_SIZE) {
-            return TileProcessor(this).renderTiled(sourceBitmap, recipe)
+            return TileProcessor(this).renderTiled(sourceBitmap, recipe, targetGamut = targetGamut)
         }
-        return renderBitmap(sourceBitmap, recipe)
+        return renderBitmap(sourceBitmap, recipe, targetGamut = targetGamut)
     }
 
     /**
      * Renders a single bitmap or tile offscreen using the exact GLES 3.0 shader pipeline.
      */
-    fun renderBitmap(sourceBitmap: Bitmap, recipe: EditRecipe): Bitmap {
+    fun renderBitmap(
+        sourceBitmap: Bitmap,
+        recipe: EditRecipe,
+        targetGamut: Int = com.cleanlr.engine.stage.Stage9ColorManagement.GAMUT_SRGB
+    ): Bitmap {
         val crop = recipe.crop
         val (effW, effH) = com.cleanlr.engine.CropGeometryEngine.effectiveImageDimensions(
             sourceBitmap.width, sourceBitmap.height, crop.rotationDegrees
@@ -144,8 +152,50 @@ class HeadlessGlRenderer(private val context: Context) {
         GLES30.glClearColor(0f, 0f, 0f, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
+        // Evaluate and upload all enabled mask layers so full-res export matches live preview
+        val activeMasks = recipe.masks.filter { it.enabled && it.subMasks.isNotEmpty() }
+        if (activeMasks.isNotEmpty()) {
+            val maxEdge = 1024
+            val scale = kotlin.math.min(1f, maxEdge.toFloat() / kotlin.math.max(sourceBitmap.width, sourceBitmap.height).coerceAtLeast(1))
+            val mw = (sourceBitmap.width * scale).toInt().coerceAtLeast(48)
+            val mh = (sourceBitmap.height * scale).toInt().coerceAtLeast(48)
+            val modelManager by lazy { com.cleanlr.ai.ModelManager(context) }
+            val maskBitmaps = kotlinx.coroutines.runBlocking {
+                activeMasks.associate { layer ->
+                    val needsSub = layer.subMasks.any {
+                        it is com.cleanlr.model.SubMask.AISubject || it is com.cleanlr.model.SubMask.AIBackground
+                    }
+                    val needsSky = layer.subMasks.any { it is com.cleanlr.model.SubMask.AISky }
+                    val precomputedSubject = if (needsSub) {
+                        com.cleanlr.ai.AiVisionPipeline.segmentSubjectAlpha(sourceBitmap, modelManager, mw, mh)
+                    } else null
+                    val precomputedSky = if (needsSky) {
+                        com.cleanlr.ai.AiVisionPipeline.segmentSkyAlpha(sourceBitmap, modelManager, mw, mh)
+                    } else null
+                    val alphas = com.cleanlr.mask.MaskEvaluator.evaluateLayer(
+                        layer = layer,
+                        width = mw,
+                        height = mh,
+                        sourceBitmap = sourceBitmap,
+                        precomputedAiAlpha = precomputedSubject,
+                        precomputedSkyAlpha = precomputedSky
+                    )
+                    val bmp = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888)
+                    val pixels = IntArray(mw * mh) { i ->
+                        val a = (alphas[i].coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
+                        (a shl 24)
+                    }
+                    bmp.setPixels(pixels, 0, mw, 0, 0, mw, mh)
+                    layer.id to bmp
+                }
+            }
+            pipeline.uploadLayerMaskBitmaps(maskBitmaps)
+            maskBitmaps.values.firstOrNull()?.let { pipeline.uploadMaskBitmap(it) }
+            maskBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
+        }
+
         // Execute shader pass
-        pipeline.render(recipe, altClippingMode = 0, showOriginal = false)
+        pipeline.render(recipe, altClippingMode = 0, showOriginal = false, targetGamut = targetGamut)
         GLES30.glFinish()
 
         // Read pixels using Async PBO (zero-stall DMA transfer) with synchronous fallback

@@ -43,6 +43,13 @@ const mat3 M_proPhoto2DisplayP3 = mat3(
     vec3(-0.051112,  0.020536,  1.211812)
 );
 
+// Matrix: ProPhoto RGB Linear to Adobe RGB (1998) Linear
+const mat3 M_proPhoto2AdobeRGB = mat3(
+    vec3( 1.398369, -0.398369,  0.000000),
+    vec3( 0.000000,  1.000000,  0.000000),
+    vec3( 0.000000,  0.000000,  1.000000)
+);
+
 vec3 lin2srgb(vec3 cl) {
     cl = clamp(cl, 0.0, 1.0);
     return mix(
@@ -179,11 +186,15 @@ void main() {
         }
     }
 
-    // Color Management: ProPhoto Linear -> Target Display Gamut -> sRGB EOTF
+    // Color Management: ProPhoto Linear -> Target Display Gamut (0=sRGB, 1=Display P3, 2=Adobe RGB) -> EOTF
     vec3 displayLinear = (uTargetGamut == 1)
         ? (M_proPhoto2DisplayP3 * proPhotoLinear)
-        : (M_proPhoto2sRGB * proPhotoLinear);
-    vec3 finalDisplayColor = lin2srgb(displayLinear);
+        : (uTargetGamut == 2)
+            ? (M_proPhoto2AdobeRGB * proPhotoLinear)
+            : (M_proPhoto2sRGB * proPhotoLinear);
+    vec3 finalDisplayColor = (uTargetGamut == 2)
+        ? pow(clamp(displayLinear, 0.0, 1.0), vec3(1.0 / 2.19921875))
+        : lin2srgb(displayLinear);
 
     // Alt-Clipping Overlay Preview Mode
     if (uAltClippingMode == 1) {

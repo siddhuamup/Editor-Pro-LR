@@ -22,6 +22,221 @@ import kotlin.math.*
  */
 object AiVisionPipeline {
 
+    private val subjectAlphaCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
+    private val subjectFloatCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
+    private val depthFloatCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
+
+    private fun bitmapSignature(bmp: Bitmap): String = "${bmp.width}x${bmp.height}_${bmp.hashCode()}"
+
+    /**
+     * Fast cached BiRefNet-Lite Subject matte ONLY (skips DepthAnythingV2 and LaMa clean-plate!).
+     */
+    suspend fun segmentSubjectAlpha(
+        bitmap: Bitmap,
+        modelManager: ModelManager,
+        targetW: Int = 512,
+        targetH: Int = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * 512f).roundToInt().coerceIn(64, 512)
+    ): FloatArray {
+        val sig = bitmapSignature(bitmap)
+        subjectFloatCache[sig]?.let { (cw, cached) ->
+            val ch = cached.size / cw.coerceAtLeast(1)
+            return if (cw == targetW && ch == targetH) cached else resampleFloatGridBilinear(cached, cw, ch, targetW, targetH)
+        }
+
+        val scale = min(1f, max(targetW, targetH).toFloat() / max(bitmap.width, bitmap.height).coerceAtLeast(1))
+        val w = (bitmap.width * scale).roundToInt().coerceAtLeast(48)
+        val h = (bitmap.height * scale).roundToInt().coerceAtLeast(48)
+        val workBmp = if (w != bitmap.width || h != bitmap.height) Bitmap.createScaledBitmap(bitmap, w, h, true) else bitmap
+        val workPixels = IntArray(w * h)
+        workBmp.getPixels(workPixels, 0, w, 0, 0, w, h)
+        if (workBmp !== bitmap) workBmp.recycle()
+
+        val alpha = SequentialOnnxRunner.runSequential(
+            modelId = ModelRegistry.ID_BIREFNET_LITE,
+            source = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE),
+            context = modelManager.context
+        ) { session ->
+            if (session != null) {
+                val brSz = 1024
+                val brBmp = Bitmap.createScaledBitmap(bitmap, brSz, brSz, true)
+                val brPx = IntArray(brSz * brSz)
+                brBmp.getPixels(brPx, 0, brSz, 0, 0, brSz, brSz)
+                if (brBmp !== bitmap) brBmp.recycle()
+
+                val tensor = bitmapPixelsToNormalizedChwFloat(brPx, brSz, brSz)
+                val res = session.runFloatTensor("input_image", tensor, longArrayOf(1, 3, brSz.toLong(), brSz.toLong()))
+                if (res != null && res.size >= brSz * brSz) {
+                    val fullAlpha = FloatArray(brSz * brSz) { sigmoid(res[it]) }
+                    return@runSequential resampleFloatGridBilinear(fullAlpha, brSz, brSz, targetW, targetH)
+                }
+            }
+            val fb = computeContinuousAlphaMatteFallback(workPixels, w, h)
+            resampleFloatGridBilinear(fb, w, h, targetW, targetH)
+        }
+
+        if (subjectFloatCache.size > 4) subjectFloatCache.clear()
+        subjectFloatCache[sig] = targetW to alpha
+        return alpha
+    }
+
+    /**
+     * Semantic AI Sky Segmentation combining DepthAnythingV2 far-depth plane + BiRefNet foreground
+     * exclusion + upper-horizon connected region propagation (handles sunset, overcast, blue, night skies).
+     */
+    suspend fun segmentSkyAlpha(
+        bitmap: Bitmap,
+        modelManager: ModelManager,
+        targetW: Int = 512,
+        targetH: Int = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * 512f).roundToInt().coerceIn(64, 512)
+    ): FloatArray {
+        val sig = bitmapSignature(bitmap)
+        val subjectAlpha = segmentSubjectAlpha(bitmap, modelManager, targetW, targetH)
+
+        val depthFloat: FloatArray = depthFloatCache[sig]?.let { (dw, cached) ->
+            val dh = cached.size / dw.coerceAtLeast(1)
+            if (dw == targetW && dh == targetH) cached else resampleFloatGridBilinear(cached, dw, dh, targetW, targetH)
+        } ?: run {
+            val dw = ((targetW / 14).coerceAtLeast(4)) * 14
+            val dh = ((targetH / 14).coerceAtLeast(4)) * 14
+            val dBmp = Bitmap.createScaledBitmap(bitmap, dw, dh, true)
+            val dPx = IntArray(dw * dh)
+            dBmp.getPixels(dPx, 0, dw, 0, 0, dw, dh)
+            if (dBmp !== bitmap) dBmp.recycle()
+
+            val computed = SequentialOnnxRunner.runSequential(
+                modelId = ModelRegistry.ID_DEPTH_ANYTHING_V2,
+                source = modelManager.resolveModelSource(ModelRegistry.ID_DEPTH_ANYTHING_V2),
+                context = modelManager.context
+            ) { session ->
+                if (session != null) {
+                    val tensor = bitmapPixelsToNormalizedChwFloat(dPx, dw, dh)
+                    val res = session.runFloatTensor("pixel_values", tensor, longArrayOf(1, 3, dh.toLong(), dw.toLong()))
+                    if (res != null && res.size >= dw * dh) {
+                        val normD = normalizeDepthArray(res, dw * dh)
+                        return@runSequential resampleFloatGridBilinear(normD, dw, dh, targetW, targetH)
+                    }
+                }
+                val sPx = IntArray(targetW * targetH)
+                val sBmp = Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+                sBmp.getPixels(sPx, 0, targetW, 0, 0, targetW, targetH)
+                if (sBmp !== bitmap) sBmp.recycle()
+                computeGroundPlaneAwareDepthFallback(sPx, subjectAlpha, targetW, targetH)
+            }
+            if (depthFloatCache.size > 4) depthFloatCache.clear()
+            depthFloatCache[sig] = targetW to computed
+            computed
+        }
+
+        // Heuristic connected sky probability combined with AI far-depth + non-subject matte
+        val geomSky = com.cleanlr.mask.LiteRTSegmentationHelper.segmentTarget(
+            bitmap,
+            com.cleanlr.mask.LiteRTSegmentationHelper.TargetClass.SKY,
+            targetW,
+            targetH
+        )
+        return FloatArray(targetW * targetH) { i ->
+            val yNorm = (i / targetW).toFloat() / targetH
+            val farPlane = ((depthFloat[i] - 0.52f) / 0.35f).coerceIn(0f, 1f)
+            val nonSubj = (1f - subjectAlpha[i] * 1.15f).coerceIn(0f, 1f)
+            val skyScore = (geomSky[i] * 0.55f + farPlane * 0.45f) * nonSubj * (1f - ((yNorm - 0.72f).coerceAtLeast(0f) * 2.5f)).coerceIn(0f, 1f)
+            ((skyScore - 0.18f) / 0.35f).coerceIn(0f, 1f)
+        }
+    }
+
+    fun sampleDepthAt(pack: OpticalBlurPack, normX: Float, normY: Float): Float {
+        val bmp = pack.depthMap16Bit
+        val x = (normX.coerceIn(0f, 1f) * (bmp.width - 1)).toInt()
+        val y = (normY.coerceIn(0f, 1f) * (bmp.height - 1)).toInt()
+        val p = bmp.getPixel(x, y)
+        return ((Color.red(p) shl 8) or Color.green(p)).toFloat() / 65535f
+    }
+
+    fun computeDepthHistogramBins(depthMap16Bit: Bitmap, numBins: Int = 28): FloatArray {
+        val bins = FloatArray(numBins)
+        val w = depthMap16Bit.width
+        val h = depthMap16Bit.height
+        val px = IntArray(w * h)
+        depthMap16Bit.getPixels(px, 0, w, 0, 0, w, h)
+        for (p in px) {
+            val z = ((Color.red(p) shl 8) or Color.green(p)).toFloat() / 65535f
+            val b = (z * (numBins - 1)).roundToInt().coerceIn(0, numBins - 1)
+            bins[b] += 1f
+        }
+        val mx = bins.maxOrNull()?.coerceAtLeast(1f) ?: 1f
+        for (i in bins.indices) bins[i] = (bins[i] / mx).coerceIn(0.03f, 1f)
+        return bins
+    }
+
+    fun paintDepthRefinement(
+        pack: OpticalBlurPack,
+        normX: Float,
+        normY: Float,
+        radiusNorm: Float,
+        feather: Float,
+        flow: Float,
+        targetDepthZ: Float,
+        sourceBitmap: Bitmap? = null,
+        autoMask: Boolean = false
+    ): OpticalBlurPack {
+        val oldBmp = pack.depthMap16Bit
+        val w = oldBmp.width
+        val h = oldBmp.height
+        val px = IntArray(w * h)
+        oldBmp.getPixels(px, 0, w, 0, 0, w, h)
+
+        val srcPx: IntArray? = if (autoMask && sourceBitmap != null) {
+            val scaled = if (sourceBitmap.width == w && sourceBitmap.height == h) sourceBitmap
+            else Bitmap.createScaledBitmap(sourceBitmap, w, h, true)
+            IntArray(w * h).also {
+                scaled.getPixels(it, 0, w, 0, 0, w, h)
+                if (scaled !== sourceBitmap) scaled.recycle()
+            }
+        } else null
+        val seedColor = if (srcPx != null) {
+            val sx = (normX * (w - 1)).roundToInt().coerceIn(0, w - 1)
+            val sy = (normY * (h - 1)).roundToInt().coerceIn(0, h - 1)
+            srcPx[sy * w + sx]
+        } else 0
+        val seedR = Color.red(seedColor)
+        val seedG = Color.green(seedColor)
+        val seedB = Color.blue(seedColor)
+
+        val cx = normX * w
+        val cy = normY * h
+        val rPx = (radiusNorm * max(w, h)).coerceAtLeast(6f)
+        val innerR = rPx * (1f - (feather / 100f).coerceIn(0.05f, 0.95f))
+        val flowAlpha = (flow / 100f).coerceIn(0.05f, 1f) * 0.65f
+        val x0 = max(0, (cx - rPx).toInt())
+        val x1 = min(w - 1, (cx + rPx).toInt())
+        val y0 = max(0, (cy - rPx).toInt())
+        val y1 = min(h - 1, (cy + rPx).toInt())
+
+        for (y in y0..y1) {
+            val row = y * w
+            for (x in x0..x1) {
+                val dist = hypot(x - cx, y - cy)
+                if (dist > rPx) continue
+                val falloff = if (dist <= innerR) 1f else (1f - (dist - innerR) / (rPx - innerR).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val edgeGate = if (srcPx != null) {
+                    val p = srcPx[row + x]
+                    val cDist = (abs(Color.red(p) - seedR) + abs(Color.green(p) - seedG) + abs(Color.blue(p) - seedB)) / (3f * 255f)
+                    (1f - ((cDist - 0.08f) / 0.16f)).coerceIn(0.08f, 1f)
+                } else 1f
+                val blend = (falloff * falloff * (3f - 2f * falloff) * flowAlpha * edgeGate).coerceIn(0f, 1f)
+                val oldZ = ((Color.red(px[row + x]) shl 8) or Color.green(px[row + x])) / 65535f
+                val newZ = (oldZ * (1f - blend) + targetDepthZ * blend).coerceIn(0.05f, 1f)
+                val v16 = (newZ * 65535f).roundToInt().coerceIn(0, 65535)
+                val hi = (v16 shr 8) and 0xFF
+                val lo = v16 and 0xFF
+                px[row + x] = Color.argb(255, hi, lo, hi)
+            }
+        }
+        val newBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+            setPixels(px, 0, w, 0, 0, w, h)
+        }
+        return pack.copy(depthMap16Bit = newBmp)
+    }
+
     data class OpticalBlurPack(
         val decontaminatedForeground: Bitmap,
         val cleanBackgroundPlate: Bitmap,
@@ -284,18 +499,99 @@ object AiVisionPipeline {
     }
 
     /**
+     * Expands an object-remove mask downward/laterally into contiguous dark cast shadows
+     * adjacent to the brushed region without bleeding into midtone/highlight textures.
+     */
+    fun dilateMaskWithShadows(cropBmp: Bitmap, maskBmp: Bitmap): Bitmap {
+        val w = maskBmp.width
+        val h = maskBmp.height
+        if (w < 4 || h < 4) return maskBmp.copy(Bitmap.Config.ARGB_8888, true)
+        val scaledCrop = if (cropBmp.width != w || cropBmp.height != h) {
+            Bitmap.createScaledBitmap(cropBmp, w, h, true)
+        } else cropBmp
+        val cPx = IntArray(w * h)
+        val mPx = IntArray(w * h)
+        scaledCrop.getPixels(cPx, 0, w, 0, 0, w, h)
+        maskBmp.getPixels(mPx, 0, w, 0, 0, w, h)
+        if (scaledCrop !== cropBmp && !scaledCrop.isRecycled) scaledCrop.recycle()
+
+        var borderLumaSum = 0L
+        var borderCnt = 0
+        for (y in 1 until h - 1) {
+            val row = y * w
+            for (x in 1 until w - 1) {
+                if ((android.graphics.Color.red(mPx[row + x])) <= 128) {
+                    val adjMask = android.graphics.Color.red(mPx[row + x - 1]) > 128 ||
+                        android.graphics.Color.red(mPx[row + x + 1]) > 128 ||
+                        android.graphics.Color.red(mPx[row - w + x]) > 128 ||
+                        android.graphics.Color.red(mPx[row + w + x]) > 128
+                    if (adjMask) {
+                        val c = cPx[row + x]
+                        val lum = (((c shr 16) and 0xFF) * 77 + ((c shr 8) and 0xFF) * 150 + (c and 0xFF) * 29) shr 8
+                        borderLumaSum += lum
+                        borderCnt++
+                    }
+                }
+            }
+        }
+        val refLuma = if (borderCnt > 0) (borderLumaSum / borderCnt.toFloat()).coerceIn(60f, 235f) else 140f
+        val shadowThresh = refLuma * 0.78f
+        val maxShadowReachY = (h * 0.14f).toInt().coerceIn(8, 36)
+        val maxShadowReachX = (w * 0.08f).toInt().coerceIn(4, 20)
+
+        val out = mPx.copyOf()
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                if (android.graphics.Color.red(mPx[row + x]) > 140) {
+                    val yEnd = (y + maxShadowReachY).coerceAtMost(h - 1)
+                    val xStart = (x - maxShadowReachX).coerceAtLeast(0)
+                    val xEnd = (x + maxShadowReachX).coerceAtMost(w - 1)
+                    for (sy in y..yEnd) {
+                        val sRow = sy * w
+                        for (sx in xStart..xEnd) {
+                            val sc = cPx[sRow + sx]
+                            val r = (sc shr 16) and 0xFF
+                            val g = (sc shr 8) and 0xFF
+                            val b = sc and 0xFF
+                            val lum = (r * 77 + g * 150 + b * 29) shr 8
+                            val chroma = maxOf(r, g, b) - minOf(r, g, b)
+                            if (lum < shadowThresh && chroma < 38) {
+                                out[sRow + sx] = android.graphics.Color.WHITE
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    /**
      * Offline Instant Generative Remove (`lama_fp16.onnx` directly from APK asset + Smart Bounding-Box Cropping + Poisson Blend).
      */
     suspend fun runOfflineLamaRemove(
         originalBitmap: Bitmap,
         strokes: List<BrushStrokePoint>,
-        modelManager: ModelManager
+        modelManager: ModelManager,
+        variationSeed: Int = 0,
+        dilateShadows: Boolean = false
     ): Bitmap {
+        val shiftedStrokes = if (variationSeed == 0) strokes else strokes.map {
+            val shift = (variationSeed % 3) * 0.004f - 0.004f
+            it.copy(x = (it.x + shift).coerceIn(0f, 1f), radius = (it.radius * (1f + variationSeed * 0.08f)).coerceIn(4f, 110f))
+        }
         val extracted = RoiPatchExtractor.extractRemoveRoi(
             originalBitmap = originalBitmap,
-            strokes = strokes,
+            strokes = shiftedStrokes,
             maxUploadEdge = 512
         ) ?: return originalBitmap
+
+        val workingMask = if (dilateShadows) {
+            dilateMaskWithShadows(extracted.croppedImage, extracted.binaryMask)
+        } else {
+            extracted.binaryMask
+        }
 
         return try {
             val source = modelManager.resolveModelSource(ModelRegistry.ID_LAMA)
@@ -305,21 +601,21 @@ object AiVisionPipeline {
                 context = modelManager.context
             ) { session ->
                 if (session != null) {
-                    val lamaOut = runLama512Session(session, extracted.croppedImage, extracted.binaryMask)
+                    val lamaOut = runLama512Session(session, extracted.croppedImage, workingMask)
                     if (lamaOut != null) return@runSequential lamaOut
                 }
                 PoissonBlender.localContentAwareRemove(
                     originalBitmap = extracted.croppedImage,
-                    maskBitmap = extracted.binaryMask,
+                    maskBitmap = workingMask,
                     offsetX = 0,
                     offsetY = 0,
-                    iterations = 180
+                    iterations = 180 + variationSeed * 40
                 )
             }
             PoissonBlender.blendPatchIntoOriginal(
                 originalBitmap = originalBitmap,
                 sourcePatch = generatedPatch,
-                maskBitmap = extracted.binaryMask,
+                maskBitmap = workingMask,
                 offsetX = extracted.roiBounds.left,
                 offsetY = extracted.roiBounds.top,
                 iterations = 100
@@ -327,6 +623,7 @@ object AiVisionPipeline {
                 generatedPatch.recycle()
             }
         } finally {
+            if (workingMask !== extracted.binaryMask && !workingMask.isRecycled) workingMask.recycle()
             extracted.croppedImage.recycle()
             extracted.binaryMask.recycle()
         }

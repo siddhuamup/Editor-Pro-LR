@@ -22,6 +22,7 @@ class Stage9ColorManagement(private val context: Context) {
 
         const val GAMUT_SRGB = 0
         const val GAMUT_DISPLAY_P3 = 1
+        const val GAMUT_ADOBE_RGB = 2
     }
 
     private var programId = 0
