@@ -227,6 +227,7 @@ data class BasicAdjustments(
     val saturation: Float = 0.0f        // -100f to +100f (Document 5)
 )
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class EffectsAdjustments(
     val texture: Float = 0.0f,          // -100f to +100f
@@ -240,6 +241,7 @@ data class EffectsAdjustments(
     val grainAmount: Float = 0.0f,      // 0f to 100f
     val grainSize: Float = 25.0f,       // 0f to 100f (25 default)
     val grainRoughness: Float = 50.0f,  // 0f to 100f (50 default)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val vignetteStyle: String = "Highlight Priority"
 )
 
@@ -252,6 +254,7 @@ data class PresenceAdjustments(
     val saturation: Float = 0.0f        // -100f to +100f
 )
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class DetailAdjustments(
     val sharpening: Float = 0.0f,       // 0f to 150f (neutral 0.0f, Raw default 40.0f)
@@ -272,8 +275,11 @@ data class DetailAdjustments(
     val grainRoughness: Float = 50.0f,
     val vignetteRoundness: Float = 0.0f,
     val vignetteHighlights: Float = 0.0f,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val moire: Float = 0.0f,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val defringe: Float = 0.0f,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val vignetteStyle: String = "Highlight Priority"
 ) {
     // Backward compatibility aliases synced to primary fields
@@ -395,6 +401,7 @@ enum class MaskCombineMode {
     INTERSECT
 }
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class MaskLayer(
     val id: String = "",
@@ -409,9 +416,13 @@ data class MaskLayer(
     val pointColorAdjustments: PointColorAdjustments = PointColorAdjustments(),
     val colorGrading: ColorGrading = ColorGrading(),
     val curves: ToneCurves = ToneCurves(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val localHue: Float = 0.0f,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val localHueFine: Boolean = false,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val moire: Float = 0.0f,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val defringe: Float = 0.0f
 )
 

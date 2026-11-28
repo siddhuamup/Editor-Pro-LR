@@ -66,6 +66,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 private enum class LightroomWorkspace(val label: String) {
     GALLERY("Gallery"),

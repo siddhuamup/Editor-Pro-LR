@@ -123,6 +123,7 @@ fun EditorScreenLandscape(
     var selectedProfile by remember { mutableStateOf("Artistic 01") }
 
     // Build optical depth whenever blur > 0 (including reopened persisted recipes) or Visualize Depth is active
+    val bitmap by viewModel.bitmap.collectAsState()
     val opticalBlurPack by viewModel.opticalBlurPack.collectAsState()
     LaunchedEffect(bitmap, activeTab, recipe.blur.amount, isLensBlurVisualizeDepth) {
         val needsDepth = recipe.blur.amount > 0f || (activeTab == EditorToolTab.BLUR && isLensBlurVisualizeDepth)
