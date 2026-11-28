@@ -4567,40 +4567,22 @@ internal fun PasteMasksConflictDialog(
     onReplace: () -> Unit
 ) {
     if (!show) return
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SpectrumSurface,
-        title = {
-            Text(
-                text = "Paste Masks",
-                color = SpectrumTextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Text(
-                text = "This photo already has masks. Do you want to replace existing masks or merge copied masks?",
-                color = SpectrumTextSecondary,
-                fontSize = 13.sp
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onMerge) {
-                Text("Merge", color = SpectrumBlue, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel", color = SpectrumTextSecondary)
-                }
-                TextButton(onClick = onReplace) {
-                    Text("Replace", color = Color(0xFFFF6B6B), fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    )
+    SpectrumModalDialog(
+        title = "Paste Masks",
+        onDismiss = onDismiss,
+        confirmLabel = "Merge",
+        onConfirm = onMerge,
+        secondaryActionLabel = "Replace",
+        secondaryActionDestructive = true,
+        onSecondaryAction = onReplace
+    ) {
+        Text(
+            text = "This photo already has masks. Do you want to replace existing masks or merge copied masks?",
+            color = SpectrumTextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 18.sp
+        )
+    }
 }
 
 @Composable
@@ -4964,249 +4946,209 @@ internal fun EditorViewOptionsDialog(
     val isSplitView by viewModel.isSplitView.collectAsState()
     val isSplitHorizontal by viewModel.isSplitHorizontal.collectAsState()
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text("View Options", color = SpectrumTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+    SpectrumModalDialog(
+        title = "View Options",
+        onDismiss = onDismiss,
+        dismissLabel = null,
+        secondaryActionLabel = "Reset",
+        onSecondaryAction = { viewModel.resetViewOptions() },
+        confirmLabel = "Done",
+        onConfirm = onDismiss
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 430.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Info Overlay toggle + Mode selector (None, Info 1, Info 2)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Info Overlay toggle + Mode selector (None, Info 1, Info 2)
+                Text("Show Info Overlay", color = SpectrumTextPrimary, fontSize = 13.5.sp)
+                SpectrumSwitch(
+                    checked = isInfoOverlayVisible || infoOverlayMode != InfoOverlayMode.NONE,
+                    onCheckedChange = { viewModel.toggleInfoOverlay() }
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SpectrumSectionHeader("Info Overlay Mode")
+                SpectrumSegmentedControl(
+                    options = InfoOverlayMode.values().map { it.name to it.displayName },
+                    selectedKey = infoOverlayMode.name,
+                    onSelect = { key -> viewModel.setInfoOverlayMode(InfoOverlayMode.valueOf(key)) }
+                )
+            }
+
+            HorizontalDivider(color = LrDividerColor, thickness = 0.8.dp)
+
+            // Independent Permanent Histogram HUD switch
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Show Histogram", color = SpectrumTextPrimary, fontSize = 13.5.sp)
+                    Text("Permanent corner HUD on canvas", color = SpectrumTextSecondary, fontSize = 11.sp)
+                }
+                SpectrumSwitch(
+                    checked = isHistogramVisible,
+                    onCheckedChange = { viewModel.toggleHistogram() }
+                )
+            }
+
+            HorizontalDivider(color = LrDividerColor, thickness = 0.8.dp)
+
+            // Grid & Composition Guide switch + 6 GridOverlayType pills
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Grid & Composition Guide", color = SpectrumTextPrimary, fontSize = 13.5.sp)
+                SpectrumSwitch(
+                    checked = showGrid,
+                    onCheckedChange = { viewModel.toggleGrid() }
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SpectrumSectionHeader("Grid Overlay Type")
+                GridOverlayType.values().toList().chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        pair.forEach { gridType ->
+                            val selected = gridOverlayType == gridType
+                            Surface(
+                                color = if (selected) SpectrumBlue.copy(alpha = 0.22f) else LrRecessedBg,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.8.dp, if (selected) SpectrumBlue else LrDividerColor),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        viewModel.setGridOverlayType(gridType)
+                                        if (!showGrid) viewModel.toggleGrid()
+                                    }
+                            ) {
+                                Text(
+                                    text = gridType.displayName,
+                                    color = if (selected) Color.White else SpectrumTextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+
+            HorizontalDivider(color = LrDividerColor, thickness = 0.8.dp)
+
+            // Canvas Background color swatches
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SpectrumSectionHeader("Canvas Background")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Show Info Overlay", color = SpectrumTextPrimary, fontSize = 14.sp)
-                    Switch(
-                        checked = isInfoOverlayVisible || infoOverlayMode != InfoOverlayMode.NONE,
-                        onCheckedChange = { viewModel.toggleInfoOverlay() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Info Overlay Mode", color = SpectrumTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    InfoOverlayMode.values().forEach { mode ->
-                        val selected = infoOverlayMode == mode
-                        Surface(
-                            color = if (selected) SpectrumBlue.copy(alpha = 0.22f) else SpectrumElevated,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
+                    CanvasBackground.values().forEach { bg ->
+                        val selected = canvasBackground == bg
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.setInfoOverlayMode(mode) }
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { viewModel.setCanvasBackground(bg) }
+                                .padding(vertical = 4.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(bg.color)
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) SpectrumBlue else LrHairlineBorder,
+                                        shape = CircleShape
+                                    )
+                            )
+                            Spacer(Modifier.height(4.dp))
                             Text(
-                                text = mode.displayName,
+                                text = bg.label,
                                 color = if (selected) Color.White else SpectrumTextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
+            }
 
-                HorizontalDivider(color = SpectrumGroupDivider)
+            HorizontalDivider(color = LrDividerColor, thickness = 0.8.dp)
 
-                // Independent Permanent Histogram HUD switch
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Show Histogram", color = SpectrumTextPrimary, fontSize = 14.sp)
-                        Text("Permanent corner HUD on canvas", color = SpectrumTextSecondary, fontSize = 11.sp)
-                    }
-                    Switch(
-                        checked = isHistogramVisible,
-                        onCheckedChange = { viewModel.toggleHistogram() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                    )
-                }
+            // Show Only Used Tools
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Show Only Used Tools", color = SpectrumTextPrimary, fontSize = 13.5.sp)
+                SpectrumSwitch(
+                    checked = showOnlyUsedTools,
+                    onCheckedChange = { viewModel.toggleShowOnlyUsedTools() }
+                )
+            }
 
-                HorizontalDivider(color = SpectrumGroupDivider)
+            // Lock 100% Zoom
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Lock 100% Zoom", color = SpectrumTextPrimary, fontSize = 13.5.sp)
+                SpectrumSwitch(
+                    checked = isZoomLocked,
+                    onCheckedChange = { viewModel.toggleZoomLock() }
+                )
+            }
 
-                // Grid & Composition Guide switch + 6 GridOverlayType pills
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Grid & Composition Guide", color = SpectrumTextPrimary, fontSize = 14.sp)
-                    Switch(
-                        checked = showGrid,
-                        onCheckedChange = { viewModel.toggleGrid() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                    )
-                }
+            // Split Screen Before/After + Orientation
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Split Screen Before/After", color = SpectrumTextPrimary, fontSize = 13.5.sp)
+                SpectrumSwitch(
+                    checked = isSplitView,
+                    onCheckedChange = { viewModel.toggleSplitView() }
+                )
+            }
+            if (isSplitView) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Grid Overlay Type", color = SpectrumTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    GridOverlayType.values().toList().chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            pair.forEach { gridType ->
-                                val selected = gridOverlayType == gridType
-                                Surface(
-                                    color = if (selected) SpectrumBlue.copy(alpha = 0.24f) else SpectrumElevated,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable {
-                                            viewModel.setGridOverlayType(gridType)
-                                            if (!showGrid) viewModel.toggleGrid()
-                                        }
-                                ) {
-                                    Text(
-                                        text = gridType.displayName,
-                                        color = if (selected) Color.White else SpectrumTextSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
-                                    )
-                                }
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    SpectrumSectionHeader("Split Orientation")
+                    SpectrumSegmentedControl(
+                        options = listOf("V" to "Vertical", "H" to "Horizontal"),
+                        selectedKey = if (isSplitHorizontal) "H" else "V",
+                        onSelect = { key ->
+                            if ((key == "H") != isSplitHorizontal) viewModel.toggleSplitOrientation()
                         }
-                    }
-                }
-
-                HorizontalDivider(color = SpectrumGroupDivider)
-
-                // Canvas Background color swatches
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Canvas Background", color = SpectrumTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CanvasBackground.values().forEach { bg ->
-                            val selected = canvasBackground == bg
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { viewModel.setCanvasBackground(bg) }
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(bg.color)
-                                        .border(
-                                            width = if (selected) 2.dp else 1.dp,
-                                            color = if (selected) SpectrumBlue else Color(0xFF666666),
-                                            shape = CircleShape
-                                        )
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = bg.label,
-                                    color = if (selected) Color.White else SpectrumTextSecondary,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = SpectrumGroupDivider)
-
-                // Show Only Used Tools
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Show Only Used Tools", color = SpectrumTextPrimary, fontSize = 14.sp)
-                    Switch(
-                        checked = showOnlyUsedTools,
-                        onCheckedChange = { viewModel.toggleShowOnlyUsedTools() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
                     )
-                }
-
-                // Lock 100% Zoom
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Lock 100% Zoom", color = SpectrumTextPrimary, fontSize = 14.sp)
-                    Switch(
-                        checked = isZoomLocked,
-                        onCheckedChange = { viewModel.toggleZoomLock() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                    )
-                }
-
-                // Split Screen Before/After + Orientation
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Split Screen Before/After", color = SpectrumTextPrimary, fontSize = 14.sp)
-                    Switch(
-                        checked = isSplitView,
-                        onCheckedChange = { viewModel.toggleSplitView() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                    )
-                }
-                if (isSplitView) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.toggleSplitOrientation() }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Split Orientation", color = SpectrumTextPrimary, fontSize = 14.sp)
-                        Text(
-                            text = if (isSplitHorizontal) "Horizontal" else "Vertical",
-                            color = SpectrumBlue,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = SpectrumGroupDivider)
-
-                OutlinedButton(
-                    onClick = { viewModel.resetViewOptions() },
-                    border = BorderStroke(1.dp, SpectrumInnerBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Reset View Options", color = SpectrumTextPrimary, fontSize = 13.sp)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done", color = SpectrumBlue, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        containerColor = SpectrumSurface
-    )
+        }
+    }
 }
 
 @Composable

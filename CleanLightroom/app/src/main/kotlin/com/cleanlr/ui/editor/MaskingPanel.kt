@@ -939,14 +939,14 @@ fun MaskingSlidersPanel(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
                                 Spacer(Modifier.width(6.dp))
-                                Switch(
+                                SpectrumSwitch(
                                     checked = primarySub.isInverted,
                                     onCheckedChange = { inv ->
                                         val updatedSub = primarySub.copy(isInverted = inv)
                                         val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
                                         onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                                     },
-                                    modifier = Modifier.scale(0.8f)
+                                    modifier = Modifier.scale(0.85f)
                                 )
                             }
                         }
@@ -1032,14 +1032,14 @@ fun MaskingSlidersPanel(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
                                 Spacer(Modifier.width(6.dp))
-                                Switch(
+                                SpectrumSwitch(
                                     checked = primarySub.isInverted,
                                     onCheckedChange = { inv ->
                                         val updatedSub = primarySub.copy(isInverted = inv)
                                         val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
                                         onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                                     },
-                                    modifier = Modifier.scale(0.8f)
+                                    modifier = Modifier.scale(0.85f)
                                 )
                             }
                         }
@@ -1123,14 +1123,14 @@ fun MaskingSlidersPanel(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
                                 Spacer(Modifier.width(6.dp))
-                                Switch(
+                                SpectrumSwitch(
                                     checked = primarySub.isInverted,
                                     onCheckedChange = { inv ->
                                         val updatedSub = primarySub.copy(isInverted = inv)
                                         val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
                                         onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                                     },
-                                    modifier = Modifier.scale(0.8f)
+                                    modifier = Modifier.scale(0.85f)
                                 )
                             }
                         }
@@ -1238,7 +1238,7 @@ fun MaskingSlidersPanel(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
                             Spacer(Modifier.width(6.dp))
-                            Switch(
+                            SpectrumSwitch(
                                 checked = primarySub.isInverted,
                                 onCheckedChange = { inv ->
                                     val updatedSub = when (primarySub) {
@@ -1252,7 +1252,7 @@ fun MaskingSlidersPanel(
                                     val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
                                     onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                                 },
-                                modifier = Modifier.scale(0.8f)
+                                modifier = Modifier.scale(0.85f)
                             )
                         }
                     }
@@ -1551,18 +1551,11 @@ fun MaskingSlidersPanel(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Normal
                     )
-                    Switch(
+                    SpectrumSwitch(
                         checked = activeLayer.localHueFine,
                         onCheckedChange = { fine ->
                             onUpdateLayerAdjustments(currentLayer.copy(localHueFine = fine))
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFF1473E6),
-                            uncheckedThumbColor = Color(0xFF8E8E93),
-                            uncheckedTrackColor = Color(0xFF333333)
-                        ),
-                        modifier = Modifier.scale(0.85f)
+                        }
                     )
                 }
 

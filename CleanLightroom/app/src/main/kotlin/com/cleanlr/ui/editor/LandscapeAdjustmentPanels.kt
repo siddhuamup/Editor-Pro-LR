@@ -142,10 +142,9 @@ internal fun CropLandscapeAdjustmentPanel(
                         Spacer(Modifier.width(8.dp))
                         Text("Expand with AI", color = Color.White, fontSize = 13.sp)
                     }
-                    Switch(
+                    SpectrumSwitch(
                         checked = isExpandEnabled,
-                        onCheckedChange = onExpandToggled,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                        onCheckedChange = onExpandToggled
                     )
                 }
             }
@@ -368,10 +367,9 @@ internal fun CropLandscapeAdjustmentPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Constrain Crop", color = Color.White, fontSize = 13.sp)
-                Switch(
+                SpectrumSwitch(
                     checked = constrainCrop,
-                    onCheckedChange = onConstrainCropToggled,
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                    onCheckedChange = onConstrainCropToggled
                 )
             }
 
@@ -577,10 +575,9 @@ internal fun LightLandscapeAdjustmentPanel(
                             Text("High dynamic range editing", color = SpectrumTextSecondary, fontSize = 10.sp)
                         }
                     }
-                    Switch(
+                    SpectrumSwitch(
                         checked = isHdrModeActive,
-                        onCheckedChange = onHdrToggle,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                        onCheckedChange = onHdrToggle
                     )
                 }
 
@@ -1057,10 +1054,9 @@ internal fun OpticsLandscapeAdjustmentPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Remove Chromatic Aberration", color = Color.White, fontSize = 13.sp)
-            Switch(
+            SpectrumSwitch(
                 checked = removeCa,
-                onCheckedChange = onRemoveCaChange,
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                onCheckedChange = onRemoveCaChange
             )
         }
 
@@ -1081,10 +1077,9 @@ internal fun OpticsLandscapeAdjustmentPanel(
                     Text(matchedProfile.displayName, color = SpectrumBlue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Switch(
+            SpectrumSwitch(
                 checked = enableLensCorrections,
-                onCheckedChange = onEnableLensCorrectionsChange,
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                onCheckedChange = onEnableLensCorrectionsChange
             )
         }
 
@@ -1388,10 +1383,9 @@ internal fun RemoveLandscapeAdjustmentPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Detect objects", color = Color.White, fontSize = 13.sp)
-            Switch(
+            SpectrumSwitch(
                 checked = detectObjects,
-                onCheckedChange = { detectObjects = it },
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                onCheckedChange = { detectObjects = it }
             )
         }
 
@@ -1411,10 +1405,9 @@ internal fun RemoveLandscapeAdjustmentPanel(
                     modifier = Modifier.size(14.dp)
                 )
             }
-            Switch(
+            SpectrumSwitch(
                 checked = generativeAi,
-                onCheckedChange = { generativeAi = it },
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                onCheckedChange = { generativeAi = it }
             )
         }
     }
