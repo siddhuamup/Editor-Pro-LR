@@ -13,14 +13,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.ui.res.painterResource
 import com.cleanlr.R
 import androidx.compose.material3.*
@@ -28,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -72,6 +65,7 @@ fun ColorGradingWheelWidget(
     val view = LocalView.current
     var activeTarget by remember { mutableStateOf(GradingTarget.SHADOWS) }
     var is3UpMode by remember { mutableStateOf(false) }
+    var isDetailSlidersExpanded by remember { mutableStateOf(false) }
 
     val activeWheel = when (activeTarget) {
         GradingTarget.SHADOWS -> colorGrading.shadows
@@ -344,11 +338,16 @@ fun ColorGradingWheelWidget(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Target Name Row with More dots and Chevron (Screenshot 083519)
+                // Target Name Row with expandable chevron (▼) for Hue, Sat, Lum sliders
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            isDetailSlidersExpanded = !isDetailSlidersExpanded
+                        }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -358,15 +357,24 @@ fun ColorGradingWheelWidget(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Normal
                     )
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lr_back_chevron),
-                        contentDescription = "Previous / More",
-                        tint = Color(0xFFA2A2A2),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (isDetailSlidersExpanded) "▲" else "▼",
+                            color = if (isDetailSlidersExpanded) SpectrumBlue else Color(0xFFA2A2A2),
+                            fontSize = 11.sp
+                        )
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_chevron_down),
+                            contentDescription = if (isDetailSlidersExpanded) "Collapse sliders" else "Expand sliders",
+                            tint = if (isDetailSlidersExpanded) SpectrumBlue else Color(0xFFA2A2A2),
+                            modifier = Modifier
+                                .size(14.dp)
+                                .rotate(if (isDetailSlidersExpanded) 180f else 0f)
+                        )
+                    }
                 }
 
-                // Live Parameter Readout: "Hue 0  Sat 0"
+                // Live Parameter Readout: "Hue 0°  Sat 0  Lum 0"
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -374,7 +382,7 @@ fun ColorGradingWheelWidget(
                     horizontalArrangement = Arrangement.Start
                 ) {
                     Text(
-                        text = "Hue  ${activeWheel.hue.toInt()}   Sat  ${activeWheel.saturation.toInt()}",
+                        text = "Hue  ${activeWheel.hue.toInt()}°   Sat  ${activeWheel.saturation.toInt()}   Lum  ${activeWheel.luminance.toInt()}",
                         color = Color(0xFFA2A2A2),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Normal
@@ -383,45 +391,48 @@ fun ColorGradingWheelWidget(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Live HSL Fine Tuning Sliders (Hue, Saturation, Luminance for Shadows, Midtones, Highlights, Global)
-                RampedSlider(
-                    label = "Hue",
-                    value = activeWheel.hue,
-                    minVal = 0f,
-                    maxVal = 360f,
-                    defaultValue = 0f,
-                    isBipolar = false,
-                    formatPattern = "%.0f°",
-                    onValueChangeStart = onTouchStart,
-                    onValueChange = { updateActiveWheel(activeWheel.copy(hue = it)) },
-                    onValueChangeEnd = { onTouchEnd("${activeTarget.label} Hue") }
-                )
+                // Collapsible Individual HSL Fine Tuning Sliders (Hue 0°-360°, Saturation 0-100, Luminance -100..+100)
+                AnimatedVisibility(visible = isDetailSlidersExpanded) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        RampedSlider(
+                            label = "Hue",
+                            value = activeWheel.hue,
+                            minVal = 0f,
+                            maxVal = 360f,
+                            defaultValue = 0f,
+                            isBipolar = false,
+                            formatPattern = "%.0f°",
+                            onValueChangeStart = onTouchStart,
+                            onValueChange = { updateActiveWheel(activeWheel.copy(hue = it)) },
+                            onValueChangeEnd = { onTouchEnd("${activeTarget.label} Hue") }
+                        )
 
-                RampedSlider(
-                    label = "Saturation",
-                    value = activeWheel.saturation,
-                    minVal = 0f,
-                    maxVal = 100f,
-                    defaultValue = 0f,
-                    isBipolar = false,
-                    formatPattern = "%.0f",
-                    onValueChangeStart = onTouchStart,
-                    onValueChange = { updateActiveWheel(activeWheel.copy(saturation = it)) },
-                    onValueChangeEnd = { onTouchEnd("${activeTarget.label} Saturation") }
-                )
+                        RampedSlider(
+                            label = "Saturation",
+                            value = activeWheel.saturation,
+                            minVal = 0f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            isBipolar = false,
+                            formatPattern = "%.0f",
+                            onValueChangeStart = onTouchStart,
+                            onValueChange = { updateActiveWheel(activeWheel.copy(saturation = it)) },
+                            onValueChangeEnd = { onTouchEnd("${activeTarget.label} Saturation") }
+                        )
 
-                // Luminance Slider
-                RampedSlider(
-                    label = "Luminance",
-                    value = activeWheel.luminance,
-                    minVal = -100f,
-                    maxVal = 100f,
-                    defaultValue = 0f,
-                    isBipolar = true,
-                    onValueChangeStart = onTouchStart,
-                    onValueChange = { updateActiveWheel(activeWheel.copy(luminance = it)) },
-                    onValueChangeEnd = { onTouchEnd("${activeTarget.label} Luminance") }
-                )
+                        RampedSlider(
+                            label = "Luminance",
+                            value = activeWheel.luminance,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            isBipolar = true,
+                            onValueChangeStart = onTouchStart,
+                            onValueChange = { updateActiveWheel(activeWheel.copy(luminance = it)) },
+                            onValueChangeEnd = { onTouchEnd("${activeTarget.label} Luminance") }
+                        )
+                    }
+                }
 
                 if (activeTarget != GradingTarget.GLOBAL) {
                     RampedSlider(

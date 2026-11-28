@@ -88,6 +88,22 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     private val documentStore = LocalDocumentStore(application.applicationContext)
     private val autoSaver = DebouncedAutoSaver(documentStore, viewModelScope, 300L)
+    private val editorPrefs by lazy {
+        application.applicationContext.getSharedPreferences("cleanlr_library_prefs", Context.MODE_PRIVATE)
+    }
+    private val prefsJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        isLenient = true
+    }
+
+    private companion object {
+        const val KEY_USER_PRESET_GROUPS = "vm_user_preset_groups"
+        const val KEY_HIDDEN_PRESET_GROUPS = "vm_hidden_preset_groups"
+        const val KEY_CUSTOM_PRESETS = "vm_custom_presets"
+        const val KEY_FAVORITE_PROFILES = "vm_favorite_profile_ids"
+        const val KEY_CUSTOM_PROFILES = "vm_custom_profiles"
+    }
 
     private val _transientToast = MutableStateFlow<String?>(null)
     val transientToast: StateFlow<String?> = _transientToast.asStateFlow()
@@ -106,7 +122,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _transientToast.value = null
     }
 
-    val presetGroups = listOf("All") + PresetManager.getGroups() + listOf("User Presets")
+    private val _userPresetGroups = MutableStateFlow<List<String>>(emptyList())
+    val userPresetGroups: StateFlow<List<String>> = _userPresetGroups.asStateFlow()
+
+    private val _hiddenPresetGroups = MutableStateFlow<Set<String>>(emptySet())
+    val hiddenPresetGroups: StateFlow<Set<String>> = _hiddenPresetGroups.asStateFlow()
+
+    val presetGroups: List<String>
+        get() = (listOf("All") + PresetManager.getGroups() + listOf("User Presets") + _userPresetGroups.value).distinct()
+
     private val _selectedPresetGroup = MutableStateFlow("All")
     val selectedPresetGroup: StateFlow<String> = _selectedPresetGroup.asStateFlow()
 
@@ -115,6 +139,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     private val _allPresets = MutableStateFlow<List<Preset>>(PresetManager.ALL_PRESETS)
     val allPresets: StateFlow<List<Preset>> = _allPresets.asStateFlow()
+
+    private val _favoriteProfileIds = MutableStateFlow<Set<String>>(emptySet())
+    val favoriteProfileIds: StateFlow<Set<String>> = _favoriteProfileIds.asStateFlow()
+
+    private val _customProfiles = MutableStateFlow<List<com.cleanlr.profile.ProfileItem>>(emptyList())
+    val customProfiles: StateFlow<List<com.cleanlr.profile.ProfileItem>> = _customProfiles.asStateFlow()
 
     private val _activePreset = MutableStateFlow<Preset?>(null)
     val activePreset: StateFlow<Preset?> = _activePreset.asStateFlow()
@@ -149,11 +179,61 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     init {
         com.cleanlr.preset.MinedPresetLibrary.init(application.applicationContext)
+        loadPersistedLibraryMetadata()
         val initialKey = currentPhotoKey()
         val saved = documentStore.loadRecipe(initialKey) ?: documentStore.loadRecipe("current_photo")
         if (saved != null) {
             _recipe.value = saved
         }
+    }
+
+    private fun loadPersistedLibraryMetadata() {
+        runCatching {
+            editorPrefs.getString(KEY_USER_PRESET_GROUPS, null)?.let { raw ->
+                _userPresetGroups.value = prefsJson.decodeFromString<List<String>>(raw)
+            }
+        }
+        runCatching {
+            editorPrefs.getString(KEY_HIDDEN_PRESET_GROUPS, null)?.let { raw ->
+                _hiddenPresetGroups.value = prefsJson.decodeFromString<Set<String>>(raw)
+            }
+        }
+        runCatching {
+            editorPrefs.getString(KEY_CUSTOM_PRESETS, null)?.let { raw ->
+                _customPresets.value = prefsJson.decodeFromString<List<Preset>>(raw)
+            }
+        }
+        runCatching {
+            editorPrefs.getString(KEY_FAVORITE_PROFILES, null)?.let { raw ->
+                _favoriteProfileIds.value = prefsJson.decodeFromString<Set<String>>(raw)
+            }
+        }
+        runCatching {
+            editorPrefs.getString(KEY_CUSTOM_PROFILES, null)?.let { raw ->
+                _customProfiles.value = prefsJson.decodeFromString<List<com.cleanlr.profile.ProfileItem>>(raw)
+            }
+        }
+        _allPresets.value = PresetManager.ALL_PRESETS + _customPresets.value
+    }
+
+    private fun persistUserPresetGroups() {
+        editorPrefs.edit().putString(KEY_USER_PRESET_GROUPS, prefsJson.encodeToString(_userPresetGroups.value)).apply()
+    }
+
+    private fun persistHiddenPresetGroups() {
+        editorPrefs.edit().putString(KEY_HIDDEN_PRESET_GROUPS, prefsJson.encodeToString(_hiddenPresetGroups.value)).apply()
+    }
+
+    private fun persistCustomPresets() {
+        editorPrefs.edit().putString(KEY_CUSTOM_PRESETS, prefsJson.encodeToString(_customPresets.value)).apply()
+    }
+
+    private fun persistFavoriteProfiles() {
+        editorPrefs.edit().putString(KEY_FAVORITE_PROFILES, prefsJson.encodeToString(_favoriteProfileIds.value)).apply()
+    }
+
+    private fun persistCustomProfiles() {
+        editorPrefs.edit().putString(KEY_CUSTOM_PROFILES, prefsJson.encodeToString(_customProfiles.value)).apply()
     }
 
     // Tips 83, 98: Photo EXIF Metadata
@@ -167,9 +247,18 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _isSplitHorizontal = MutableStateFlow(false)
     val isSplitHorizontal: StateFlow<Boolean> = _isSplitHorizontal.asStateFlow()
 
-    // Tip 100: Rule of Thirds 3x3 Grid
+    // Tip 100: Grid Overlay State
     private val _showGrid = MutableStateFlow(false)
     val showGrid: StateFlow<Boolean> = _showGrid.asStateFlow()
+
+    private val _gridOverlayType = MutableStateFlow(GridOverlayType.RULE_OF_THIRDS)
+    val gridOverlayType: StateFlow<GridOverlayType> = _gridOverlayType.asStateFlow()
+
+    private val _isHistogramVisible = MutableStateFlow(false)
+    val isHistogramVisible: StateFlow<Boolean> = _isHistogramVisible.asStateFlow()
+
+    private val _showOnlyUsedTools = MutableStateFlow(false)
+    val showOnlyUsedTools: StateFlow<Boolean> = _showOnlyUsedTools.asStateFlow()
 
     // Tip 119: Aspect Ratio Guide
     private val _aspectRatioGuide = MutableStateFlow<String?>(null)
@@ -273,6 +362,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     private val _isInfoOverlayVisible = MutableStateFlow(false)
     val isInfoOverlayVisible: StateFlow<Boolean> = _isInfoOverlayVisible.asStateFlow()
+
+    private val _infoOverlayMode = MutableStateFlow(InfoOverlayMode.NONE)
+    val infoOverlayMode: StateFlow<InfoOverlayMode> = _infoOverlayMode.asStateFlow()
+
+    private var lastActiveInfoMode: InfoOverlayMode = InfoOverlayMode.INFO_1
 
     // Rating & Flags States
     private val _starRating = MutableStateFlow(0)
@@ -472,13 +566,24 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             }
             canvas.drawRect(0f, height * 0.65f, width.toFloat(), height.toFloat(), waterPaint)
 
-            _bitmap.value = bmp
+            withContext(Dispatchers.Main) {
+                _bitmap.value = bmp
+                if (_recipe.value.masks.any { it.enabled }) {
+                    evaluateAllEnabledMasksAsync()
+                }
+                if (_recipe.value.blur.amount > 0f) {
+                    buildOpticalCleanPlateAndDepth()
+                }
+            }
         }
     }
 
     fun loadFromUri(uri: Uri) {
         _sourceUri.value = uri
         _isCleanScreenMode.value = false
+        lensBlurDepthJob?.cancel()
+        lensBlurDepthJob = null
+        _isLensBlurDetecting.value = false
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val context = getApplication<Application>()
@@ -622,6 +727,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     if (activeRec.masks.any { it.enabled }) {
                         evaluateAllEnabledMasksAsync()
                     }
+                    if (activeRec.blur.amount > 0f) {
+                        withContext(Dispatchers.Main) {
+                            buildOpticalCleanPlateAndDepth()
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 Log.e("EditorViewModel", "Failed to load image from URI", e)
@@ -639,6 +749,43 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     fun toggleGrid() {
         _showGrid.value = !_showGrid.value
+    }
+
+    fun setGridOverlayType(type: GridOverlayType) {
+        _gridOverlayType.value = type
+    }
+
+    fun toggleHistogram() {
+        _isHistogramVisible.value = !_isHistogramVisible.value
+    }
+
+    fun setInfoOverlayMode(mode: InfoOverlayMode) {
+        _infoOverlayMode.value = mode
+        _isInfoOverlayVisible.value = (mode != InfoOverlayMode.NONE)
+        if (mode != InfoOverlayMode.NONE) {
+            lastActiveInfoMode = mode
+        }
+    }
+
+    fun toggleShowOnlyUsedTools() {
+        _showOnlyUsedTools.value = !_showOnlyUsedTools.value
+    }
+
+    fun resetViewOptions() {
+        _isInfoOverlayVisible.value = false
+        _infoOverlayMode.value = InfoOverlayMode.NONE
+        lastActiveInfoMode = InfoOverlayMode.INFO_1
+        _showGrid.value = false
+        _gridOverlayType.value = GridOverlayType.RULE_OF_THIRDS
+        _isHistogramVisible.value = false
+        _showOnlyUsedTools.value = false
+        _isZoomLocked.value = false
+        _isSplitView.value = false
+        _isSplitHorizontal.value = false
+        _splitPosition.value = 0.5f
+        _canvasBackground.value = com.cleanlr.ui.theme.CanvasBackground.PURE_BLACK
+        _isCanvasMattingActive.value = false
+        _aspectRatioGuide.value = null
     }
 
     fun setAspectRatioGuide(guide: String?) {
@@ -695,14 +842,104 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _selectedPresetGroup.value = group
     }
 
+    fun createPresetGroup(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return
+        val existing = _userPresetGroups.value
+        if (existing.any { it.equals(trimmed, ignoreCase = true) } ||
+            trimmed.equals("All", ignoreCase = true) ||
+            trimmed.equals("User Presets", ignoreCase = true)
+        ) {
+            return
+        }
+        _userPresetGroups.value = existing + trimmed
+        persistUserPresetGroups()
+    }
+
+    fun renamePresetGroup(oldName: String, newName: String) {
+        val trimmedNew = newName.trim()
+        if (trimmedNew.isBlank() || oldName.equals(trimmedNew, ignoreCase = true)) return
+        val updatedGroups = _userPresetGroups.value.map { g ->
+            if (g.equals(oldName, ignoreCase = true)) trimmedNew else g
+        }.distinct()
+        _userPresetGroups.value = updatedGroups
+        persistUserPresetGroups()
+
+        val updatedPresets = _customPresets.value.map { p ->
+            if (p.group.equals(oldName, ignoreCase = true)) p.copy(group = trimmedNew) else p
+        }
+        _customPresets.value = updatedPresets
+        _allPresets.value = PresetManager.ALL_PRESETS + updatedPresets
+        persistCustomPresets()
+
+        val curHidden = _hiddenPresetGroups.value
+        if (curHidden.any { it.equals(oldName, ignoreCase = true) }) {
+            _hiddenPresetGroups.value = curHidden.filterNot { it.equals(oldName, ignoreCase = true) }.toSet() + trimmedNew
+            persistHiddenPresetGroups()
+        }
+        if (_selectedPresetGroup.value.equals(oldName, ignoreCase = true)) {
+            _selectedPresetGroup.value = trimmedNew
+        }
+    }
+
+    fun deletePresetGroup(name: String) {
+        _userPresetGroups.value = _userPresetGroups.value.filterNot { it.equals(name, ignoreCase = true) }
+        persistUserPresetGroups()
+
+        val updatedPresets = _customPresets.value.filterNot { it.group.equals(name, ignoreCase = true) }
+        _customPresets.value = updatedPresets
+        _allPresets.value = PresetManager.ALL_PRESETS + updatedPresets
+        persistCustomPresets()
+
+        _hiddenPresetGroups.value = _hiddenPresetGroups.value.filterNot { it.equals(name, ignoreCase = true) }.toSet()
+        persistHiddenPresetGroups()
+
+        if (_selectedPresetGroup.value.equals(name, ignoreCase = true)) {
+            _selectedPresetGroup.value = "All"
+        }
+    }
+
+    fun togglePresetPackVisibility(groupName: String) {
+        val current = _hiddenPresetGroups.value
+        _hiddenPresetGroups.value = if (current.contains(groupName)) {
+            current - groupName
+        } else {
+            current + groupName
+        }
+        persistHiddenPresetGroups()
+    }
+
+    fun toggleFavoriteProfile(profileId: String) {
+        val current = _favoriteProfileIds.value
+        _favoriteProfileIds.value = if (current.contains(profileId)) {
+            current - profileId
+        } else {
+            current + profileId
+        }
+        persistFavoriteProfiles()
+    }
+
     fun applyPreset(preset: Preset) {
-        recipeBeforePreset = _recipe.value
+        val base = _recipe.value
+        recipeBeforePreset = base
         _activePreset.value = preset
         _presetAmount.value = 100.0f
-        val updated = PresetManager.applyPresetWithAmount(_recipe.value, preset, 100.0f)
+        val updated = PresetManager.applyPresetWithAmount(base, preset, 100.0f)
         _recipe.value = updated
         historyManager.commitState(updated, "Preset: ${preset.name}")
         autoSaver.scheduleSave(currentPhotoKey(), updated)
+
+        if (PresetManager.isAdaptiveMaskPreset(preset)) {
+            val adaptiveLayer = updated.masks.lastOrNull { it.id == "adaptive_preset_${preset.id}" }
+            if (adaptiveLayer != null) {
+                _activeMaskLayerIndex.value = updated.masks.lastIndex
+                _activeSubMaskIndex.value = 0
+                evaluateMaskPreviewAsync(adaptiveLayer)
+            }
+        }
+        if (updated.blur.amount > 0f && _opticalBlurPack.value == null && !_isLensBlurDetecting.value) {
+            buildOpticalCleanPlateAndDepth()
+        }
     }
 
     fun adjustPresetAmount(amount: Float) {
@@ -712,6 +949,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         val updated = PresetManager.applyPresetWithAmount(base, preset, amount)
         _recipe.value = updated
         historyManager.updateLive(updated)
+        if (PresetManager.isAdaptiveMaskPreset(preset)) {
+            val adaptiveLayer = updated.masks.find { it.id == "adaptive_preset_${preset.id}" }
+            if (adaptiveLayer != null && !_maskPreviewBitmaps.value.containsKey(adaptiveLayer.id)) {
+                evaluateMaskPreviewAsync(adaptiveLayer)
+            }
+        }
+        if (updated.blur.amount > 0f && _opticalBlurPack.value == null && !_isLensBlurDetecting.value) {
+            buildOpticalCleanPlateAndDepth()
+        }
     }
 
     fun commitPresetAmount() {
@@ -727,6 +973,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             _recipe.value = base
             historyManager.commitState(base, "Reset Preset")
             autoSaver.scheduleSave(currentPhotoKey(), base)
+            val validIds = base.masks.map { it.id }.toSet()
+            _maskPreviewBitmaps.value = _maskPreviewBitmaps.value.filterKeys { it in validIds }
+            if (base.masks.any { it.enabled }) {
+                evaluateAllEnabledMasksAsync()
+            }
         }
         _activePreset.value = null
         _presetAmount.value = 100.0f
@@ -734,47 +985,317 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     // Tip 383: Save current edit as custom user preset
     fun saveCustomPreset(name: String, group: String = "User Presets") {
+        val trimmedGroup = group.trim().ifBlank { "User Presets" }
         val newPreset = Preset(
             id = "user_preset_${System.currentTimeMillis()}",
             name = name,
-            group = group,
+            group = trimmedGroup,
             recipe = _recipe.value,
-            description = "Custom preset saved from current edit"
+            description = "Custom preset saved from current edit",
+            isCustom = true
         )
+        if (!trimmedGroup.equals("User Presets", ignoreCase = true) &&
+            PresetManager.getGroups().none { it.equals(trimmedGroup, ignoreCase = true) }
+        ) {
+            createPresetGroup(trimmedGroup)
+        }
         val updated = _customPresets.value + newPreset
         _customPresets.value = updated
         _allPresets.value = PresetManager.ALL_PRESETS + updated
+        persistCustomPresets()
         _activePreset.value = newPreset
         _presetAmount.value = 100f
         _exportStatus.value = "Preset \"$name\" saved!"
     }
 
-    // Tip 384: Import Adobe Lightroom .xmp preset file
-    fun importXmpPreset(uri: Uri, context: Context) {
+    private fun resolveDisplayName(uri: Uri, context: Context): String {
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val name = cursor.getString(idx)
+                        if (!name.isNullOrBlank()) return name
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "Imported"
+    }
+
+    private fun extractXmpDisplayName(xmp: String, fallback: String): String {
+        val patterns = listOf(
+            Regex("<crs:Name>\\s*<rdf:Alt>\\s*<rdf:li[^>]*>([^<]+)</rdf:li>", RegexOption.IGNORE_CASE),
+            Regex("<crs:Name>([^<]+)</crs:Name>", RegexOption.IGNORE_CASE),
+            Regex("crs:Name\\s*=\\s*\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+        )
+        for (p in patterns) {
+            val m = p.find(xmp)
+            val candidate = m?.groupValues?.getOrNull(1)?.trim()
+            if (!candidate.isNullOrBlank()) return candidate
+        }
+        return fallback.ifBlank { "Imported" }
+    }
+
+    private fun extractRecipeFromDngBytes(bytes: ByteArray): EditRecipe? {
+        runCatching {
+            java.io.ByteArrayInputStream(bytes).use { stream ->
+                com.cleanlr.export.ExportMetadataWriter.extractRecipe(stream)?.let { return it }
+            }
+        }
+        val latin = String(bytes, Charsets.ISO_8859_1)
+        val xmpStart = latin.indexOf("<x:xmpmeta", ignoreCase = true).let {
+            if (it >= 0) it else latin.indexOf("<rdf:RDF", ignoreCase = true)
+        }
+        if (xmpStart >= 0) {
+            val endTag = if (latin.indexOf("</x:xmpmeta>", xmpStart, ignoreCase = true) >= 0) "</x:xmpmeta>" else "</rdf:RDF>"
+            val xmpEnd = latin.indexOf(endTag, xmpStart, ignoreCase = true)
+            val slice = if (xmpEnd > xmpStart) latin.substring(xmpStart, xmpEnd + endTag.length) else latin.substring(xmpStart)
+            if (slice.contains("crs:", ignoreCase = true)) {
+                runCatching { return com.cleanlr.storage.AcrXmpConverter.fromXmp(slice) }
+            }
+        }
+        val markerIdx = latin.indexOf(com.cleanlr.export.ExportMetadataWriter.RECIPE_COMMENT_PREFIX)
+        if (markerIdx >= 0) {
+            val jsonStart = latin.indexOf('{', markerIdx)
+            if (jsonStart >= 0) {
+                var depth = 0
+                var end = -1
+                for (i in jsonStart until latin.length) {
+                    val ch = latin[i]
+                    if (ch == '{') depth++
+                    else if (ch == '}') {
+                        depth--
+                        if (depth == 0) {
+                            end = i
+                            break
+                        }
+                    }
+                }
+                if (end > jsonStart) {
+                    runCatching {
+                        return prefsJson.decodeFromString<EditRecipe>(latin.substring(jsonStart, end + 1))
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun readZipEntryBytes(zis: java.util.zip.ZipInputStream): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val n = zis.read(buf)
+            if (n <= 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    fun importPresetArchiveOrFile(uri: Uri, context: Context) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                if (content != null) {
-                    val importedRecipe = com.cleanlr.storage.AcrXmpConverter.fromXmp(content)
-                    val fileName = uri.lastPathSegment?.substringAfterLast('/')?.removeSuffix(".xmp") ?: "Imported Preset"
-                    val newPreset = Preset(
-                        id = "xmp_${System.currentTimeMillis()}",
-                        name = fileName,
-                        group = "User Presets",
-                        recipe = importedRecipe,
-                        description = "Imported from .xmp file"
-                    )
-                    val updated = _customPresets.value + newPreset
-                    _customPresets.value = updated
-                    _allPresets.value = PresetManager.ALL_PRESETS + updated
+                val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (rawBytes == null || rawBytes.isEmpty()) {
                     withContext(Dispatchers.Main) {
-                        applyPreset(newPreset)
-                        _exportStatus.value = "Imported XMP \"$fileName\""
+                        _exportStatus.value = "Failed to read preset file"
+                    }
+                    return@launch
+                }
+
+                val displayName = resolveDisplayName(uri, context)
+                val lowerName = displayName.lowercase(java.util.Locale.US)
+                val isZip = lowerName.endsWith(".zip") ||
+                    (rawBytes.size >= 4 && rawBytes[0] == 0x50.toByte() && rawBytes[1] == 0x4B.toByte())
+
+                val importedPresets = mutableListOf<Preset>()
+                val discoveredGroups = mutableListOf<String>()
+                val now = System.currentTimeMillis()
+                var counter = 0
+
+                if (isZip) {
+                    val zipPackName = displayName.substringBeforeLast('.').ifBlank { "Imported Pack" }
+                    java.util.zip.ZipInputStream(java.io.BufferedInputStream(java.io.ByteArrayInputStream(rawBytes))).use { zis ->
+                        var entry = zis.nextEntry
+                        while (entry != null) {
+                            val entryName = entry.name
+                            val baseFileName = entryName.substringAfterLast('/')
+                            val isHiddenMeta = entry.isDirectory ||
+                                entryName.startsWith("__MACOSX/", ignoreCase = true) ||
+                                baseFileName.startsWith("._")
+                            if (!isHiddenMeta) {
+                                val entryLower = baseFileName.lowercase(java.util.Locale.US)
+                                val parentDir = entryName.substringBeforeLast('/', "").substringAfterLast('/').trim()
+                                val targetGroup = parentDir.ifBlank { zipPackName }
+                                if (entryLower.endsWith(".xmp")) {
+                                    val xml = String(readZipEntryBytes(zis), Charsets.UTF_8)
+                                    if (xml.contains("crs:", ignoreCase = true)) {
+                                        val recipeParsed = com.cleanlr.storage.AcrXmpConverter.fromXmp(xml)
+                                        val presetTitle = extractXmpDisplayName(xml, baseFileName.removeSuffix(".xmp").removeSuffix(".XMP"))
+                                        counter++
+                                        importedPresets += Preset(
+                                            id = "zip_xmp_${now}_$counter",
+                                            name = presetTitle,
+                                            group = targetGroup,
+                                            recipe = recipeParsed,
+                                            description = "Imported from $displayName",
+                                            isCustom = true
+                                        )
+                                        discoveredGroups += targetGroup
+                                    }
+                                } else if (entryLower.endsWith(".dng")) {
+                                    val dngBytes = readZipEntryBytes(zis)
+                                    val recipeParsed = extractRecipeFromDngBytes(dngBytes)
+                                    if (recipeParsed != null) {
+                                        val presetTitle = baseFileName.substringBeforeLast('.').ifBlank { "DNG Preset $counter" }
+                                        counter++
+                                        importedPresets += Preset(
+                                            id = "zip_dng_${now}_$counter",
+                                            name = presetTitle,
+                                            group = targetGroup,
+                                            recipe = recipeParsed,
+                                            description = "Imported DNG recipe from $displayName",
+                                            isCustom = true
+                                        )
+                                        discoveredGroups += targetGroup
+                                    }
+                                }
+                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
+                        }
+                    }
+                } else if (lowerName.endsWith(".dng")) {
+                    val recipeParsed = extractRecipeFromDngBytes(rawBytes)
+                    if (recipeParsed != null) {
+                        val presetTitle = displayName.substringBeforeLast('.').ifBlank { "Imported DNG" }
+                        importedPresets += Preset(
+                            id = "dng_$now",
+                            name = presetTitle,
+                            group = "User Presets",
+                            recipe = recipeParsed,
+                            description = "Imported from .dng file",
+                            isCustom = true
+                        )
+                    }
+                } else {
+                    val xml = String(rawBytes, Charsets.UTF_8)
+                    val recipeParsed = com.cleanlr.storage.AcrXmpConverter.fromXmp(xml)
+                    val presetTitle = extractXmpDisplayName(xml, displayName.substringBeforeLast('.'))
+                    importedPresets += Preset(
+                        id = "xmp_$now",
+                        name = presetTitle,
+                        group = "User Presets",
+                        recipe = recipeParsed,
+                        description = "Imported from .xmp file",
+                        isCustom = true
+                    )
+                }
+
+                if (importedPresets.isEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        _exportStatus.value = "No valid .xmp or .dng presets found in $displayName"
+                        showTransientToast("No valid presets found")
+                    }
+                    return@launch
+                }
+
+                val existingGroups = _userPresetGroups.value.toMutableList()
+                for (grp in discoveredGroups.distinct()) {
+                    if (!grp.equals("User Presets", ignoreCase = true) &&
+                        !grp.equals("All", ignoreCase = true) &&
+                        PresetManager.getGroups().none { it.equals(grp, ignoreCase = true) } &&
+                        existingGroups.none { it.equals(grp, ignoreCase = true) }
+                    ) {
+                        existingGroups += grp
+                    }
+                }
+
+                val updatedCustom = _customPresets.value + importedPresets
+                withContext(Dispatchers.Main) {
+                    _userPresetGroups.value = existingGroups
+                    persistUserPresetGroups()
+                    _customPresets.value = updatedCustom
+                    _allPresets.value = PresetManager.ALL_PRESETS + updatedCustom
+                    persistCustomPresets()
+
+                    if (importedPresets.size == 1) {
+                        applyPreset(importedPresets.first())
+                        _exportStatus.value = "Imported \"${importedPresets.first().name}\""
+                        showTransientToast("Imported \"${importedPresets.first().name}\"")
+                    } else {
+                        _selectedPresetGroup.value = importedPresets.first().group
+                        _exportStatus.value = "Imported ${importedPresets.size} presets"
+                        showTransientToast("Imported ${importedPresets.size} presets")
                     }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    _exportStatus.value = "Failed to import XMP: ${e.message}"
+                    _exportStatus.value = "Failed to import preset: ${e.message}"
+                }
+            }
+        }
+    }
+
+    // Tip 384: Import Adobe Lightroom .xmp / .dng / .zip preset file
+    fun importXmpPreset(uri: Uri, context: Context) {
+        importPresetArchiveOrFile(uri, context)
+    }
+
+    fun importXmpProfile(uri: Uri, context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                if (content.isNullOrBlank()) {
+                    withContext(Dispatchers.Main) {
+                        showTransientToast("Empty profile file")
+                    }
+                    return@launch
+                }
+                val displayName = resolveDisplayName(uri, context)
+                val fallbackName = displayName.substringBeforeLast('.').ifBlank { "Custom Profile" }
+                val profileName = extractXmpDisplayName(content, fallbackName)
+                val parsedRecipe = com.cleanlr.storage.AcrXmpConverter.fromXmp(content)
+                val isMono = content.contains("ConvertToGrayscale=\"True\"", ignoreCase = true) ||
+                    content.contains("Treatment=\"Black & White\"", ignoreCase = true) ||
+                    content.contains("Treatment=\"Black &amp; White\"", ignoreCase = true) ||
+                    parsedRecipe.basic.saturation <= -99f
+
+                val newItem = com.cleanlr.profile.ProfileItem(
+                    id = "custom_profile_${System.currentTimeMillis()}",
+                    name = profileName,
+                    group = "Custom",
+                    isMonochrome = isMono
+                )
+
+                withContext(Dispatchers.Main) {
+                    val filtered = _customProfiles.value.filterNot { it.name.equals(profileName, ignoreCase = true) }
+                    _customProfiles.value = filtered + newItem
+                    persistCustomProfiles()
+                    updateRecipe("Import Profile: $profileName") { r ->
+                        if (isMono) {
+                            r.copy(
+                                profile = profileName,
+                                isBlackAndWhite = true,
+                                basic = r.basic.copy(saturation = -100f)
+                            ).syncLegacyFields()
+                        } else {
+                            r.copy(profile = profileName).syncLegacyFields()
+                        }
+                    }
+                    _exportStatus.value = "Imported profile \"$profileName\""
+                    showTransientToast("Imported profile \"$profileName\"")
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    _exportStatus.value = "Failed to import profile: ${e.message}"
                 }
             }
         }
@@ -786,12 +1307,21 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     fun applyVersion(id: String) {
+        val prevBlurRefinements = _recipe.value.blur.depthRefinements
         val versionRecipe = versionManager.applyVersion(id)
         if (versionRecipe != null) {
             _recipe.value = versionRecipe
             historyManager.commitState(versionRecipe, "Apply Version")
             autoSaver.scheduleSave(currentPhotoKey(), versionRecipe)
             evaluateAllEnabledMasksAsync()
+            if (versionRecipe.blur.amount > 0f &&
+                (_opticalBlurPack.value == null || versionRecipe.blur.depthRefinements != prevBlurRefinements)
+            ) {
+                lensBlurDepthJob?.cancel()
+                _isLensBlurDetecting.value = false
+                _opticalBlurPack.value = null
+                buildOpticalCleanPlateAndDepth()
+            }
         }
     }
 
@@ -818,16 +1348,42 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     override fun undo() {
+        val cur = _recipe.value
         val prev = historyManager.undo()
         if (prev != null) {
             _recipe.value = prev
+            autoSaver.scheduleSave(currentPhotoKey(), prev)
+            if (prev.masks != cur.masks) {
+                val validIds = prev.masks.map { it.id }.toSet()
+                _maskPreviewBitmaps.value = _maskPreviewBitmaps.value.filterKeys { it in validIds }
+                if (prev.masks.any { it.enabled }) evaluateAllEnabledMasksAsync()
+            }
+            if (prev.blur.amount > 0f && (_opticalBlurPack.value == null || prev.blur.depthRefinements != cur.blur.depthRefinements)) {
+                lensBlurDepthJob?.cancel()
+                _isLensBlurDetecting.value = false
+                _opticalBlurPack.value = null
+                buildOpticalCleanPlateAndDepth()
+            }
         }
     }
 
     override fun redo() {
+        val cur = _recipe.value
         val next = historyManager.redo()
         if (next != null) {
             _recipe.value = next
+            autoSaver.scheduleSave(currentPhotoKey(), next)
+            if (next.masks != cur.masks) {
+                val validIds = next.masks.map { it.id }.toSet()
+                _maskPreviewBitmaps.value = _maskPreviewBitmaps.value.filterKeys { it in validIds }
+                if (next.masks.any { it.enabled }) evaluateAllEnabledMasksAsync()
+            }
+            if (next.blur.amount > 0f && (_opticalBlurPack.value == null || next.blur.depthRefinements != cur.blur.depthRefinements)) {
+                lensBlurDepthJob?.cancel()
+                _isLensBlurDetecting.value = false
+                _opticalBlurPack.value = null
+                buildOpticalCleanPlateAndDepth()
+            }
         }
     }
 
@@ -835,6 +1391,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         val reset = EditRecipe()
         historyManager.commitState(reset, "Reset All")
         _recipe.value = reset
+        _maskPreviewBitmaps.value = emptyMap()
+        _activePreset.value = null
+        _presetAmount.value = 100f
+        lensBlurDepthJob?.cancel()
+        _isLensBlurDetecting.value = false
+        _opticalBlurPack.value = null
+        _depthHistogramBins.value = null
+        autoSaver.scheduleSave(currentPhotoKey(), reset)
     }
 
     // Tip 512: Reset sliders only (preserves masks and crop adjustments)
@@ -974,7 +1538,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     override fun toggleInfoOverlay() {
-        _isInfoOverlayVisible.value = !_isInfoOverlayVisible.value
+        val nextVisible = !_isInfoOverlayVisible.value
+        _isInfoOverlayVisible.value = nextVisible
+        _infoOverlayMode.value = if (nextVisible) lastActiveInfoMode else InfoOverlayMode.NONE
     }
 
     override fun setStarRating(rating: Int) {
@@ -1401,9 +1967,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     modelManager = modelManager,
                     onProgress = { msg -> _opticalStageStatus.value = msg }
                 )
+                val origDepth = pack.depthMap16Bit
                 val savedStrokes = _recipe.value.blur.depthRefinements
                 if (savedStrokes.isNotEmpty()) {
                     for (s in savedStrokes) {
+                        val prevDepth = pack.depthMap16Bit
                         pack = com.cleanlr.ai.AiVisionPipeline.paintDepthRefinement(
                             pack = pack,
                             normX = s.normX,
@@ -1415,6 +1983,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                             sourceBitmap = bmp,
                             autoMask = s.autoMask
                         )
+                        if (prevDepth !== origDepth && prevDepth !== pack.depthMap16Bit && !prevDepth.isRecycled) {
+                            prevDepth.recycle()
+                        }
+                    }
+                    if (origDepth !== pack.depthMap16Bit && !origDepth.isRecycled) {
+                        origDepth.recycle()
                     }
                 }
                 withContext(Dispatchers.Main) {
@@ -2249,6 +2823,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         if (sel.masks) {
             evaluateAllEnabledMasksAsync()
         }
+        if (sel.blur && next.blur.amount > 0f) {
+            lensBlurDepthJob?.cancel()
+            _isLensBlurDetecting.value = false
+            _opticalBlurPack.value = null
+            buildOpticalCleanPlateAndDepth()
+        }
         showTransientToast(if (sel.healing) "Settings + Healing synced" else "Settings applied")
     }
 
@@ -2332,15 +2912,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         id = java.util.UUID.randomUUID().toString(),
                         name = "Quick: Skin Smooth",
                         subMasks = listOf(
-                            SubMask.AISubject(id = "qa_skin_sub_$baseTime"),
-                            SubMask.ColorRange(
-                                id = "qa_skin_col_$baseTime",
-                                combineMode = MaskCombineMode.INTERSECT,
-                                targetHue = 20f,
-                                sampledHues = listOf(14f, 22f, 30f),
-                                hueTolerance = 20f,
-                                feather = 22f,
-                                refine = 65f
+                            SubMask.SelectPeople(
+                                id = "qa_skin_ppl_$baseTime",
+                                personPart = "Face Skin"
                             )
                         ),
                         localAdjustments = com.cleanlr.model.BasicAdjustments(shadows = 10f),
@@ -2355,14 +2929,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         id = java.util.UUID.randomUUID().toString(),
                         name = "Quick: Enhance Eyes",
                         subMasks = listOf(
-                            SubMask.AISubject(id = "qa_eye_sub_$baseTime"),
-                            SubMask.LuminanceRange(
-                                id = "qa_eye_lum_$baseTime",
-                                combineMode = MaskCombineMode.INTERSECT,
-                                minLuminance = 22f,
-                                maxLuminance = 92f,
-                                feather = 18f,
-                                refine = 60f
+                            SubMask.SelectPeople(
+                                id = "qa_eye_iris_$baseTime",
+                                personPart = "Iris & Pupil"
+                            ),
+                            SubMask.SelectPeople(
+                                id = "qa_eye_sclera_$baseTime",
+                                combineMode = MaskCombineMode.ADD,
+                                personPart = "Eye Sclera"
                             )
                         ),
                         localAdjustments = com.cleanlr.model.BasicAdjustments(
@@ -2379,13 +2953,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         id = java.util.UUID.randomUUID().toString(),
                         name = "Quick: Whiten Teeth",
                         subMasks = listOf(
-                            SubMask.AISubject(id = "qa_teeth_sub_$baseTime"),
-                            SubMask.LuminanceRange(
-                                id = "qa_teeth_lum_$baseTime",
-                                combineMode = MaskCombineMode.INTERSECT,
-                                minLuminance = 56f,
-                                maxLuminance = 100f,
-                                feather = 16f
+                            SubMask.SelectPeople(
+                                id = "qa_teeth_ppl_$baseTime",
+                                personPart = "Teeth"
                             )
                         ),
                         localAdjustments = com.cleanlr.model.BasicAdjustments(
@@ -2402,15 +2972,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         id = java.util.UUID.randomUUID().toString(),
                         name = "Quick: Portrait Skin",
                         subMasks = listOf(
-                            SubMask.AISubject(id = "qa_port_sub_$baseTime"),
-                            SubMask.ColorRange(
+                            SubMask.SelectPeople(
                                 id = "qa_port_skin_$baseTime",
-                                combineMode = MaskCombineMode.INTERSECT,
-                                targetHue = 20f,
-                                sampledHues = listOf(14f, 22f, 30f),
-                                hueTolerance = 20f,
-                                feather = 22f,
-                                refine = 65f
+                                personPart = "Face Skin"
                             )
                         ),
                         localAdjustments = com.cleanlr.model.BasicAdjustments(exposure = 0.14f, shadows = 12f),
@@ -2419,7 +2983,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     MaskLayer(
                         id = java.util.UUID.randomUUID().toString(),
                         name = "Quick: Portrait Eyes & Detail",
-                        subMasks = listOf(SubMask.AISubject(id = "qa_port_detail_$baseTime")),
+                        subMasks = listOf(
+                            SubMask.SelectPeople(
+                                id = "qa_port_eyes_$baseTime",
+                                personPart = "Iris & Pupil"
+                            )
+                        ),
                         localAdjustments = com.cleanlr.model.BasicAdjustments(contrast = 10f, saturation = 8f),
                         effectsAdjustments = com.cleanlr.model.EffectsAdjustments(clarity = 14f),
                         detailAdjustments = com.cleanlr.model.DetailAdjustments(sharpening = 30f)
@@ -2889,11 +3458,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             is SubMask.AISubject -> "Subject"
             is SubMask.AISky -> "Sky"
             is SubMask.AIBackground -> "Background"
+            is SubMask.SelectPeople -> if (subMask.personPart == "Entire Person") "People" else subMask.personPart
+            is SubMask.Objects -> "Objects"
             is SubMask.Brush -> "Brush"
             is SubMask.LinearGradient -> "Linear"
             is SubMask.RadialGradient -> "Radial"
             is SubMask.ColorRange -> "Color"
             is SubMask.LuminanceRange -> "Luminance"
+            is SubMask.DepthRange -> "Depth Range"
         }
         val initializedSub = when (subMask) {
             is SubMask.LinearGradient -> if (subMask.startX == 0f && subMask.startY == 0f && subMask.endX == 0f && subMask.endY == 0f) {
@@ -3078,9 +3650,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    private val maskEvalJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
     /**
-     * Evaluates a real continuous B&W alpha silhouette bitmap for [layer] using bundled
-     * BiRefNet-Lite FP16 (Subject/Background), Depth/Sky matte (Sky), or MaskEvaluator (Gradients/Ranges/Brush).
+     * Evaluates a real continuous B&W alpha silhouette bitmap for [layer] using fast cached
+     * BiRefNet-Lite (Subject/Background/People), Sky matte, MobileSAM (Objects), DepthAnythingV2 (DepthRange),
+     * or MaskEvaluator (Gradients/Ranges/Brush) without ever running 5-stage Depth+LaMa.
      */
     private fun evaluateAllEnabledMasksAsync() {
         _recipe.value.masks.filter { it.enabled && it.subMasks.isNotEmpty() }.forEach { layer ->
@@ -3090,18 +3665,20 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     private fun evaluateMaskPreviewAsync(layer: MaskLayer) {
         val src = _bitmap.value ?: return
-        viewModelScope.launch(Dispatchers.Default) {
+        maskEvalJobs[layer.id]?.cancel()
+        maskEvalJobs[layer.id] = viewModelScope.launch(Dispatchers.Default) {
             try {
                 val highResMasks = getApplication<Application>()
                     .getSharedPreferences("cleanlr_library_prefs", Context.MODE_PRIVATE)
                     .getBoolean("early_highres_masks", true)
-                val maxEdge = if (highResMasks) 1024 else 512
+                val maxEdge = if (highResMasks) 1024 else 256
                 val scale = kotlin.math.min(1f, maxEdge.toFloat() / kotlin.math.max(src.width, src.height).coerceAtLeast(1))
                 val w = (src.width * scale).toInt().coerceAtLeast(48)
                 val h = (src.height * scale).toInt().coerceAtLeast(48)
 
                 val needsBiRefNet = layer.subMasks.any { it is SubMask.AISubject || it is SubMask.AIBackground }
                 val needsSky = layer.subMasks.any { it is SubMask.AISky }
+                val needsDepth = layer.subMasks.any { it is SubMask.DepthRange }
 
                 val cachedAiAlpha: FloatArray? = if (needsBiRefNet) {
                     val existingPack = _opticalBlurPack.value
@@ -3120,6 +3697,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     com.cleanlr.ai.AiVisionPipeline.segmentSkyAlpha(src, modelManager, w, h)
                 } else null
 
+                val cachedDepthAlpha: FloatArray? = if (needsDepth) {
+                    com.cleanlr.ai.AiVisionPipeline.segmentDepthAlpha(src, modelManager, w, h)
+                } else null
+
+                val personPartCache = HashMap<String, FloatArray?>()
+
                 val acc = FloatArray(w * h)
                 var isFirst = true
                 for (sub in layer.subMasks) {
@@ -3133,6 +3716,45 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         }
                         sub is SubMask.AISky && cachedSkyAlpha != null -> {
                             if (sub.isInverted) FloatArray(w * h) { 1f - cachedSkyAlpha[it] } else cachedSkyAlpha.copyOf()
+                        }
+                        sub is SubMask.SelectPeople -> {
+                            val partAlpha = personPartCache.getOrPut(sub.personPart) {
+                                com.cleanlr.ai.AiVisionPipeline.segmentPersonPartAlpha(src, modelManager, sub.personPart, w, h)
+                            }
+                            com.cleanlr.mask.MaskEvaluator.evaluateSubMask(
+                                subMask = sub,
+                                width = w,
+                                height = h,
+                                sourceBitmap = src,
+                                aiPersonPartAlpha = partAlpha
+                            )
+                        }
+                        sub is SubMask.Objects -> {
+                            val objAlpha = com.cleanlr.ai.AiVisionPipeline.segmentObjectAlpha(
+                                src,
+                                modelManager,
+                                sub.tapX,
+                                sub.tapY,
+                                sub.boxRect,
+                                w,
+                                h
+                            )
+                            com.cleanlr.mask.MaskEvaluator.evaluateSubMask(
+                                subMask = sub,
+                                width = w,
+                                height = h,
+                                sourceBitmap = src,
+                                aiObjectAlpha = objAlpha
+                            )
+                        }
+                        sub is SubMask.DepthRange -> {
+                            com.cleanlr.mask.MaskEvaluator.evaluateSubMask(
+                                subMask = sub,
+                                width = w,
+                                height = h,
+                                sourceBitmap = src,
+                                aiDepthAlpha = cachedDepthAlpha
+                            )
                         }
                         else -> com.cleanlr.mask.MaskEvaluator.evaluateSubMask(sub, w, h, src)
                     }
@@ -3159,6 +3781,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     map[layer.id] = bmp
                     _maskPreviewBitmaps.value = map
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
                 // Keep geometric overlay fallback if background evaluation is interrupted
             }
@@ -3171,6 +3795,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         if (currentLayers.isEmpty()) return
         if (idx in currentLayers.indices) {
             val removed = currentLayers.removeAt(idx)
+            maskEvalJobs.remove(removed.id)?.cancel()
             val updatedMap = _maskPreviewBitmaps.value.toMutableMap().apply { remove(removed.id) }
             _maskPreviewBitmaps.value = updatedMap
             updateRecipe("Delete Mask") { it.copy(masks = currentLayers) }
@@ -3183,6 +3808,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         if (currentLayers.isEmpty()) return
         if (idx in currentLayers.indices) {
             val removed = currentLayers.removeAt(idx)
+            maskEvalJobs.remove(removed.id)?.cancel()
             val updatedMap = _maskPreviewBitmaps.value.toMutableMap().apply { remove(removed.id) }
             _maskPreviewBitmaps.value = updatedMap
             updateRecipe("Delete Mask") { it.copy(masks = currentLayers) }
@@ -3203,8 +3829,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     is SubMask.AISubject -> sub.copy(isInverted = !sub.isInverted)
                     is SubMask.AISky -> sub.copy(isInverted = !sub.isInverted)
                     is SubMask.AIBackground -> sub.copy(isInverted = !sub.isInverted)
+                    is SubMask.SelectPeople -> sub.copy(isInverted = !sub.isInverted)
+                    is SubMask.Objects -> sub.copy(isInverted = !sub.isInverted)
                     is SubMask.ColorRange -> sub.copy(isInverted = !sub.isInverted)
                     is SubMask.LuminanceRange -> sub.copy(isInverted = !sub.isInverted)
+                    is SubMask.DepthRange -> sub.copy(isInverted = !sub.isInverted)
                 }
             }
             currentLayers[idx] = layer.copy(subMasks = invertedSubMasks)
@@ -3371,6 +4000,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 }
             }
             EditorToolTab.BLUR -> {
+                lensBlurDepthJob?.cancel()
+                _isLensBlurDetecting.value = false
+                _opticalBlurPack.value = null
+                _depthHistogramBins.value = null
                 updateRecipe("Reset Blur") {
                     it.copy(blur = com.cleanlr.model.BlurAdjustments())
                 }
@@ -3405,6 +4038,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             }
             EditorToolTab.VERSIONS -> {}
             EditorToolTab.MASKS -> {
+                maskEvalJobs.values.forEach { it.cancel() }
+                maskEvalJobs.clear()
+                _maskPreviewBitmaps.value = emptyMap()
                 updateRecipe("Reset Masks") { it.copy(masks = emptyList()) }
             }
             EditorToolTab.ACTIONS -> {}

@@ -29,6 +29,12 @@ object AcrXmpConverter {
         val vibrance = if (b.vibrance != 0f) b.vibrance else p.vibrance
         val saturation = if (b.saturation != 0f) b.saturation else p.saturation
 
+        val vignetteStyleCode = when (e.vignetteStyle.trim().lowercase()) {
+            "color priority", "color_priority", "color", "2" -> 2
+            "paint overlay", "paint_overlay", "paint", "3" -> 3
+            else -> 1
+        }
+
         return """
             <x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000 1.000000, 0000/00/00-00:00:00">
               <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -53,6 +59,7 @@ object AcrXmpConverter {
                   crs:PostCropVignetteAmount="${e.vignetteAmount.toInt()}"
                   crs:PostCropVignetteMidpoint="${e.vignetteMidpoint.toInt()}"
                   crs:PostCropVignetteFeather="${e.vignetteFeather.toInt()}"
+                  crs:PostCropVignetteStyle="$vignetteStyleCode"
                   crs:GrainAmount="${e.grainAmount.toInt()}"
                   crs:GrainSize="${e.grainSize.toInt()}"
                   crs:GrainRoughness="${e.grainRoughness.toInt()}"
@@ -62,6 +69,7 @@ object AcrXmpConverter {
                   crs:SharpenEdgeMasking="${d.sharpenMasking.toInt()}"
                   crs:LuminanceSmoothing="${d.luminanceNoise.toInt()}"
                   crs:ColorNoiseReduction="${d.colorNoise.toInt()}"
+                  crs:Defringe="${d.defringe.toInt()}"
                   crs:HueAdjustmentRed="${h.red.hue.toInt()}"
                   crs:HueAdjustmentOrange="${h.orange.hue.toInt()}"
                   crs:HueAdjustmentYellow="${h.yellow.hue.toInt()}"
@@ -113,23 +121,29 @@ object AcrXmpConverter {
      * Supports both attribute syntax (`crs:Exposure2012="0.5"`) and element tag syntax.
      */
     fun fromXmp(xmpString: String, base: EditRecipe = EditRecipe()): EditRecipe {
-        fun extractFloat(attr: String, default: Float): Float {
-            // Match crs:Attr="value" or <crs:Attr>value</crs:Attr>
+        fun extractString(attr: String): String? {
             val attrPattern = Pattern.compile("crs:$attr\\s*=\\s*\"([^\"]+)\"", Pattern.CASE_INSENSITIVE)
             val matcher = attrPattern.matcher(xmpString)
             if (matcher.find()) {
-                val valueStr = matcher.group(1)?.trim() ?: return default
-                return valueStr.toFloatOrNull() ?: default
+                return matcher.group(1)?.trim()
             }
-
             val tagPattern = Pattern.compile("<crs:$attr>([^<]+)</crs:$attr>", Pattern.CASE_INSENSITIVE)
             val tagMatcher = tagPattern.matcher(xmpString)
             if (tagMatcher.find()) {
-                val valueStr = tagMatcher.group(1)?.trim() ?: return default
-                return valueStr.toFloatOrNull() ?: default
+                return tagMatcher.group(1)?.trim()
             }
+            return null
+        }
 
-            return default
+        fun extractFloat(attr: String, default: Float): Float {
+            return extractString(attr)?.toFloatOrNull() ?: default
+        }
+
+        val parsedVignetteStyle = when (extractString("PostCropVignetteStyle")?.lowercase()) {
+            "2", "color priority", "color_priority", "color" -> "Color Priority"
+            "3", "paint overlay", "paint_overlay", "paint" -> "Paint Overlay"
+            "1", "highlight priority", "highlight_priority", "highlight" -> "Highlight Priority"
+            else -> base.effects.vignetteStyle
         }
 
         val parsedBasic = BasicAdjustments(
@@ -154,7 +168,8 @@ object AcrXmpConverter {
             vignetteFeather = extractFloat("PostCropVignetteFeather", base.effects.vignetteFeather),
             grainAmount = extractFloat("GrainAmount", base.effects.grainAmount),
             grainSize = extractFloat("GrainSize", base.effects.grainSize),
-            grainRoughness = extractFloat("GrainRoughness", base.effects.grainRoughness)
+            grainRoughness = extractFloat("GrainRoughness", base.effects.grainRoughness),
+            vignetteStyle = parsedVignetteStyle
         )
 
         val parsedDetail = DetailAdjustments(
@@ -163,7 +178,9 @@ object AcrXmpConverter {
             sharpenDetail = extractFloat("SharpenDetail", base.detail.sharpenDetail),
             sharpenMasking = extractFloat("SharpenEdgeMasking", base.detail.sharpenMasking),
             luminanceNoise = extractFloat("LuminanceSmoothing", base.detail.luminanceNoise),
-            colorNoise = extractFloat("ColorNoiseReduction", base.detail.colorNoise)
+            colorNoise = extractFloat("ColorNoiseReduction", base.detail.colorNoise),
+            defringe = extractFloat("Defringe", base.detail.defringe),
+            vignetteStyle = parsedVignetteStyle
         )
 
         val parsedHsl = HslAdjustments(

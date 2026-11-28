@@ -25,6 +25,9 @@ object AiVisionPipeline {
     private val subjectAlphaCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
     private val subjectFloatCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
     private val depthFloatCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
+    private val skyFloatCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
+    private val personPartCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
+    private val objectFloatCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
 
     private fun bitmapSignature(bmp: Bitmap): String = "${bmp.width}x${bmp.height}_${bmp.hashCode()}"
 
@@ -80,8 +83,52 @@ object AiVisionPipeline {
     }
 
     /**
+     * Fast cached DepthAnythingV2 normalized depth map (`0.0 = near`, `1.0 = far`).
+     */
+    suspend fun segmentDepthAlpha(
+        bitmap: Bitmap,
+        modelManager: ModelManager,
+        targetWidth: Int = 512,
+        targetHeight: Int = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * 512f).roundToInt().coerceIn(64, 512)
+    ): FloatArray? {
+        if (targetWidth <= 0 || targetHeight <= 0 || bitmap.width <= 0 || bitmap.height <= 0) return null
+        val sig = bitmapSignature(bitmap)
+        depthFloatCache[sig]?.let { (dw, cached) ->
+            val dh = cached.size / dw.coerceAtLeast(1)
+            return if (dw == targetWidth && dh == targetHeight) cached else resampleFloatGridBilinear(cached, dw, dh, targetWidth, targetHeight)
+        }
+
+        val subjectAlpha = segmentSubjectAlpha(bitmap, modelManager, targetWidth, targetHeight)
+        val dw = ((targetWidth.coerceIn(56, 518) / 14).coerceAtLeast(4)) * 14
+        val dh = ((targetHeight.coerceIn(56, 518) / 14).coerceAtLeast(4)) * 14
+        val dBmp = Bitmap.createScaledBitmap(bitmap, dw, dh, true)
+        val dPx = IntArray(dw * dh)
+        dBmp.getPixels(dPx, 0, dw, 0, 0, dw, dh)
+        if (dBmp !== bitmap) dBmp.recycle()
+
+        val computed = SequentialOnnxRunner.runSequential(
+            modelId = ModelRegistry.ID_DEPTH_ANYTHING_V2,
+            source = modelManager.resolveModelSource(ModelRegistry.ID_DEPTH_ANYTHING_V2),
+            context = modelManager.context
+        ) { session ->
+            if (session != null) {
+                val tensor = bitmapPixelsToNormalizedChwFloat(dPx, dw, dh)
+                val res = session.runFloatTensor("pixel_values", tensor, longArrayOf(1, 3, dh.toLong(), dw.toLong()))
+                if (res != null && res.size >= dw * dh) {
+                    val normD = normalizeDepthArray(res, dw * dh)
+                    return@runSequential resampleFloatGridBilinear(normD, dw, dh, targetWidth, targetHeight)
+                }
+            }
+            estimateDepthFallback(bitmap, subjectAlpha, targetWidth, targetHeight)
+        }
+        if (depthFloatCache.size > 4) depthFloatCache.clear()
+        depthFloatCache[sig] = targetWidth to computed
+        return computed
+    }
+
+    /**
      * Semantic AI Sky Segmentation combining DepthAnythingV2 far-depth plane + BiRefNet foreground
-     * exclusion + upper-horizon connected region propagation (handles sunset, overcast, blue, night skies).
+     * exclusion + multi-seed connected & isolated sky pocket probability mapping.
      */
     suspend fun segmentSkyAlpha(
         bitmap: Bitmap,
@@ -90,57 +137,506 @@ object AiVisionPipeline {
         targetH: Int = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * 512f).roundToInt().coerceIn(64, 512)
     ): FloatArray {
         val sig = bitmapSignature(bitmap)
+        skyFloatCache[sig]?.let { (sw, cached) ->
+            val sh = cached.size / sw.coerceAtLeast(1)
+            return if (sw == targetW && sh == targetH) cached else resampleFloatGridBilinear(cached, sw, sh, targetW, targetH)
+        }
+
         val subjectAlpha = segmentSubjectAlpha(bitmap, modelManager, targetW, targetH)
+        val depthFloat = segmentDepthAlpha(bitmap, modelManager, targetW, targetH)
+            ?: estimateDepthFallback(bitmap, subjectAlpha, targetW, targetH)
 
-        val depthFloat: FloatArray = depthFloatCache[sig]?.let { (dw, cached) ->
-            val dh = cached.size / dw.coerceAtLeast(1)
-            if (dw == targetW && dh == targetH) cached else resampleFloatGridBilinear(cached, dw, dh, targetW, targetH)
-        } ?: run {
-            val dw = ((targetW / 14).coerceAtLeast(4)) * 14
-            val dh = ((targetH / 14).coerceAtLeast(4)) * 14
-            val dBmp = Bitmap.createScaledBitmap(bitmap, dw, dh, true)
-            val dPx = IntArray(dw * dh)
-            dBmp.getPixels(dPx, 0, dw, 0, 0, dw, dh)
-            if (dBmp !== bitmap) dBmp.recycle()
+        val skyPriorMap = com.cleanlr.mask.LiteRTSegmentationHelper.segmentSkyWithPriors(
+            sourceBitmap = bitmap,
+            outWidth = targetW,
+            outHeight = targetH,
+            depthMap = depthFloat,
+            subjectAlpha = subjectAlpha
+        )
 
-            val computed = SequentialOnnxRunner.runSequential(
-                modelId = ModelRegistry.ID_DEPTH_ANYTHING_V2,
-                source = modelManager.resolveModelSource(ModelRegistry.ID_DEPTH_ANYTHING_V2),
-                context = modelManager.context
-            ) { session ->
-                if (session != null) {
-                    val tensor = bitmapPixelsToNormalizedChwFloat(dPx, dw, dh)
-                    val res = session.runFloatTensor("pixel_values", tensor, longArrayOf(1, 3, dh.toLong(), dw.toLong()))
-                    if (res != null && res.size >= dw * dh) {
-                        val normD = normalizeDepthArray(res, dw * dh)
-                        return@runSequential resampleFloatGridBilinear(normD, dw, dh, targetW, targetH)
+        val sBmp = if (bitmap.width == targetW && bitmap.height == targetH) bitmap else Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+        val sPx = IntArray(targetW * targetH)
+        sBmp.getPixels(sPx, 0, targetW, 0, 0, targetW, targetH)
+        if (sBmp !== bitmap) sBmp.recycle()
+
+        // Adaptive far-plane threshold from upper-half non-subject depth distribution
+        var upperMaxD = 0.72f
+        val upperRows = (targetH * 0.55f).toInt().coerceIn(1, targetH)
+        for (i in 0 until upperRows * targetW) {
+            if (subjectAlpha[i] < 0.35f && depthFloat[i] > upperMaxD) {
+                upperMaxD = depthFloat[i]
+            }
+        }
+        val farLow = (upperMaxD - 0.36f).coerceIn(0.38f, 0.56f)
+        val farHigh = (upperMaxD - 0.08f).coerceIn(farLow + 0.14f, 0.88f)
+
+        val outSky = FloatArray(targetW * targetH) { i ->
+            val yNorm = (i / targetW).toFloat() / targetH
+            val p = sPx[i]
+            val luma = (0.2126f * Color.red(p) + 0.7152f * Color.green(p) + 0.0722f * Color.blue(p)) / 255f
+            val farPlane = smoothStep(farLow, farHigh, depthFloat[i])
+            val nonSubj = (1f - subjectAlpha[i] * 1.15f).coerceIn(0f, 1f)
+            val prior = skyPriorMap[i]
+            // Preserve trapped sky pockets between foliage/branches even where depth blurs near foreground
+            val branchGapBoost = if (prior > 0.68f && luma > 0.45f && depthFloat[i] > 0.32f) 0.25f else 0f
+            val depthGate = (farPlane + branchGapBoost).coerceIn(0f, 1f)
+            val horizonGate = (1f - ((yNorm - 0.76f).coerceAtLeast(0f) * 2.8f)).coerceIn(0f, 1f)
+            val rawScore = prior * (0.38f + 0.62f * depthGate) * nonSubj * horizonGate
+            ((rawScore - 0.14f) / 0.38f).coerceIn(0f, 1f)
+        }
+
+        if (skyFloatCache.size > 4) skyFloatCache.clear()
+        skyFloatCache[sig] = targetW to outSky
+        return outSky
+    }
+
+    /**
+     * Cached Semantic Person Part Segmentation supporting:
+     * "Entire Person", "Face Skin", "Body Skin", "Eyebrows", "Eye Sclera",
+     * "Iris & Pupil", "Lips", "Teeth", "Hair", "Facial Hair", "Clothes".
+     */
+    suspend fun segmentPersonPartAlpha(
+        bitmap: Bitmap,
+        modelManager: ModelManager,
+        part: String,
+        targetWidth: Int = 512,
+        targetHeight: Int = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * 512f).roundToInt().coerceIn(64, 512)
+    ): FloatArray? {
+        if (targetWidth <= 0 || targetHeight <= 0 || bitmap.width <= 0 || bitmap.height <= 0) return null
+        val sig = bitmapSignature(bitmap)
+        val normPart = part.trim().lowercase()
+        val key = "${sig}_$normPart"
+        personPartCache[key]?.let { (pw, cached) ->
+            val ph = cached.size / pw.coerceAtLeast(1)
+            return if (pw == targetWidth && ph == targetHeight) cached else resampleFloatGridBilinear(cached, pw, ph, targetWidth, targetHeight)
+        }
+
+        val subjectAlpha = segmentSubjectAlpha(bitmap, modelManager, targetWidth, targetHeight)
+        val result = if (normPart == "entire person" || normPart == "person" || normPart == "all") {
+            subjectAlpha.copyOf()
+        } else {
+            classifyPersonPartFromMatte(bitmap, subjectAlpha, part, targetWidth, targetHeight)
+        }
+
+        if (personPartCache.size > 24) personPartCache.clear()
+        personPartCache[key] = targetWidth to result
+        return result
+    }
+
+    /**
+     * Cached Interactive Object Segmentation backed by MobileSAM (`mobilesam_int8.onnx` via [segmentInteractive]).
+     */
+    suspend fun segmentObjectAlpha(
+        bitmap: Bitmap,
+        modelManager: ModelManager,
+        tapX: Float,
+        tapY: Float,
+        boxRect: List<Float>? = null,
+        targetWidth: Int = 512,
+        targetHeight: Int = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * 512f).roundToInt().coerceIn(64, 512)
+    ): FloatArray? {
+        if (targetWidth <= 0 || targetHeight <= 0 || bitmap.width <= 0 || bitmap.height <= 0) return null
+        val sanitizedBox = if (boxRect != null && boxRect.size == 4) {
+            val x0 = min(boxRect[0], boxRect[2]).coerceIn(0f, 1f)
+            val y0 = min(boxRect[1], boxRect[3]).coerceIn(0f, 1f)
+            val x1 = max(boxRect[0], boxRect[2]).coerceIn(0f, 1f)
+            val y1 = max(boxRect[1], boxRect[3]).coerceIn(0f, 1f)
+            if (x1 - x0 > 0.005f && y1 - y0 > 0.005f) floatArrayOf(x0, y0, x1, y1) else null
+        } else null
+
+        val resolvedTapX = if (sanitizedBox != null && tapX !in sanitizedBox[0]..sanitizedBox[2]) {
+            (sanitizedBox[0] + sanitizedBox[2]) * 0.5f
+        } else tapX.coerceIn(0f, 1f)
+        val resolvedTapY = if (sanitizedBox != null && tapY !in sanitizedBox[1]..sanitizedBox[3]) {
+            (sanitizedBox[1] + sanitizedBox[3]) * 0.5f
+        } else tapY.coerceIn(0f, 1f)
+
+        val sig = bitmapSignature(bitmap)
+        val boxTag = sanitizedBox?.joinToString(",") { ((it * 1000f).roundToInt()).toString() } ?: "none"
+        val key = "${sig}_${(resolvedTapX * 1000f).roundToInt()}_${(resolvedTapY * 1000f).roundToInt()}_$boxTag"
+        objectFloatCache[key]?.let { (ow, cached) ->
+            val oh = cached.size / ow.coerceAtLeast(1)
+            return if (ow == targetWidth && oh == targetHeight) cached else resampleFloatGridBilinear(cached, ow, oh, targetWidth, targetHeight)
+        }
+
+        val maskBmp = segmentInteractive(
+            bitmap = bitmap,
+            modelManager = modelManager,
+            tapNormX = resolvedTapX,
+            tapNormY = resolvedTapY,
+            boxNorm = sanitizedBox
+        )
+        val mw = maskBmp.width
+        val mh = maskBmp.height
+        val px = IntArray(mw * mh)
+        maskBmp.getPixels(px, 0, mw, 0, 0, mw, mh)
+        if (maskBmp !== bitmap) maskBmp.recycle()
+
+        val rawAlpha = FloatArray(mw * mh) { i -> Color.red(px[i]) / 255f }
+        val resampled = if (mw == targetWidth && mh == targetHeight) rawAlpha else resampleFloatGridBilinear(rawAlpha, mw, mh, targetWidth, targetHeight)
+        if (objectFloatCache.size > 16) objectFloatCache.clear()
+        objectFloatCache[key] = targetWidth to resampled
+        return resampled
+    }
+
+    /**
+     * Pure algorithmic person-part classifier operating on an existing subject matte + RGB bitmap.
+     * Supports all 11 Lightroom People mask categories.
+     */
+    fun classifyPersonPartFromMatte(
+        bitmap: Bitmap,
+        subjectAlpha: FloatArray,
+        part: String,
+        width: Int,
+        height: Int
+    ): FloatArray {
+        val total = width * height
+        if (total <= 0 || subjectAlpha.size != total) return FloatArray(total.coerceAtLeast(0))
+        val normPart = part.trim().lowercase()
+        if (normPart == "entire person" || normPart == "person" || normPart == "all") {
+            return subjectAlpha.copyOf()
+        }
+
+        val workBmp = if (bitmap.width == width && bitmap.height == height) {
+            bitmap
+        } else {
+            Bitmap.createScaledBitmap(bitmap, width, height, true)
+        }
+        val pixels = IntArray(total)
+        workBmp.getPixels(pixels, 0, width, 0, 0, width, height)
+        if (workBmp !== bitmap) workBmp.recycle()
+
+        // 1. Compute subject bounding box & per-pixel skin/luma/YCbCr/HSV attributes
+        var subjMinX = width - 1
+        var subjMaxX = 0
+        var subjMinY = height - 1
+        var subjMaxY = 0
+        var subjAny = false
+
+        val luma = FloatArray(total)
+        val sat = FloatArray(total)
+        val skinProb = FloatArray(total)
+        val crMinusCb = FloatArray(total)
+        val redExcess = FloatArray(total)
+        val hsv = FloatArray(3)
+
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                val idx = row + x
+                val a = subjectAlpha[idx]
+                if (a > 0.30f) {
+                    subjAny = true
+                    if (x < subjMinX) subjMinX = x
+                    if (x > subjMaxX) subjMaxX = x
+                    if (y < subjMinY) subjMinY = y
+                    if (y > subjMaxY) subjMaxY = y
+                }
+                val p = pixels[idx]
+                val r = Color.red(p).toFloat()
+                val g = Color.green(p).toFloat()
+                val b = Color.blue(p).toFloat()
+                val rN = r / 255f
+                val gN = g / 255f
+                val bN = b / 255f
+                luma[idx] = 0.2126f * rN + 0.7152f * gN + 0.0722f * bN
+                Color.colorToHSV(p, hsv)
+                sat[idx] = hsv[1]
+
+                // YCbCr skin ellipsoid (covers light, olive, brown, and deep skin tones smoothly)
+                val cb = 128f - 0.168736f * r - 0.331264f * g + 0.5f * b
+                val cr = 128f + 0.5f * r - 0.418688f * g - 0.081312f * b
+                crMinusCb[idx] = cr - cb
+                redExcess[idx] = rN - (gN + bN) * 0.5f
+
+                val dCb = (cb - 103f) / 26f
+                val dCr = (cr - 152f) / 24f
+                val ycbcrScore = exp(-0.5f * (dCb * dCb + dCr * dCr))
+                val warmRule = if (rN >= bN * 0.90f && luma[idx] in 0.08f..0.95f) 1f else 0.25f
+                skinProb[idx] = (ycbcrScore * warmRule).coerceIn(0f, 1f)
+            }
+        }
+
+        if (!subjAny) {
+            subjMinX = (width * 0.2f).toInt()
+            subjMaxX = (width * 0.8f).toInt()
+            subjMinY = (height * 0.1f).toInt()
+            subjMaxY = (height * 0.95f).toInt()
+        }
+        val subjW = (subjMaxX - subjMinX + 1).coerceAtLeast(width / 6)
+        val subjH = (subjMaxY - subjMinY + 1).coerceAtLeast(height / 6)
+
+        // 2. Locate face anchor in upper 58% of subject bounding box via weighted skin mass
+        val upperLimitY = (subjMinY + (subjH * 0.58f).toInt()).coerceIn(subjMinY + 1, subjMaxY + 1)
+        var sumW = 0.0
+        var sumX = 0.0
+        var sumY = 0.0
+        for (y in subjMinY until upperLimitY) {
+            val row = y * width
+            for (x in subjMinX..subjMaxX) {
+                val idx = row + x
+                val w = (subjectAlpha[idx] * skinProb[idx]).toDouble()
+                if (w > 0.22) {
+                    sumW += w
+                    sumX += x * w
+                    sumY += y * w
+                }
+            }
+        }
+        val faceCx: Float
+        val faceCy: Float
+        val faceRx: Float
+        val faceRy: Float
+        if (sumW > 12.0) {
+            faceCx = (sumX / sumW).toFloat()
+            faceCy = (sumY / sumW).toFloat()
+            var varX = 0.0
+            var varY = 0.0
+            for (y in subjMinY until upperLimitY) {
+                val row = y * width
+                for (x in subjMinX..subjMaxX) {
+                    val idx = row + x
+                    val w = (subjectAlpha[idx] * skinProb[idx]).toDouble()
+                    if (w > 0.22) {
+                        varX += (x - faceCx) * (x - faceCx) * w
+                        varY += (y - faceCy) * (y - faceCy) * w
                     }
                 }
-                val sPx = IntArray(targetW * targetH)
-                val sBmp = Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
-                sBmp.getPixels(sPx, 0, targetW, 0, 0, targetW, targetH)
-                if (sBmp !== bitmap) sBmp.recycle()
-                computeGroundPlaneAwareDepthFallback(sPx, subjectAlpha, targetW, targetH)
             }
-            if (depthFloatCache.size > 4) depthFloatCache.clear()
-            depthFloatCache[sig] = targetW to computed
-            computed
+            faceRx = (sqrt(varX / sumW).toFloat() * 1.65f).coerceIn(subjW * 0.14f, subjW * 0.48f)
+            faceRy = (sqrt(varY / sumW).toFloat() * 1.65f).coerceIn(subjH * 0.11f, subjH * 0.42f)
+        } else {
+            faceCx = (subjMinX + subjMaxX) * 0.5f
+            faceCy = subjMinY + subjH * 0.22f
+            faceRx = subjW * 0.26f
+            faceRy = subjH * 0.17f
         }
 
-        // Heuristic connected sky probability combined with AI far-depth + non-subject matte
-        val geomSky = com.cleanlr.mask.LiteRTSegmentationHelper.segmentTarget(
-            bitmap,
-            com.cleanlr.mask.LiteRTSegmentationHelper.TargetClass.SKY,
-            targetW,
-            targetH
-        )
-        return FloatArray(targetW * targetH) { i ->
-            val yNorm = (i / targetW).toFloat() / targetH
-            val farPlane = ((depthFloat[i] - 0.52f) / 0.35f).coerceIn(0f, 1f)
-            val nonSubj = (1f - subjectAlpha[i] * 1.15f).coerceIn(0f, 1f)
-            val skyScore = (geomSky[i] * 0.55f + farPlane * 0.45f) * nonSubj * (1f - ((yNorm - 0.72f).coerceAtLeast(0f) * 2.5f)).coerceIn(0f, 1f)
-            ((skyScore - 0.18f) / 0.35f).coerceIn(0f, 1f)
+        // Compute baseline skin luma & redness inside the detected face ellipse
+        var faceLumaSum = 0f
+        var faceCrCbSum = 0f
+        var faceSamples = 0
+        for (y in subjMinY..subjMaxY) {
+            val fy = (y - faceCy) / faceRy
+            if (fy < -1.1f || fy > 1.1f) continue
+            val row = y * width
+            for (x in subjMinX..subjMaxX) {
+                val fx = (x - faceCx) / faceRx
+                if (fx * fx + fy * fy > 1.0f) continue
+                val idx = row + x
+                if (subjectAlpha[idx] > 0.45f && skinProb[idx] > 0.45f) {
+                    faceLumaSum += luma[idx]
+                    faceCrCbSum += crMinusCb[idx]
+                    faceSamples++
+                }
+            }
         }
+        val baseFaceLuma = if (faceSamples > 4) (faceLumaSum / faceSamples).coerceIn(0.18f, 0.85f) else 0.52f
+        val baseFaceCrCb = if (faceSamples > 4) faceCrCbSum / faceSamples else 44f
+
+        val rawOut = FloatArray(total)
+        for (y in 0 until height) {
+            val fy = (y - faceCy) / faceRy
+            val row = y * width
+            for (x in 0 until width) {
+                val idx = row + x
+                val subj = subjectAlpha[idx]
+                if (subj <= 0.02f) continue
+
+                val fx = (x - faceCx) / faceRx
+                val absFx = abs(fx)
+                val lum = luma[idx]
+                val s = sat[idx]
+                val sp = skinProb[idx]
+                val faceEllipseDist = hypot(fx / 1.12f, fy / 1.22f)
+                val faceGate = 1f - smoothStep(0.78f, 1.15f, faceEllipseDist)
+
+                // Chromatic / anatomical scores
+                val lipRedness = smoothStep(baseFaceCrCb + 6f, baseFaceCrCb + 26f, crMinusCb[idx])
+                    .coerceAtLeast(smoothStep(0.08f, 0.22f, redExcess[idx]))
+                val lipGate = (1f - smoothStep(0.28f, 0.50f, absFx)) *
+                    smoothStep(0.14f, 0.28f, fy) * (1f - smoothStep(0.56f, 0.76f, fy))
+                val lipProb = (lipGate * lipRedness * (1f - smoothStep(0.76f, 0.92f, lum))).coerceIn(0f, 1f)
+
+                val eyeBandY = smoothStep(-0.36f, -0.22f, fy) * (1f - smoothStep(0.02f, 0.16f, fy))
+                val eyeHoriz = smoothStep(0.12f, 0.22f, absFx) * (1f - smoothStep(0.54f, 0.70f, absFx))
+                val eyeGate = eyeBandY * eyeHoriz
+
+                val score = when (normPart) {
+                    "face skin" -> {
+                        val notHairOrEye = (1f - eyeGate * 0.7f * (1f - sp)) * (1f - lipProb * 0.85f)
+                        subj * sp * faceGate * notHairOrEye
+                    }
+                    "body skin" -> {
+                        val outsideFace = smoothStep(0.88f, 1.20f, faceEllipseDist)
+                        val lowerOrNeck = smoothStep(0.70f, 1.05f, fy).coerceAtLeast(outsideFace)
+                        subj * sp * lowerOrNeck
+                    }
+                    "eyebrows" -> {
+                        val browY = smoothStep(-0.62f, -0.45f, fy) * (1f - smoothStep(-0.18f, -0.04f, fy))
+                        val browX = smoothStep(0.12f, 0.22f, absFx) * (1f - smoothStep(0.58f, 0.74f, absFx))
+                        val darkHair = 1f - smoothStep(baseFaceLuma * 0.55f, baseFaceLuma * 0.88f, lum)
+                        subj * browY * browX * darkHair * (1f - sp * 0.65f)
+                    }
+                    "eye sclera" -> {
+                        val brightWhite = smoothStep(maxOf(0.50f, baseFaceLuma * 1.02f), maxOf(0.68f, baseFaceLuma * 1.25f), lum)
+                        val neutralWhite = 1f - smoothStep(0.14f, 0.30f, s)
+                        subj * eyeGate * brightWhite * neutralWhite
+                    }
+                    "iris & pupil", "iris and pupil", "iris", "eyes" -> {
+                        val irisHoriz = smoothStep(0.18f, 0.27f, absFx) * (1f - smoothStep(0.46f, 0.58f, absFx))
+                        val irisVert = smoothStep(-0.30f, -0.20f, fy) * (1f - smoothStep(-0.02f, 0.10f, fy))
+                        val darkIris = 1f - smoothStep(baseFaceLuma * 0.42f, baseFaceLuma * 0.76f, lum)
+                        subj * irisHoriz * irisVert * darkIris * (1f - sp * 0.55f)
+                    }
+                    "lips" -> {
+                        subj * lipProb
+                    }
+                    "teeth" -> {
+                        val teethGate = (1f - smoothStep(0.22f, 0.38f, absFx)) *
+                            smoothStep(0.24f, 0.36f, fy) * (1f - smoothStep(0.52f, 0.68f, fy))
+                        val brightWhite = smoothStep(maxOf(0.54f, baseFaceLuma * 1.04f), maxOf(0.72f, baseFaceLuma * 1.28f), lum)
+                        val lowSat = 1f - smoothStep(0.15f, 0.32f, s)
+                        subj * teethGate * brightWhite * lowSat
+                    }
+                    "hair" -> {
+                        val crownGate = (1f - smoothStep(0.15f, 0.68f, fy)) * (1f - smoothStep(1.25f, 1.75f, absFx))
+                        val upperHead = if (y <= faceCy + faceRy * 0.35f) 1f else (1f - smoothStep(0.35f, 0.70f, fy))
+                        val nonSkin = 1f - smoothStep(0.28f, 0.55f, sp)
+                        val notEyeWhite = 1f - (eyeGate * (1f - smoothStep(0.22f, 0.36f, s)) * smoothStep(0.65f, 0.85f, lum))
+                        subj * crownGate * upperHead * nonSkin * notEyeWhite
+                    }
+                    "facial hair" -> {
+                        val beardGate = (1f - smoothStep(0.62f, 0.92f, absFx)) *
+                            smoothStep(0.05f, 0.25f, fy) * (1f - smoothStep(0.95f, 1.22f, fy))
+                        val darkHair = 1f - smoothStep(baseFaceLuma * 0.52f, baseFaceLuma * 0.82f, lum)
+                        val lowRed = 1f - lipProb
+                        val nonSkin = 1f - smoothStep(0.28f, 0.58f, sp)
+                        subj * beardGate * darkHair * lowRed * nonSkin
+                    }
+                    "clothes", "clothing" -> {
+                        val torsoGate = smoothStep(0.65f, 1.15f, fy).coerceAtLeast(smoothStep(1.25f, 1.65f, absFx))
+                        val nonSkin = 1f - smoothStep(0.32f, 0.62f, sp)
+                        subj * torsoGate * nonSkin
+                    }
+                    else -> subj
+                }
+                rawOut[idx] = score.coerceIn(0f, 1f)
+            }
+        }
+
+        // Gentle 3x3 tent filter to eliminate hard pixel edges on small facial regions
+        val smoothed = rawOut.copyOf()
+        for (y in 1 until height - 1) {
+            val row = y * width
+            for (x in 1 until width - 1) {
+                val idx = row + x
+                val avg = rawOut[idx] * 0.4f +
+                    (rawOut[idx - 1] + rawOut[idx + 1] + rawOut[idx - width] + rawOut[idx + width]) * 0.1f +
+                    (rawOut[idx - width - 1] + rawOut[idx - width + 1] + rawOut[idx + width - 1] + rawOut[idx + width + 1]) * 0.05f
+                smoothed[idx] = (avg * subjectAlpha[idx].coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            }
+        }
+        return smoothed
+    }
+
+    /**
+     * Pure algorithmic interactive object segmentation fallback (color affinity + spatial + optional box gate).
+     */
+    fun segmentObjectFallback(
+        bitmap: Bitmap,
+        tapX: Float,
+        tapY: Float,
+        boxRect: List<Float>?,
+        targetWidth: Int,
+        targetHeight: Int
+    ): FloatArray {
+        val total = targetWidth * targetHeight
+        if (total <= 0 || bitmap.width <= 0 || bitmap.height <= 0) return FloatArray(total.coerceAtLeast(0))
+        val scaled = if (bitmap.width == targetWidth && bitmap.height == targetHeight) {
+            bitmap
+        } else {
+            Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+        }
+        val pixels = IntArray(total)
+        scaled.getPixels(pixels, 0, targetWidth, 0, 0, targetWidth, targetHeight)
+        if (scaled !== bitmap) scaled.recycle()
+
+        val boxNorm = if (boxRect != null && boxRect.size == 4) {
+            val x0 = min(boxRect[0], boxRect[2]).coerceIn(0f, 1f)
+            val y0 = min(boxRect[1], boxRect[3]).coerceIn(0f, 1f)
+            val x1 = max(boxRect[0], boxRect[2]).coerceIn(0f, 1f)
+            val y1 = max(boxRect[1], boxRect[3]).coerceIn(0f, 1f)
+            if (x1 - x0 > 0.005f && y1 - y0 > 0.005f) floatArrayOf(x0, y0, x1, y1) else null
+        } else null
+
+        val rTapX = if (boxNorm != null && tapX !in boxNorm[0]..boxNorm[2]) (boxNorm[0] + boxNorm[2]) * 0.5f else tapX.coerceIn(0f, 1f)
+        val rTapY = if (boxNorm != null && tapY !in boxNorm[1]..boxNorm[3]) (boxNorm[1] + boxNorm[3]) * 0.5f else tapY.coerceIn(0f, 1f)
+
+        val sx = (rTapX * (targetWidth - 1)).toInt().coerceIn(0, targetWidth - 1)
+        val sy = (rTapY * (targetHeight - 1)).toInt().coerceIn(0, targetHeight - 1)
+        val seedColor = pixels[sy * targetWidth + sx]
+        val sr = Color.red(seedColor).toFloat()
+        val sg = Color.green(seedColor).toFloat()
+        val sb = Color.blue(seedColor).toFloat()
+
+        val mask = FloatArray(total)
+        val maxDist = hypot(targetWidth.toFloat(), targetHeight.toFloat()) * 0.42f
+        for (y in 0 until targetHeight) {
+            val ny = y.toFloat() / targetHeight
+            val row = y * targetWidth
+            for (x in 0 until targetWidth) {
+                if (boxNorm != null) {
+                    val nx = x.toFloat() / targetWidth
+                    if (nx !in boxNorm[0]..boxNorm[2] || ny !in boxNorm[1]..boxNorm[3]) continue
+                }
+                val idx = row + x
+                val p = pixels[idx]
+                val dc = sqrt(
+                    (Color.red(p) - sr).pow(2) +
+                        (Color.green(p) - sg).pow(2) +
+                        (Color.blue(p) - sb).pow(2)
+                ) / 441.67f
+                val ds = hypot((x - sx).toFloat(), (y - sy).toFloat()) / maxDist
+                val score = exp(-(dc * dc) / 0.055f) * exp(-(ds * ds) / 0.85f)
+                mask[idx] = ((score - 0.18f) / 0.45f).coerceIn(0f, 1f)
+            }
+        }
+        return mask
+    }
+
+    /**
+     * Pure algorithmic ground-plane-aware depth estimation fallback (`0.0 = near`, `1.0 = far`).
+     */
+    fun estimateDepthFallback(
+        bitmap: Bitmap,
+        subjectAlpha: FloatArray?,
+        targetWidth: Int,
+        targetHeight: Int
+    ): FloatArray {
+        val total = targetWidth * targetHeight
+        if (total <= 0 || bitmap.width <= 0 || bitmap.height <= 0) return FloatArray(total.coerceAtLeast(0))
+        val scaled = if (bitmap.width == targetWidth && bitmap.height == targetHeight) {
+            bitmap
+        } else {
+            Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+        }
+        val px = IntArray(total)
+        scaled.getPixels(px, 0, targetWidth, 0, 0, targetWidth, targetHeight)
+        if (scaled !== bitmap) scaled.recycle()
+
+        val alpha = if (subjectAlpha != null && subjectAlpha.size == total) {
+            subjectAlpha
+        } else {
+            computeContinuousAlphaMatteFallback(px, targetWidth, targetHeight)
+        }
+        return computeGroundPlaneAwareDepthFallback(px, alpha, targetWidth, targetHeight)
+    }
+
+    private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
+        val span = (edge1 - edge0).coerceAtLeast(1e-5f)
+        val t = ((x - edge0) / span).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
     }
 
     fun sampleDepthAt(pack: OpticalBlurPack, normX: Float, normY: Float): Float {

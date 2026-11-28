@@ -1,6 +1,7 @@
 package com.cleanlr.mask
 
 import android.graphics.Bitmap
+import com.cleanlr.ai.AiVisionPipeline
 import com.cleanlr.model.MaskCombineMode
 import com.cleanlr.model.MaskLayer
 import com.cleanlr.model.SubMask
@@ -23,7 +24,10 @@ object MaskEvaluator {
         height: Int,
         sourceBitmap: Bitmap? = null,
         precomputedAiAlpha: FloatArray? = null,
-        precomputedSkyAlpha: FloatArray? = null
+        precomputedSkyAlpha: FloatArray? = null,
+        aiDepthAlpha: FloatArray? = null,
+        aiPersonPartAlpha: FloatArray? = null,
+        aiObjectAlpha: FloatArray? = null
     ): FloatArray {
         if (!layer.enabled || layer.subMasks.isEmpty() || layer.opacity <= 0.0f) {
             return FloatArray(width * height)
@@ -33,7 +37,17 @@ object MaskEvaluator {
         var isFirst = true
 
         for (subMask in layer.subMasks) {
-            val subAlpha = evaluateSubMask(subMask, width, height, sourceBitmap, precomputedAiAlpha, precomputedSkyAlpha)
+            val subAlpha = evaluateSubMask(
+                subMask = subMask,
+                width = width,
+                height = height,
+                sourceBitmap = sourceBitmap,
+                precomputedAiAlpha = precomputedAiAlpha,
+                precomputedSkyAlpha = precomputedSkyAlpha,
+                aiDepthAlpha = aiDepthAlpha,
+                aiPersonPartAlpha = aiPersonPartAlpha,
+                aiObjectAlpha = aiObjectAlpha
+            )
 
             if (isFirst) {
                 // First submask initializes accumulator
@@ -82,7 +96,10 @@ object MaskEvaluator {
         height: Int,
         sourceBitmap: Bitmap? = null,
         precomputedAiAlpha: FloatArray? = null,
-        precomputedSkyAlpha: FloatArray? = null
+        precomputedSkyAlpha: FloatArray? = null,
+        aiDepthAlpha: FloatArray? = null,
+        aiPersonPartAlpha: FloatArray? = null,
+        aiObjectAlpha: FloatArray? = null
     ): FloatArray {
         return when (subMask) {
             is SubMask.Brush -> {
@@ -160,6 +177,7 @@ object MaskEvaluator {
                     }
                     val pixels = IntArray(width * height)
                     bmp.getPixels(pixels, 0, width, 0, 0, width, height)
+                    if (bmp !== sourceBitmap) bmp.recycle()
                     val hsv = FloatArray(3)
                     val hueTargets = if (subMask.sampledHues.isNotEmpty()) {
                         subMask.sampledHues.take(5)
@@ -207,6 +225,7 @@ object MaskEvaluator {
                     }
                     val pixels = IntArray(width * height)
                     bmp.getPixels(pixels, 0, width, 0, 0, width, height)
+                    if (bmp !== sourceBitmap) bmp.recycle()
                     val minLum = subMask.minLuminance
                     val maxLum = subMask.maxLuminance
                     val refineScale = (0.4f + (subMask.refine.coerceIn(0f, 100f) / 100f) * 1.2f)
@@ -237,6 +256,100 @@ object MaskEvaluator {
                 }
                 out
             }
+            is SubMask.SelectPeople -> {
+                val baseAlpha = when {
+                    aiPersonPartAlpha != null && aiPersonPartAlpha.size == width * height -> aiPersonPartAlpha
+                    sourceBitmap != null -> {
+                        val subject = precomputedAiAlpha?.takeIf { it.size == width * height }
+                            ?: LiteRTSegmentationHelper.segmentTarget(sourceBitmap, LiteRTSegmentationHelper.TargetClass.SUBJECT, width, height)
+                        AiVisionPipeline.classifyPersonPartFromMatte(sourceBitmap, subject, subMask.personPart, width, height)
+                    }
+                    else -> {
+                        val partLower = subMask.personPart.trim().lowercase()
+                        val cy = when (partLower) {
+                            "hair", "eyebrows" -> 0.25f
+                            "eye sclera", "iris & pupil", "iris and pupil", "face skin", "lips", "teeth", "facial hair" -> 0.36f
+                            "clothes", "body skin" -> 0.68f
+                            else -> 0.50f
+                        }
+                        val ry = if (partLower == "entire person") 0.38f else 0.18f
+                        GradientEvaluator.evaluateRadialGradient(
+                            SubMask.RadialGradient(id = subMask.id, centerX = 0.5f, centerY = cy, radiusX = 0.22f, radiusY = ry, feather = 35f),
+                            width,
+                            height
+                        )
+                    }
+                }
+                applyInversion(baseAlpha, subMask.isInverted)
+            }
+            is SubMask.Objects -> {
+                val baseAlpha = when {
+                    aiObjectAlpha != null && aiObjectAlpha.size == width * height -> aiObjectAlpha
+                    sourceBitmap != null -> AiVisionPipeline.segmentObjectFallback(
+                        bitmap = sourceBitmap,
+                        tapX = subMask.tapX,
+                        tapY = subMask.tapY,
+                        boxRect = subMask.boxRect,
+                        targetWidth = width,
+                        targetHeight = height
+                    )
+                    else -> {
+                        val box = subMask.boxRect?.takeIf { it.size == 4 }
+                        val cx = if (box != null) ((box[0] + box[2]) * 0.5f).coerceIn(0f, 1f) else subMask.tapX.coerceIn(0f, 1f)
+                        val cy = if (box != null) ((box[1] + box[3]) * 0.5f).coerceIn(0f, 1f) else subMask.tapY.coerceIn(0f, 1f)
+                        val rx = if (box != null) (kotlin.math.abs(box[2] - box[0]) * 0.5f).coerceAtLeast(0.05f) else 0.20f
+                        val ry = if (box != null) (kotlin.math.abs(box[3] - box[1]) * 0.5f).coerceAtLeast(0.05f) else 0.20f
+                        GradientEvaluator.evaluateRadialGradient(
+                            SubMask.RadialGradient(id = subMask.id, centerX = cx, centerY = cy, radiusX = rx, radiusY = ry, feather = 30f),
+                            width,
+                            height
+                        )
+                    }
+                }
+                applyInversion(baseAlpha, subMask.isInverted)
+            }
+            is SubMask.DepthRange -> {
+                val total = width * height
+                val out = FloatArray(total)
+                val depthBuf = when {
+                    aiDepthAlpha != null && aiDepthAlpha.size == total -> aiDepthAlpha
+                    sourceBitmap != null -> AiVisionPipeline.estimateDepthFallback(sourceBitmap, precomputedAiAlpha, width, height)
+                    else -> FloatArray(total) { i ->
+                        val y = i / width.coerceAtLeast(1)
+                        (1.0f - (y.toFloat() / height.coerceAtLeast(1))).coerceIn(0.05f, 1.0f)
+                    }
+                }
+                val minD = minOf(subMask.minDepth, subMask.maxDepth).coerceIn(0f, 1f)
+                val maxD = maxOf(subMask.minDepth, subMask.maxDepth).coerceIn(0f, 1f)
+                val refineScale = 0.4f + (subMask.refine.coerceIn(0f, 100f) / 100f) * 1.2f
+                val featherNorm = ((subMask.feather.coerceAtLeast(0.01f) / 100f) * 0.5f * refineScale).coerceAtLeast(0.005f)
+
+                for (i in 0 until total) {
+                    val d = depthBuf[i].coerceIn(0f, 1f)
+                    val lowAlpha = when {
+                        d >= minD -> 1.0f
+                        d >= minD - featherNorm -> ((d - (minD - featherNorm)) / featherNorm).coerceIn(0f, 1f)
+                        else -> 0.0f
+                    }
+                    val highAlpha = when {
+                        d <= maxD -> 1.0f
+                        d <= maxD + featherNorm -> (((maxD + featherNorm) - d) / featherNorm).coerceIn(0f, 1f)
+                        else -> 0.0f
+                    }
+                    val raw = (lowAlpha * highAlpha).coerceIn(0f, 1f)
+                    val smooth = raw * raw * (3f - 2f * raw)
+                    out[i] = if (subMask.isInverted) 1.0f - smooth else smooth
+                }
+                out
+            }
+        }
+    }
+
+    private fun applyInversion(alpha: FloatArray, isInverted: Boolean): FloatArray {
+        return if (isInverted) {
+            FloatArray(alpha.size) { i -> (1.0f - alpha[i]).coerceIn(0f, 1f) }
+        } else {
+            alpha.copyOf()
         }
     }
 }

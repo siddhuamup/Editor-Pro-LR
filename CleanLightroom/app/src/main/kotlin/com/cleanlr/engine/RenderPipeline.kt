@@ -595,6 +595,7 @@ class RenderPipeline(private val context: Context) {
                 vignetteFeather = if (activeRecipe.effects.vignetteFeather != 50f) activeRecipe.effects.vignetteFeather else activeRecipe.detail.vignetteFeather,
                 vignetteRoundness = if (activeRecipe.effects.vignetteRoundness != 0f) activeRecipe.effects.vignetteRoundness else activeRecipe.detail.vignetteRoundness,
                 vignetteHighlights = if (activeRecipe.effects.vignetteHighlights != 0f) activeRecipe.effects.vignetteHighlights else activeRecipe.detail.vignetteHighlights,
+                vignetteStyle = if (activeRecipe.effects.vignetteStyle != "Highlight Priority") activeRecipe.effects.vignetteStyle else activeRecipe.detail.vignetteStyle,
                 grainAmount = if (activeRecipe.effects.grainAmount != 0f) activeRecipe.effects.grainAmount else activeRecipe.detail.grainAmount,
                 grainSize = if (activeRecipe.effects.grainSize != 25f) activeRecipe.effects.grainSize else activeRecipe.detail.grainSize,
                 grainRoughness = if (activeRecipe.effects.grainRoughness != 50f) activeRecipe.effects.grainRoughness else activeRecipe.detail.grainRoughness
@@ -797,6 +798,10 @@ class RenderPipeline(private val context: Context) {
         val adj = layer.localAdjustments
         val eff = layer.effectsAdjustments
         val det = layer.detailAdjustments
+        val localMoire = if (layer.moire > 0.001f) layer.moire else det.moire
+        val localDefringe = if (layer.defringe > 0.001f) layer.defringe else det.defringe
+        val effectiveDet = if (localMoire != det.moire) det.copy(moire = localMoire) else det
+        val hasDefringe = localDefringe > 0.001f
         val hasWb = kotlin.math.abs(adj.temperature - 5500f) > 1f || kotlin.math.abs(adj.tint) > 0.1f
         val hasTone = kotlin.math.abs(adj.exposure) > 0.001f || kotlin.math.abs(adj.contrast) > 0.01f ||
             kotlin.math.abs(adj.highlights) > 0.01f || kotlin.math.abs(adj.shadows) > 0.01f ||
@@ -807,11 +812,12 @@ class RenderPipeline(private val context: Context) {
             grading = layer.colorGrading,
             vibrance = adj.vibrance,
             saturation = adj.saturation,
-            pointColor = layer.pointColorAdjustments
+            pointColor = layer.pointColorAdjustments,
+            localHueShiftDeg = layer.localHue
         )
         val hasCurves = !stage7CurvesLut.shouldSkip(layer.curves, hasCustom3dLut = false, lut3dIntensity = 0f)
-        val hasDetail = !stage8Details.shouldSkip(det)
-        if (!hasWb && !hasTone && !hasPresence && !hasColor && !hasCurves && !hasDetail) return
+        val hasDetail = !stage8Details.shouldSkip(effectiveDet)
+        if (!hasDefringe && !hasWb && !hasTone && !hasPresence && !hasColor && !hasCurves && !hasDetail) return
 
         val baseFbo = pingPong.currentRead?.framebufferId ?: return
         if (baseFbo == 0) return
@@ -825,6 +831,17 @@ class RenderPipeline(private val context: Context) {
         GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0)
         localPingPong.swap()
 
+        if (hasDefringe) {
+            stageOptics.process(
+                optics = com.cleanlr.model.OpticsAdjustments(
+                    defringePurpleAmount = localDefringe,
+                    defringeGreenAmount = localDefringe * 0.7f
+                ),
+                pingPong = localPingPong,
+                vaoId = vaoFboId,
+                imageAspect = fboW.coerceAtLeast(1).toFloat() / fboH.coerceAtLeast(1).toFloat()
+            )
+        }
         if (hasWb) {
             stage2WhiteBalance.process(adj.temperature, adj.tint, localPingPong, vaoFboId)
         }
@@ -851,7 +868,8 @@ class RenderPipeline(private val context: Context) {
                 saturation = adj.saturation,
                 pingPong = localPingPong,
                 vaoId = vaoFboId,
-                pointColor = layer.pointColorAdjustments
+                pointColor = layer.pointColorAdjustments,
+                localHueShiftDeg = layer.localHue
             )
         }
         if (hasCurves) {
@@ -862,7 +880,7 @@ class RenderPipeline(private val context: Context) {
             )
         }
         if (hasDetail) {
-            stage8Details.process(det, localPingPong, vaoFboId)
+            stage8Details.process(effectiveDet, localPingPong, vaoFboId)
         }
 
         val adjustedTexId = localPingPong.currentRead?.textureId ?: return

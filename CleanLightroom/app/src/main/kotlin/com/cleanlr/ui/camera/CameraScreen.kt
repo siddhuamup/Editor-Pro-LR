@@ -2,13 +2,17 @@ package com.cleanlr.ui.camera
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.ImageFormat
-import android.graphics.Matrix
-import android.graphics.RectF
+import android.graphics.Paint
 import android.graphics.SurfaceTexture
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -23,6 +27,8 @@ import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.DngCreator
 import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.MeteringRectangle
+import android.location.Location
+import android.location.LocationManager
 import android.media.Image
 import android.media.ImageReader
 import android.net.Uri
@@ -35,40 +41,70 @@ import android.util.Log
 import android.util.Range
 import android.util.Size
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.Surface
 import android.view.TextureView
+import android.view.Window
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.exifinterface.media.ExifInterface
 import com.cleanlr.R
+import com.cleanlr.export.ExportMetadataWriter
+import com.cleanlr.model.BasicAdjustments
+import com.cleanlr.model.ColorGrading
+import com.cleanlr.model.ColorGradingWheel
+import com.cleanlr.model.EditRecipe
+import com.cleanlr.model.EffectsAdjustments
+import com.cleanlr.storage.LibraryAlbum
+import com.cleanlr.storage.LocalDocumentStore
 import com.cleanlr.ui.components.RampedSlider
 import com.cleanlr.ui.theme.*
 import kotlinx.coroutines.CompletableDeferred
@@ -78,13 +114,17 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 enum class CameraShootMode { AUTO, PRO }
 enum class CameraProTarget { NONE, EXP, SEC, ISO, WB, FOCUS }
@@ -100,7 +140,34 @@ enum class CameraCapturePreset(val label: String) {
     LONG_2S("2s")
 }
 
+enum class CameraFilmProfile(val label: String, val lrProfileName: String) {
+    ORIGINAL("Original", "Adobe Color"),
+    HIGH_CONTRAST("High Contrast", "Artistic 01"),
+    FLAT("Flat", "Adobe Neutral"),
+    WARM("Warm", "Vintage 02"),
+    BW("B&W", "Adobe Monochrome"),
+    FILM("Film", "Film-Inspired 01"),
+    VIVID("Vivid", "Adobe Vivid")
+}
+
 private const val CAM_TAG = "CleanLrCamera2"
+private const val PREF_CAMERA = "cleanlr_camera_prefs"
+private const val KEY_FILM_PROFILE = "film_profile"
+private const val KEY_SHOW_FILM_STRIP = "show_film_strip"
+private const val KEY_ADD_COPYRIGHT = "add_copyright_enabled"
+private const val KEY_COPYRIGHT_TEXT = "copyright_text"
+private const val KEY_GEO_TAG = "geo_tag_photos"
+private const val KEY_VOLUME_SHUTTER = "volume_keys_shutter"
+private const val KEY_MAX_BRIGHTNESS = "max_screen_brightness"
+private const val KEY_AUTO_ALBUM_ID = "auto_add_album_id"
+private const val KEY_FILE_NAMING_TPL = "file_naming_template"
+private const val KEY_CUSTOM_PREFIX = "custom_naming_prefix"
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 /**
  * Real Hardware Camera2 + DngCreator Pro Camera Viewfinder
@@ -115,6 +182,9 @@ fun CameraScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val activity = remember(context) { context.findActivity() }
+    val prefs = remember(context) { context.getSharedPreferences(PREF_CAMERA, Context.MODE_PRIVATE) }
+    val docStore = remember(context) { LocalDocumentStore(context) }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -146,6 +216,39 @@ fun CameraScreen(
     var activeBurstCollector by remember { mutableStateOf<((ByteArray) -> Unit)?>(null) }
     var cameraErrorText by remember { mutableStateOf<String?>(null) }
 
+    // Live Film / Profile Preview Strip State
+    var showFilmStrip by remember {
+        mutableStateOf(prefs.getBoolean(KEY_SHOW_FILM_STRIP, false))
+    }
+    var selectedFilmProfile by remember {
+        val savedLabel = prefs.getString(KEY_FILM_PROFILE, CameraFilmProfile.ORIGINAL.label)
+        mutableStateOf(
+            CameraFilmProfile.values().firstOrNull { it.label == savedLabel } ?: CameraFilmProfile.ORIGINAL
+        )
+    }
+
+    // Camera Settings Modal State (Persisted in SharedPreferences)
+    var showSettingsModal by remember { mutableStateOf(false) }
+    var addCopyrightEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_ADD_COPYRIGHT, false)) }
+    var copyrightText by remember { mutableStateOf(prefs.getString(KEY_COPYRIGHT_TEXT, "") ?: "") }
+    var geoTagEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_GEO_TAG, true)) }
+    var volumeKeysAsShutter by remember { mutableStateOf(prefs.getBoolean(KEY_VOLUME_SHUTTER, true)) }
+    var maxScreenBrightness by remember { mutableStateOf(prefs.getBoolean(KEY_MAX_BRIGHTNESS, false)) }
+    var autoAddAlbumId by remember { mutableStateOf(prefs.getString(KEY_AUTO_ALBUM_ID, "") ?: "") }
+    var fileNamingTemplate by remember {
+        mutableStateOf(prefs.getString(KEY_FILE_NAMING_TPL, "LR_CAP_YYYYMMDD") ?: "LR_CAP_YYYYMMDD")
+    }
+    var customNamingPrefix by remember {
+        mutableStateOf(prefs.getString(KEY_CUSTOM_PREFIX, "CL_") ?: "CL_")
+    }
+    var availableAlbums by remember { mutableStateOf<List<LibraryAlbum>>(emptyList()) }
+
+    LaunchedEffect(showSettingsModal) {
+        if (showSettingsModal) {
+            availableAlbums = withContext(Dispatchers.IO) { docStore.loadAlbums() }
+        }
+    }
+
     // Pro Mode Parameters
     var activeProTarget by remember { mutableStateOf(CameraProTarget.NONE) }
     var proExposure by remember { mutableFloatStateOf(0.0f) } // -3.0 .. +3.0 EV
@@ -165,6 +268,26 @@ fun CameraScreen(
     val shutterNsValues = listOf(0L, 250_000L, 500_000L, 1_000_000L, 2_000_000L, 4_000_000L, 8_000_000L, 16_666_666L, 33_333_333L, 66_666_666L, 250_000_000L, 1_000_000_000L)
     val isoValues = listOf("AUTO", "50", "100", "200", "400", "800", "1600", "3200", "6400")
     val wbPresets = listOf("AUTO", "Daylight", "Cloudy", "Shade", "Tungsten", "Fluorescent")
+
+    // Max Screen Brightness Window Integration
+    val initialWindowBrightness = remember(activity) {
+        activity?.window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    }
+    DisposableEffect(activity, maxScreenBrightness) {
+        val win = activity?.window
+        if (win != null) {
+            val lp = win.attributes
+            lp.screenBrightness = if (maxScreenBrightness) 1.0f else initialWindowBrightness
+            win.attributes = lp
+        }
+        onDispose {
+            if (win != null) {
+                val lp = win.attributes
+                lp.screenBrightness = initialWindowBrightness
+                win.attributes = lp
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -225,6 +348,21 @@ fun CameraScreen(
         }
     }
 
+    fun finalizeCapturedAssetSideEffects(uri: Uri, profile: CameraFilmProfile, isRawDng: Boolean) {
+        val recipeKey = LocalDocumentStore.recipeKeyForUri(uri.toString())
+        val recipeToPersist = if (isRawDng) {
+            buildRecipeForFilmProfile(profile, assetId = recipeKey)
+        } else {
+            EditRecipe(assetId = recipeKey, profile = profile.lrProfileName)
+        }
+        if (profile != CameraFilmProfile.ORIGINAL || isRawDng) {
+            docStore.saveRecipeDirect(recipeKey, recipeToPersist)
+        }
+        if (autoAddAlbumId.isNotBlank()) {
+            docStore.addPhotosToAlbum(autoAddAlbumId, listOf(uri.toString()))
+        }
+    }
+
     fun tryFinalizeDngIfReady(chars: CameraCharacteristics) {
         val safeRawImg: Image
         val safeCapRes: TotalCaptureResult
@@ -236,14 +374,33 @@ fun CameraScreen(
             pendingRawResult = null
             stamp = pendingCaptureTime
         }
+        val activeProfile = selectedFilmProfile
+        val useGeo = geoTagEnabled
+        val namingTpl = fileNamingTemplate
+        val namingPrefix = customNamingPrefix
         scope.launch(Dispatchers.IO) {
             var published: Uri? = null
             try {
                 val dngCreator = DngCreator(chars, safeCapRes)
-                published = saveAndPublishCapturedBytes("LR_CAP_$stamp.dng", "image/x-adobe-dng") { out ->
+                if (useGeo) {
+                    resolveLastKnownLocation(context)?.let { loc ->
+                        runCatching { dngCreator.setLocation(loc) }
+                    }
+                }
+                val fileName = resolveCaptureFilename(
+                    defaultPrefix = "LR_CAP",
+                    template = namingTpl,
+                    customPrefix = namingPrefix,
+                    stamp = stamp,
+                    ext = "dng"
+                )
+                published = saveAndPublishCapturedBytes(fileName, "image/x-adobe-dng") { out ->
                     dngCreator.writeImage(out, safeRawImg)
                 }
                 dngCreator.close()
+                if (published != null) {
+                    finalizeCapturedAssetSideEffects(published, activeProfile, isRawDng = true)
+                }
             } catch (e: Exception) {
                 Log.e(CAM_TAG, "DngCreator write failed", e)
             } finally {
@@ -443,10 +600,33 @@ fun CameraScreen(
                         burstCb(bytes)
                         return@setOnImageAvailableListener
                     }
+                    val activeProfile = selectedFilmProfile
+                    val useCopyright = addCopyrightEnabled && copyrightText.isNotBlank()
+                    val cpyText = copyrightText.trim()
+                    val useGeo = geoTagEnabled
+                    val namingTpl = fileNamingTemplate
+                    val namingPrefix = customNamingPrefix
                     scope.launch(Dispatchers.IO) {
-                        val finalBytes = applyAspectRatioCropToJpegBytes(bytes, aspectRatio)
-                        val uri = saveAndPublishCapturedBytes("LR_CAP_$stamp.jpg", "image/jpeg") { out -> out.write(finalBytes) }
-                        if (uri != null) withContext(Dispatchers.Main) { onPhotoCaptured(uri) }
+                        val processedBytes = applyAspectProfileAndMetadataToJpegBytes(
+                            context = context,
+                            bytes = bytes,
+                            aspectRatio = aspectRatio,
+                            filmProfile = activeProfile,
+                            copyrightText = if (useCopyright) cpyText else null,
+                            geoTagEnabled = useGeo
+                        )
+                        val fileName = resolveCaptureFilename(
+                            defaultPrefix = "LR_CAP",
+                            template = namingTpl,
+                            customPrefix = namingPrefix,
+                            stamp = stamp,
+                            ext = "jpg"
+                        )
+                        val uri = saveAndPublishCapturedBytes(fileName, "image/jpeg") { out -> out.write(processedBytes) }
+                        if (uri != null) {
+                            finalizeCapturedAssetSideEffects(uri, activeProfile, isRawDng = false)
+                            withContext(Dispatchers.Main) { onPhotoCaptured(uri) }
+                        }
                     }
                 }, handler)
                 createdJpgReader = jpgReader
@@ -615,7 +795,14 @@ fun CameraScreen(
                 }
 
                 if (collectedFrames.isNotEmpty()) {
-                    captureStatusText = if (capturePreset == CameraCapturePreset.HDR) "Fusing HDR..." else "Blending Light..."
+                    captureStatusText = if (capturePreset == CameraCapturePreset.HDR) "Aligning & Fusing HDR..." else "Aligning & Blending Light..."
+                    val activeProfile = selectedFilmProfile
+                    val useCopyright = addCopyrightEnabled && copyrightText.isNotBlank()
+                    val cpyText = copyrightText.trim()
+                    val useGeo = geoTagEnabled
+                    val namingTpl = fileNamingTemplate
+                    val namingPrefix = customNamingPrefix
+
                     val merged = withContext(Dispatchers.Default) {
                         val combined = if (capturePreset == CameraCapturePreset.HDR) {
                             fuseHdrBracketBitmaps(collectedFrames)
@@ -623,16 +810,41 @@ fun CameraScreen(
                             blendLongExposureBitmaps(collectedFrames)
                         }
                         collectedFrames.forEach { if (it !== combined && !it.isRecycled) it.recycle() }
-                        cropBitmapToAspectRatio(combined, aspectRatio).also { cropped ->
-                            if (cropped !== combined && !combined.isRecycled) combined.recycle()
+                        val cropped = cropBitmapToAspectRatio(combined, aspectRatio).also { c ->
+                            if (c !== combined && !combined.isRecycled) combined.recycle()
+                        }
+                        applyFilmProfileToBitmap(cropped, activeProfile).also { graded ->
+                            if (graded !== cropped && !cropped.isRecycled) cropped.recycle()
                         }
                     }
-                    val published = withContext(Dispatchers.IO) {
-                        saveAndPublishCapturedBytes("LR_${capturePreset.name}_$stamp.jpg", "image/jpeg") { out ->
-                            merged.compress(Bitmap.CompressFormat.JPEG, 94, out)
-                        }
-                    }
+                    val rawOut = ByteArrayOutputStream().apply {
+                        merged.compress(Bitmap.CompressFormat.JPEG, 94, this)
+                    }.toByteArray()
                     merged.recycle()
+
+                    val finalBytes = withContext(Dispatchers.IO) {
+                        injectCaptureExif(
+                            context = context,
+                            jpegBytes = rawOut,
+                            sourceBytes = null,
+                            copyrightText = if (useCopyright) cpyText else null,
+                            geoTagEnabled = useGeo
+                        )
+                    }
+                    val fileName = resolveCaptureFilename(
+                        defaultPrefix = "LR_${capturePreset.name}",
+                        template = namingTpl,
+                        customPrefix = namingPrefix,
+                        stamp = stamp,
+                        ext = "jpg"
+                    )
+                    val published = withContext(Dispatchers.IO) {
+                        saveAndPublishCapturedBytes(fileName, "image/jpeg") { out ->
+                            out.write(finalBytes)
+                        }?.also { uri ->
+                            finalizeCapturedAssetSideEffects(uri, activeProfile, isRawDng = false)
+                        }
+                    }
                     captureStatusText = null
                     if (published != null) onPhotoCaptured(published)
                     return@launch
@@ -670,10 +882,62 @@ fun CameraScreen(
         }
     }
 
+    // Volume Keys as Shutter via Window.Callback + Focus fallback
+    val volumeShutterEnabledState = rememberUpdatedState(volumeKeysAsShutter && !showSettingsModal)
+    val captureActionState = rememberUpdatedState<() -> Unit>({ capturePhoto() })
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    DisposableEffect(activity) {
+        val win: Window? = activity?.window
+        val origCallback = win?.callback
+        if (win != null && origCallback != null) {
+            val wrapper = object : Window.Callback by origCallback {
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                    if (volumeShutterEnabledState.value &&
+                        (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+                    ) {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            captureActionState.value.invoke()
+                        }
+                        return true
+                    }
+                    return origCallback.dispatchKeyEvent(event)
+                }
+            }
+            win.callback = wrapper
+            onDispose {
+                if (win.callback === wrapper) {
+                    win.callback = origCallback
+                }
+            }
+        } else {
+            onDispose { }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                val nativeCode = keyEvent.nativeKeyEvent.keyCode
+                if (volumeShutterEnabledState.value &&
+                    (nativeCode == KeyEvent.KEYCODE_VOLUME_UP || nativeCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+                ) {
+                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.nativeKeyEvent.repeatCount == 0) {
+                        captureActionState.value.invoke()
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
     ) {
         // ─── 1. REAL CAMERA2 HARDWARE VIEWFINDER ───
         Box(
@@ -705,6 +969,15 @@ fun CameraScreen(
                                 override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
                             }
                         }
+                    },
+                    update = { tv ->
+                        val cm = filmProfileColorMatrix(selectedFilmProfile)
+                        if (cm == null) {
+                            tv.setLayerPaint(null)
+                        } else {
+                            tv.setLayerPaint(Paint().apply { colorFilter = ColorMatrixColorFilter(cm) })
+                        }
+                        tv.invalidate()
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -839,35 +1112,34 @@ fun CameraScreen(
             }
         }
 
-        // ─── 2. TOP HUD BAR (DNG Pill | Flash | Timer | Grid | Close) ───
+        // ─── 2. TOP HUD BAR (Close | DNG | Flash | Timer | Ratio | Preset | Grid | Film | Settings) ───
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Close Button
             IconButton(
                 onClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     onClose()
                 },
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_lr_close),
                     contentDescription = "Close Camera",
                     tint = Color.White,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            // DNG / JPG Pill Switcher (only enables DNG if hardware sensor supports RAW_SENSOR)
             Surface(
                 color = if (isDngFormat && sensorSupportsRaw) SpectrumBlue else Color(0xFF262628),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, if (isDngFormat && sensorSupportsRaw) SpectrumBlue else Color(0xFF404040)),
                 modifier = Modifier.clickable {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -881,19 +1153,18 @@ fun CameraScreen(
                 Text(
                     text = if (isDngFormat && sensorSupportsRaw) "DNG" else "JPG",
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                 )
             }
 
-            // Flash Mode Toggle
             IconButton(
                 onClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     flashMode = (flashMode + 1) % 3
                 },
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 val flashIcon = when (flashMode) {
                     0 -> R.drawable.ic_lr_flash_auto
@@ -904,11 +1175,10 @@ fun CameraScreen(
                     painter = painterResource(flashIcon),
                     contentDescription = "Flash",
                     tint = if (flashMode == 1) Color(0xFFFFCC00) else Color.White,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            // Timer Toggle (0s / 2s / 5s / 10s)
             IconButton(
                 onClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -919,17 +1189,16 @@ fun CameraScreen(
                         else -> 0
                     }
                 },
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_lr_timer_self),
                     contentDescription = "Timer",
                     tint = if (timerSeconds > 0) SpectrumBlue else Color.White,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            // Aspect Ratio Switcher (4:3 | 16:9 | 1:1)
             Surface(
                 color = if (aspectRatio != CameraAspectRatio.RATIO_4_3) SpectrumBlue else Color(0xFF262628),
                 shape = RoundedCornerShape(10.dp),
@@ -946,13 +1215,12 @@ fun CameraScreen(
                 Text(
                     text = aspectRatio.label,
                     color = Color.White,
-                    fontSize = 10.5.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                 )
             }
 
-            // Capture Preset Switcher (STD | HDR | 1s | 2s)
             Surface(
                 color = if (capturePreset != CameraCapturePreset.STD) SpectrumBlue else Color(0xFF262628),
                 shape = RoundedCornerShape(10.dp),
@@ -970,25 +1238,55 @@ fun CameraScreen(
                 Text(
                     text = capturePreset.label,
                     color = Color.White,
-                    fontSize = 10.5.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                 )
             }
 
-            // Grid Toggle
             IconButton(
                 onClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     showGrid = !showGrid
                 },
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_lr_grid_segmentation),
                     contentDescription = "Grid",
                     tint = if (showGrid) SpectrumBlue else Color.White,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            // Live Film / Profile Strip Toggle
+            IconButton(
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    showFilmStrip = !showFilmStrip
+                    prefs.edit().putBoolean(KEY_SHOW_FILM_STRIP, showFilmStrip).apply()
+                },
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lr_profiles),
+                    contentDescription = "Film Profiles",
+                    tint = if (showFilmStrip || selectedFilmProfile != CameraFilmProfile.ORIGINAL) SpectrumBlue else Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            // Settings Gear Button
+            IconButton(
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    showSettingsModal = true
+                },
+                modifier = Modifier.size(32.dp)
+            ) {
+                SettingsGearIcon(
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -1002,7 +1300,70 @@ fun CameraScreen(
                 .padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // PRO MODE PARAMETER WHEEL / SLIDER (Appears above pro buttons when selected)
+            // Live Film / Profile Preview Horizontal Strip
+            if (showFilmStrip) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CameraFilmProfile.values().forEach { profile ->
+                        val isSel = profile == selectedFilmProfile
+                        val cm = remember(profile) { filmProfileColorMatrix(profile) }
+                        Surface(
+                            color = if (isSel) Color(0xFF172C46) else Color(0xFF202024),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                width = if (isSel) 1.5.dp else 0.8.dp,
+                                color = if (isSel) SpectrumBlue else Color(0xFF3A3A40)
+                            ),
+                            modifier = Modifier.clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                selectedFilmProfile = profile
+                                prefs.edit().putString(KEY_FILM_PROFILE, profile.label).apply()
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(0xFF4A90E2), Color(0xFFE69D53), Color(0xFF33B864))
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (cm != null) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_profiles),
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = profile.label,
+                                    color = if (isSel) Color.White else Color(0xFFCCCCCC),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // PRO MODE INTERACTIVE WHEEL RULERS & SLIDERS (Appears above pro buttons when selected)
             if (shootMode == CameraShootMode.PRO && activeProTarget != CameraProTarget.NONE) {
                 Surface(
                     color = Color(0xFF1E1E22),
@@ -1026,70 +1387,28 @@ fun CameraScreen(
                             )
                         }
                         CameraProTarget.SEC -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(8.dp),
-                                horizontalArrangement = Arrangement.SpaceAround
-                            ) {
-                                shutterSpeeds.forEachIndexed { idx, speed ->
-                                    val isSel = idx == proShutterIndex
-                                    Text(
-                                        text = speed,
-                                        color = if (isSel) SpectrumBlue else Color(0xFFAAAAAA),
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                        modifier = Modifier.clickable {
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                            proShutterIndex = idx
-                                        }
-                                    )
-                                }
-                            }
+                            CameraWheelRuler(
+                                title = "Shutter Speed",
+                                items = shutterSpeeds,
+                                selectedIndex = proShutterIndex,
+                                onSelect = { proShutterIndex = it }
+                            )
                         }
                         CameraProTarget.ISO -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(8.dp),
-                                horizontalArrangement = Arrangement.SpaceAround
-                            ) {
-                                isoValues.forEachIndexed { idx, iso ->
-                                    val isSel = idx == proIsoIndex
-                                    Text(
-                                        text = iso,
-                                        color = if (isSel) SpectrumBlue else Color(0xFFAAAAAA),
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                        modifier = Modifier.clickable {
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                            proIsoIndex = idx
-                                        }
-                                    )
-                                }
-                            }
+                            CameraWheelRuler(
+                                title = "ISO Sensitivity",
+                                items = isoValues,
+                                selectedIndex = proIsoIndex,
+                                onSelect = { proIsoIndex = it }
+                            )
                         }
                         CameraProTarget.WB -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(8.dp),
-                                horizontalArrangement = Arrangement.SpaceAround
-                            ) {
-                                wbPresets.forEachIndexed { idx, wb ->
-                                    val isSel = idx == proWbIndex
-                                    Text(
-                                        text = wb,
-                                        color = if (isSel) SpectrumBlue else Color(0xFFAAAAAA),
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                        modifier = Modifier.clickable {
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                            proWbIndex = idx
-                                        }
-                                    )
-                                }
-                            }
+                            CameraWheelRuler(
+                                title = "White Balance",
+                                items = wbPresets,
+                                selectedIndex = proWbIndex,
+                                onSelect = { proWbIndex = it }
+                            )
                         }
                         CameraProTarget.FOCUS -> {
                             Column(modifier = Modifier.padding(8.dp)) {
@@ -1167,7 +1486,7 @@ fun CameraScreen(
                 }
             }
 
-            // PRO BUTTONS ROW (EXP | SEC | ISO | WB | FOCUS | RESET) (Screenshot 201435)
+            // PRO BUTTONS ROW (EXP | SEC | ISO | WB | FOCUS | RESET)
             if (shootMode == CameraShootMode.PRO) {
                 Row(
                     modifier = Modifier
@@ -1210,7 +1529,6 @@ fun CameraScreen(
                         }
                     }
 
-                    // Reset Pro button
                     Text(
                         text = "RESET",
                         color = Color(0xFFB0B0B0),
@@ -1274,7 +1592,6 @@ fun CameraScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Exit to gallery button
                 Surface(
                     color = Color(0xFF222224),
                     shape = RoundedCornerShape(6.dp),
@@ -1296,7 +1613,6 @@ fun CameraScreen(
                     }
                 }
 
-                // Authentic Adobe Lightroom Shutter Button (72dp Outer Ring + 56dp Inner Circle)
                 Box(
                     modifier = Modifier
                         .size(76.dp)
@@ -1309,9 +1625,8 @@ fun CameraScreen(
                         drawCircle(
                             color = Color.White,
                             radius = rOuter,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW)
+                            style = Stroke(width = strokeW)
                         )
-                        // Inner trigger solid circle
                         val rInner = rOuter - 8.dp.toPx()
                         drawCircle(
                             color = Color.White,
@@ -1320,7 +1635,6 @@ fun CameraScreen(
                     }
                 }
 
-                // Camera Flip / Lens Switcher
                 IconButton(
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1338,38 +1652,808 @@ fun CameraScreen(
             }
         }
     }
+
+    if (showSettingsModal) {
+        CameraSettingsModalDialog(
+            addCopyrightEnabled = addCopyrightEnabled,
+            onAddCopyrightEnabledChange = {
+                addCopyrightEnabled = it
+                prefs.edit().putBoolean(KEY_ADD_COPYRIGHT, it).apply()
+            },
+            copyrightText = copyrightText,
+            onCopyrightTextChange = {
+                copyrightText = it
+                prefs.edit().putString(KEY_COPYRIGHT_TEXT, it).apply()
+            },
+            geoTagEnabled = geoTagEnabled,
+            onGeoTagEnabledChange = {
+                geoTagEnabled = it
+                prefs.edit().putBoolean(KEY_GEO_TAG, it).apply()
+            },
+            volumeKeysAsShutter = volumeKeysAsShutter,
+            onVolumeKeysAsShutterChange = {
+                volumeKeysAsShutter = it
+                prefs.edit().putBoolean(KEY_VOLUME_SHUTTER, it).apply()
+            },
+            maxScreenBrightness = maxScreenBrightness,
+            onMaxScreenBrightnessChange = {
+                maxScreenBrightness = it
+                prefs.edit().putBoolean(KEY_MAX_BRIGHTNESS, it).apply()
+            },
+            albums = availableAlbums,
+            selectedAlbumId = autoAddAlbumId,
+            onSelectedAlbumIdChange = {
+                autoAddAlbumId = it
+                prefs.edit().putString(KEY_AUTO_ALBUM_ID, it).apply()
+            },
+            onCreateQuickCameraAlbum = {
+                val created = docStore.createAlbum("Camera Captures")
+                availableAlbums = docStore.loadAlbums()
+                autoAddAlbumId = created.id
+                prefs.edit().putString(KEY_AUTO_ALBUM_ID, created.id).apply()
+            },
+            fileNamingTemplate = fileNamingTemplate,
+            onFileNamingTemplateChange = {
+                fileNamingTemplate = it
+                prefs.edit().putString(KEY_FILE_NAMING_TPL, it).apply()
+            },
+            customPrefix = customNamingPrefix,
+            onCustomPrefixChange = {
+                customNamingPrefix = it
+                prefs.edit().putString(KEY_CUSTOM_PREFIX, it).apply()
+            },
+            onDismiss = { showSettingsModal = false }
+        )
+    }
+}
+
+@Composable
+private fun CameraWheelRuler(
+    title: String,
+    items: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
+    val maxCharLen = remember(items) { items.maxOfOrNull { it.length } ?: 4 }
+    val itemWidthDp = if (maxCharLen > 6) 80.dp else 62.dp
+    val itemWidthPx = with(density) { itemWidthDp.toPx() }
+    val selectedIdxState = rememberUpdatedState(selectedIndex)
+    val onSelectState = rememberUpdatedState(onSelect)
+
+    // Scroll to selectedIndex when changed programmatically (tap / RESET)
+    LaunchedEffect(selectedIndex, itemWidthPx) {
+        if (!scrollState.isScrollInProgress) {
+            val targetPx = (selectedIndex * itemWidthPx).roundToInt()
+            if (abs(scrollState.value - targetPx) > 2) {
+                scrollState.animateScrollTo(targetPx)
+            }
+        }
+    }
+
+    // Track drag/fling and snap nearest item to centered active indicator
+    LaunchedEffect(scrollState, itemWidthPx) {
+        var wasScrolling = false
+        snapshotFlow { scrollState.value to scrollState.isScrollInProgress }
+            .collect { (scrollVal, inProgress) ->
+                val nearest = (scrollVal / itemWidthPx).roundToInt().coerceIn(0, items.lastIndex)
+                if (inProgress) {
+                    wasScrolling = true
+                    if (nearest != selectedIdxState.value) {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onSelectState.value.invoke(nearest)
+                    }
+                } else if (wasScrolling) {
+                    wasScrolling = false
+                    if (nearest != selectedIdxState.value) {
+                        onSelectState.value.invoke(nearest)
+                    }
+                    val targetPx = (nearest * itemWidthPx).roundToInt()
+                    if (abs(scrollVal - targetPx) > 1) {
+                        scrollState.animateScrollTo(targetPx)
+                    }
+                }
+            }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title.uppercase(Locale.US),
+                color = SpectrumTextSecondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp
+            )
+            Text(
+                text = items.getOrElse(selectedIndex) { "" },
+                color = SpectrumBlue,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            val sidePadding = ((maxWidth - itemWidthDp) / 2f).coerceAtLeast(0.dp)
+            val totalRulerWidth = itemWidthDp * items.size + sidePadding * 2f
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .horizontalScroll(scrollState)
+            ) {
+                Column(
+                    modifier = Modifier.width(totalRulerWidth)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = sidePadding),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items.forEachIndexed { idx, label ->
+                            val isSel = idx == selectedIndex
+                            Box(
+                                modifier = Modifier
+                                    .width(itemWidthDp)
+                                    .height(26.dp)
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        onSelect(idx)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSel) Color.White else Color(0xFF8E8E96),
+                                    fontSize = if (isSel) 12.5.sp else 11.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+
+                    // Tick-mark Ruler Canvas
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(18.dp)
+                    ) {
+                        val sidePadPx = sidePadding.toPx()
+                        val subDivs = 4
+                        val yBottom = size.height
+                        for (i in items.indices) {
+                            val centerX = sidePadPx + (i + 0.5f) * itemWidthPx
+                            val isSel = i == selectedIndex
+                            drawLine(
+                                color = if (isSel) SpectrumBlue else Color(0xFF9C9CA4),
+                                start = Offset(centerX, yBottom - 12.dp.toPx()),
+                                end = Offset(centerX, yBottom),
+                                strokeWidth = if (isSel) 2.dp.toPx() else 1.4.dp.toPx()
+                            )
+                            if (i < items.lastIndex) {
+                                for (sub in 1 until subDivs) {
+                                    val subX = centerX + (itemWidthPx * sub / subDivs.toFloat())
+                                    drawLine(
+                                        color = Color(0xFF56565E),
+                                        start = Offset(subX, yBottom - 6.dp.toPx()),
+                                        end = Offset(subX, yBottom),
+                                        strokeWidth = 1.dp.toPx()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Centered Active Indicator Needle & Triangle
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .width(14.dp)
+                    .fillMaxHeight()
+            ) {
+                val cx = size.width / 2f
+                val tri = Path().apply {
+                    moveTo(cx - 4.dp.toPx(), 0f)
+                    lineTo(cx + 4.dp.toPx(), 0f)
+                    lineTo(cx, 5.dp.toPx())
+                    close()
+                }
+                drawPath(tri, color = SpectrumBlue)
+                drawLine(
+                    color = SpectrumBlue,
+                    start = Offset(cx, size.height - 16.dp.toPx()),
+                    end = Offset(cx, size.height),
+                    strokeWidth = 2.dp.toPx()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGearIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val rOuter = size.minDimension * 0.44f
+        val rInner = size.minDimension * 0.28f
+        val toothLen = size.minDimension * 0.14f
+        val strokeW = (size.minDimension * 0.11f).coerceAtLeast(1.5f)
+        drawCircle(
+            color = tint,
+            radius = rInner,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeW)
+        )
+        for (i in 0 until 8) {
+            val angle = Math.toRadians((i * 45).toDouble())
+            val sx = cx + ((rOuter - toothLen) * cos(angle)).toFloat()
+            val sy = cy + ((rOuter - toothLen) * sin(angle)).toFloat()
+            val ex = cx + (rOuter * cos(angle)).toFloat()
+            val ey = cy + (rOuter * sin(angle)).toFloat()
+            drawLine(color = tint, start = Offset(sx, sy), end = Offset(ex, ey), strokeWidth = strokeW)
+        }
+    }
+}
+
+@Composable
+private fun CameraSettingsModalDialog(
+    addCopyrightEnabled: Boolean,
+    onAddCopyrightEnabledChange: (Boolean) -> Unit,
+    copyrightText: String,
+    onCopyrightTextChange: (String) -> Unit,
+    geoTagEnabled: Boolean,
+    onGeoTagEnabledChange: (Boolean) -> Unit,
+    volumeKeysAsShutter: Boolean,
+    onVolumeKeysAsShutterChange: (Boolean) -> Unit,
+    maxScreenBrightness: Boolean,
+    onMaxScreenBrightnessChange: (Boolean) -> Unit,
+    albums: List<LibraryAlbum>,
+    selectedAlbumId: String,
+    onSelectedAlbumIdChange: (String) -> Unit,
+    onCreateQuickCameraAlbum: () -> Unit,
+    fileNamingTemplate: String,
+    onFileNamingTemplateChange: (String) -> Unit,
+    customPrefix: String,
+    onCustomPrefixChange: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var albumMenuExpanded by remember { mutableStateOf(false) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = Color(0xFF1E1E22),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, SpectrumBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Camera Settings",
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_close),
+                            contentDescription = "Close",
+                            tint = SpectrumTextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = SpectrumBorder)
+
+                CameraSettingsSwitchRow(
+                    title = "Add Copyright",
+                    subtitle = "Embeds copyright & artist EXIF on capture",
+                    checked = addCopyrightEnabled,
+                    onCheckedChange = onAddCopyrightEnabledChange
+                )
+                if (addCopyrightEnabled) {
+                    OutlinedTextField(
+                        value = copyrightText,
+                        onValueChange = onCopyrightTextChange,
+                        label = { Text("Copyright notice (e.g. © 2026 Studio)", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = SpectrumBlue,
+                            unfocusedBorderColor = SpectrumBorder,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        )
+                    )
+                }
+
+                CameraSettingsSwitchRow(
+                    title = "Geo-tag Photos",
+                    subtitle = "Include device GPS coordinates when available",
+                    checked = geoTagEnabled,
+                    onCheckedChange = onGeoTagEnabledChange
+                )
+
+                CameraSettingsSwitchRow(
+                    title = "Volume Keys as Shutter",
+                    subtitle = "Capture photo using Volume Up / Down",
+                    checked = volumeKeysAsShutter,
+                    onCheckedChange = onVolumeKeysAsShutterChange
+                )
+
+                CameraSettingsSwitchRow(
+                    title = "Max Screen Brightness",
+                    subtitle = "Boost display brightness while framing shots",
+                    checked = maxScreenBrightness,
+                    onCheckedChange = onMaxScreenBrightnessChange
+                )
+
+                HorizontalDivider(color = SpectrumBorder)
+
+                // Auto-Add to Album Picker
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "AUTO-ADD TO ALBUM",
+                        color = SpectrumTextSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp
+                    )
+                    val activeAlbumName = albums.firstOrNull { it.id == selectedAlbumId }?.name ?: "None"
+                    Box {
+                        Surface(
+                            color = Color(0xFF28282E),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, SpectrumBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { albumMenuExpanded = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(activeAlbumName, color = Color.White, fontSize = 13.sp)
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_chevron_down),
+                                    contentDescription = null,
+                                    tint = SpectrumTextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = albumMenuExpanded,
+                            onDismissRequest = { albumMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("None") },
+                                onClick = {
+                                    onSelectedAlbumIdChange("")
+                                    albumMenuExpanded = false
+                                }
+                            )
+                            albums.forEach { album ->
+                                DropdownMenuItem(
+                                    text = { Text(album.name) },
+                                    onClick = {
+                                        onSelectedAlbumIdChange(album.id)
+                                        albumMenuExpanded = false
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("+ Create 'Camera Captures' Album", color = SpectrumBlue) },
+                                onClick = {
+                                    onCreateQuickCameraAlbum()
+                                    albumMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // File Naming Template
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "FILE NAMING TEMPLATE",
+                        color = SpectrumTextSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp
+                    )
+                    listOf("LR_CAP_YYYYMMDD", "IMG_YYYYMMDD", "Custom Prefix").forEach { tpl ->
+                        val isSel = fileNamingTemplate == tpl
+                        Surface(
+                            color = if (isSel) Color(0xFF172C46) else Color(0xFF26262C),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (isSel) SpectrumBlue else SpectrumBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onFileNamingTemplateChange(tpl) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(tpl, color = Color.White, fontSize = 12.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal)
+                                if (isSel) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lr_select_checkmark),
+                                        contentDescription = null,
+                                        tint = SpectrumBlue,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (fileNamingTemplate == "Custom Prefix") {
+                        OutlinedTextField(
+                            value = customPrefix,
+                            onValueChange = onCustomPrefixChange,
+                            label = { Text("Custom Filename Prefix", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = SpectrumBlue,
+                                unfocusedBorderColor = SpectrumBorder,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            )
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue, contentColor = Color.White),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraSettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = SpectrumTextSecondary, fontSize = 11.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+        )
+    }
+}
+
+private fun filmProfileColorMatrix(profile: CameraFilmProfile): ColorMatrix? {
+    return when (profile) {
+        CameraFilmProfile.ORIGINAL -> null
+        CameraFilmProfile.HIGH_CONTRAST -> {
+            val scale = 1.32f
+            val trans = 128f * (1f - scale)
+            ColorMatrix(
+                floatArrayOf(
+                    scale, 0f, 0f, 0f, trans,
+                    0f, scale, 0f, 0f, trans,
+                    0f, 0f, scale, 0f, trans,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        }
+        CameraFilmProfile.FLAT -> {
+            val sat = ColorMatrix().apply { setSaturation(0.84f) }
+            val scale = 0.78f
+            val trans = 28f
+            val tone = ColorMatrix(
+                floatArrayOf(
+                    scale, 0f, 0f, 0f, trans,
+                    0f, scale, 0f, 0f, trans,
+                    0f, 0f, scale, 0f, trans,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            sat.postConcat(tone)
+            sat
+        }
+        CameraFilmProfile.WARM -> {
+            val sat = ColorMatrix().apply { setSaturation(1.08f) }
+            val tone = ColorMatrix(
+                floatArrayOf(
+                    1.12f, 0f, 0f, 0f, 6f,
+                    0f, 1.03f, 0f, 0f, 2f,
+                    0f, 0f, 0.88f, 0f, -4f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            sat.postConcat(tone)
+            sat
+        }
+        CameraFilmProfile.BW -> {
+            val sat = ColorMatrix().apply { setSaturation(0f) }
+            val scale = 1.18f
+            val trans = 128f * (1f - scale)
+            val tone = ColorMatrix(
+                floatArrayOf(
+                    scale, 0f, 0f, 0f, trans,
+                    0f, scale, 0f, 0f, trans,
+                    0f, 0f, scale, 0f, trans,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            sat.postConcat(tone)
+            sat
+        }
+        CameraFilmProfile.FILM -> {
+            val sat = ColorMatrix().apply { setSaturation(0.90f) }
+            val tone = ColorMatrix(
+                floatArrayOf(
+                    1.08f, 0f, 0f, 0f, 8f,
+                    0f, 1.05f, 0f, 0f, 6f,
+                    0f, 0f, 0.96f, 0f, 10f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            sat.postConcat(tone)
+            sat
+        }
+        CameraFilmProfile.VIVID -> {
+            val sat = ColorMatrix().apply { setSaturation(1.38f) }
+            val scale = 1.12f
+            val trans = 128f * (1f - scale)
+            val tone = ColorMatrix(
+                floatArrayOf(
+                    scale, 0f, 0f, 0f, trans,
+                    0f, scale, 0f, 0f, trans,
+                    0f, 0f, scale, 0f, trans,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            sat.postConcat(tone)
+            sat
+        }
+    }
+}
+
+private fun buildRecipeForFilmProfile(profile: CameraFilmProfile, assetId: String): EditRecipe {
+    return when (profile) {
+        CameraFilmProfile.ORIGINAL -> EditRecipe(assetId = assetId, profile = profile.lrProfileName)
+        CameraFilmProfile.HIGH_CONTRAST -> EditRecipe(
+            assetId = assetId,
+            profile = profile.lrProfileName,
+            basic = BasicAdjustments(contrast = 35f, highlights = -12f, blacks = -10f)
+        )
+        CameraFilmProfile.FLAT -> EditRecipe(
+            assetId = assetId,
+            profile = profile.lrProfileName,
+            basic = BasicAdjustments(contrast = -24f, shadows = 22f, blacks = 18f, saturation = -15f)
+        )
+        CameraFilmProfile.WARM -> EditRecipe(
+            assetId = assetId,
+            profile = profile.lrProfileName,
+            basic = BasicAdjustments(temperature = 6450f, tint = 6f, vibrance = 12f)
+        )
+        CameraFilmProfile.BW -> EditRecipe(
+            assetId = assetId,
+            profile = profile.lrProfileName,
+            isBlackAndWhite = true,
+            basic = BasicAdjustments(contrast = 20f, saturation = -100f, vibrance = -100f)
+        )
+        CameraFilmProfile.FILM -> EditRecipe(
+            assetId = assetId,
+            profile = profile.lrProfileName,
+            basic = BasicAdjustments(contrast = 10f, blacks = 16f, saturation = -10f),
+            effects = EffectsAdjustments(grainAmount = 20f, grainSize = 28f),
+            colorGrading = ColorGrading(
+                shadows = ColorGradingWheel(hue = 215f, saturation = 16f),
+                highlights = ColorGradingWheel(hue = 42f, saturation = 18f)
+            )
+        )
+        CameraFilmProfile.VIVID -> EditRecipe(
+            assetId = assetId,
+            profile = profile.lrProfileName,
+            basic = BasicAdjustments(contrast = 15f, vibrance = 35f, saturation = 18f)
+        )
+    }.syncLegacyFields()
+}
+
+private fun applyFilmProfileToBitmap(src: Bitmap, profile: CameraFilmProfile): Bitmap {
+    val cm = filmProfileColorMatrix(profile) ?: return src
+    val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(out)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        colorFilter = ColorMatrixColorFilter(cm)
+    }
+    canvas.drawBitmap(src, 0f, 0f, paint)
+    return out
+}
+
+private fun resolveCaptureFilename(
+    defaultPrefix: String,
+    template: String,
+    customPrefix: String,
+    stamp: String,
+    ext: String
+): String {
+    val sanitizedPrefix = when (template) {
+        "IMG_YYYYMMDD" -> "IMG"
+        "Custom Prefix" -> customPrefix.trim().ifBlank { "CL" }.replace(Regex("[/\\\\:*?\"<>|\\s]+"), "_")
+        else -> defaultPrefix
+    }
+    val sep = if (sanitizedPrefix.endsWith("_") || sanitizedPrefix.endsWith("-")) "" else "_"
+    return "$sanitizedPrefix$sep$stamp.$ext"
+}
+
+private fun resolveLastKnownLocation(context: Context): Location? {
+    val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (!hasFine && !hasCoarse) return null
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    val providers = buildList {
+        if (hasFine) add(LocationManager.GPS_PROVIDER)
+        add(LocationManager.NETWORK_PROVIDER)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(LocationManager.FUSED_PROVIDER)
+    }
+    var best: Location? = null
+    for (p in providers) {
+        val loc = runCatching { lm.getLastKnownLocation(p) }.getOrNull() ?: continue
+        if (best == null || loc.time > best.time) best = loc
+    }
+    return best
+}
+
+private fun applyAspectProfileAndMetadataToJpegBytes(
+    context: Context,
+    bytes: ByteArray,
+    aspectRatio: CameraAspectRatio,
+    filmProfile: CameraFilmProfile,
+    copyrightText: String?,
+    geoTagEnabled: Boolean
+): ByteArray {
+    val needsPixelTransform = aspectRatio != CameraAspectRatio.RATIO_4_3 || filmProfile != CameraFilmProfile.ORIGINAL
+    val encodedBytes = if (!needsPixelTransform) {
+        bytes
+    } else {
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+        val cropped = cropBitmapToAspectRatio(bmp, aspectRatio)
+        val graded = applyFilmProfileToBitmap(cropped, filmProfile)
+        val out = ByteArrayOutputStream()
+        graded.compress(Bitmap.CompressFormat.JPEG, 94, out)
+        if (graded !== cropped && !graded.isRecycled) graded.recycle()
+        if (cropped !== bmp && !cropped.isRecycled) cropped.recycle()
+        if (!bmp.isRecycled) bmp.recycle()
+        out.toByteArray()
+    }
+    return injectCaptureExif(
+        context = context,
+        jpegBytes = encodedBytes,
+        sourceBytes = if (needsPixelTransform) bytes else null,
+        copyrightText = copyrightText,
+        geoTagEnabled = geoTagEnabled
+    )
+}
+
+private fun injectCaptureExif(
+    context: Context,
+    jpegBytes: ByteArray,
+    sourceBytes: ByteArray?,
+    copyrightText: String?,
+    geoTagEnabled: Boolean
+): ByteArray {
+    val needsExifTouch = !copyrightText.isNullOrBlank() || !geoTagEnabled || sourceBytes != null || geoTagEnabled
+    if (!needsExifTouch) return jpegBytes
+    return runCatching {
+        val tempFile = File.createTempFile("cam_exif_", ".jpg", context.cacheDir)
+        try {
+            tempFile.writeBytes(jpegBytes)
+            val targetExif = ExifInterface(tempFile.absolutePath)
+            if (sourceBytes != null) {
+                val srcExif = ByteArrayInputStream(sourceBytes).use { ExifInterface(it) }
+                ExportMetadataWriter.copyExifTags(srcExif, targetExif, stripLocationInfo = !geoTagEnabled)
+                srcExif.getAttribute(ExifInterface.TAG_ORIENTATION)?.let {
+                    targetExif.setAttribute(ExifInterface.TAG_ORIENTATION, it)
+                }
+            }
+            if (!copyrightText.isNullOrBlank()) {
+                targetExif.setAttribute(ExifInterface.TAG_COPYRIGHT, copyrightText)
+                targetExif.setAttribute(ExifInterface.TAG_ARTIST, copyrightText)
+            }
+            if (geoTagEnabled) {
+                resolveLastKnownLocation(context)?.let { loc ->
+                    targetExif.setGpsInfo(loc)
+                }
+            } else {
+                listOf(
+                    ExifInterface.TAG_GPS_LATITUDE,
+                    ExifInterface.TAG_GPS_LATITUDE_REF,
+                    ExifInterface.TAG_GPS_LONGITUDE,
+                    ExifInterface.TAG_GPS_LONGITUDE_REF,
+                    ExifInterface.TAG_GPS_ALTITUDE,
+                    ExifInterface.TAG_GPS_ALTITUDE_REF
+                ).forEach { targetExif.setAttribute(it, null) }
+            }
+            targetExif.saveAttributes()
+            tempFile.readBytes()
+        } finally {
+            runCatching { tempFile.delete() }
+        }
+    }.getOrDefault(jpegBytes)
 }
 
 private fun decodeDownscaledCapture(bytes: ByteArray): Bitmap? {
-    val opts = android.graphics.BitmapFactory.Options().apply {
+    val opts = BitmapFactory.Options().apply {
         inJustDecodeBounds = true
     }
-    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     val maxDim = maxOf(opts.outWidth, opts.outHeight)
     var sample = 1
     while (maxDim / sample > 2048) sample *= 2
-    val decOpts = android.graphics.BitmapFactory.Options().apply {
+    val decOpts = BitmapFactory.Options().apply {
         inSampleSize = sample
     }
-    return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decOpts)
-}
-
-private fun applyAspectRatioCropToJpegBytes(bytes: ByteArray, aspectRatio: CameraAspectRatio): ByteArray {
-    if (aspectRatio == CameraAspectRatio.RATIO_4_3) return bytes
-    val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
-    val cropped = cropBitmapToAspectRatio(bmp, aspectRatio)
-    if (cropped === bmp) {
-        bmp.recycle()
-        return bytes
-    }
-    val out = java.io.ByteArrayOutputStream()
-    cropped.compress(Bitmap.CompressFormat.JPEG, 94, out)
-    cropped.recycle()
-    bmp.recycle()
-    return out.toByteArray()
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decOpts)
 }
 
 private fun cropBitmapToAspectRatio(src: Bitmap, aspectRatio: CameraAspectRatio): Bitmap {
+    if (aspectRatio == CameraAspectRatio.RATIO_4_3) return src
     val w = src.width
     val h = src.height
     if (w <= 2 || h <= 2) return src
@@ -1391,35 +2475,160 @@ private fun cropBitmapToAspectRatio(src: Bitmap, aspectRatio: CameraAspectRatio)
     return Bitmap.createBitmap(src, x0, y0, cropW, cropH)
 }
 
+private fun computeLuminanceArray(pixels: IntArray): FloatArray {
+    return FloatArray(pixels.size) { i ->
+        val c = pixels[i]
+        val r = (c shr 16) and 0xFF
+        val g = (c shr 8) and 0xFF
+        val b = c and 0xFF
+        0.299f * r + 0.587f * g + 0.114f * b
+    }
+}
+
+/**
+ * Fast gain-normalized translational luminance alignment within [-maxShift..+maxShift] px
+ * against the reference middle exposure frame so handheld captures align before fusion.
+ */
+private fun findTranslationalShift(
+    refLum: FloatArray,
+    curLum: FloatArray,
+    w: Int,
+    h: Int,
+    maxShift: Int = 8
+): Pair<Int, Int> {
+    if (w < maxShift * 4 || h < maxShift * 4) return 0 to 0
+    val xStart = (w * 0.12f).toInt().coerceAtLeast(maxShift)
+    val xEnd = (w * 0.88f).toInt().coerceAtMost(w - maxShift - 1)
+    val yStart = (h * 0.12f).toInt().coerceAtLeast(maxShift)
+    val yEnd = (h * 0.88f).toInt().coerceAtMost(h - maxShift - 1)
+    if (xEnd <= xStart || yEnd <= yStart) return 0 to 0
+
+    val stepX = ((xEnd - xStart) / 40).coerceAtLeast(1)
+    val stepY = ((yEnd - yStart) / 40).coerceAtLeast(1)
+
+    var refSum = 0.0
+    var curSum = 0.0
+    var sampleCount = 0
+    var sy = yStart
+    while (sy <= yEnd) {
+        val row = sy * w
+        var sx = xStart
+        while (sx <= xEnd) {
+            refSum += refLum[row + sx]
+            curSum += curLum[row + sx]
+            sampleCount++
+            sx += stepX
+        }
+        sy += stepY
+    }
+    if (sampleCount == 0) return 0 to 0
+    val gainScale = (refSum / curSum.coerceAtLeast(1.0)).toFloat().coerceIn(0.25f, 4.0f)
+
+    var bestDx = 0
+    var bestDy = 0
+    var bestSad = Float.MAX_VALUE
+
+    for (dy in -maxShift..maxShift) {
+        for (dx in -maxShift..maxShift) {
+            var sad = 0f
+            var y = yStart
+            while (y <= yEnd) {
+                val refRow = y * w
+                val curRow = (y + dy) * w
+                var x = xStart
+                while (x <= xEnd) {
+                    val diff = abs(curLum[curRow + x + dx] * gainScale - refLum[refRow + x])
+                    sad += diff
+                    x += stepX
+                }
+                y += stepY
+            }
+            if (sad < bestSad) {
+                bestSad = sad
+                bestDx = dx
+                bestDy = dy
+            }
+        }
+    }
+    return bestDx to bestDy
+}
+
 private fun fuseHdrBracketBitmaps(frames: List<Bitmap>): Bitmap {
     if (frames.size == 1) return frames.first().copy(Bitmap.Config.ARGB_8888, false)
-    val ref = frames.first()
+    val refIdx = frames.size / 2
+    val ref = frames[refIdx]
     val w = ref.width
     val h = ref.height
     val count = w * h
+
+    val refPx = IntArray(count)
+    ref.getPixels(refPx, 0, w, 0, 0, w, h)
+    val refLum = computeLuminanceArray(refPx)
+    val refMean = (refLum.average().toFloat()).coerceAtLeast(1f)
+
     val sumR = FloatArray(count)
     val sumG = FloatArray(count)
     val sumB = FloatArray(count)
     val sumW = FloatArray(count)
     val rowPx = IntArray(count)
-    for (bmp in frames) {
-        val aligned = if (bmp.width != w || bmp.height != h) Bitmap.createScaledBitmap(bmp, w, h, true) else bmp
-        aligned.getPixels(rowPx, 0, w, 0, 0, w, h)
-        for (i in 0 until count) {
-            val c = rowPx[i]
-            val r = ((c shr 16) and 0xFF) / 255f
-            val g = ((c shr 8) and 0xFF) / 255f
-            val b = (c and 0xFF) / 255f
-            val lum = 0.299f * r + 0.587f * g + 0.114f * b
-            val diff = (lum - 0.5f) / 0.24f
-            val wt = kotlin.math.exp((-0.5f * diff * diff).toDouble()).toFloat().coerceAtLeast(0.02f)
-            sumR[i] += r * wt
-            sumG[i] += g * wt
-            sumB[i] += b * wt
-            sumW[i] += wt
+
+    for ((idx, bmp) in frames.withIndex()) {
+        val framePx: IntArray
+        val dx: Int
+        val dy: Int
+        val gainScale: Float
+        if (idx == refIdx) {
+            framePx = refPx
+            dx = 0
+            dy = 0
+            gainScale = 1f
+        } else {
+            val resized = if (bmp.width != w || bmp.height != h) Bitmap.createScaledBitmap(bmp, w, h, true) else bmp
+            resized.getPixels(rowPx, 0, w, 0, 0, w, h)
+            if (resized !== bmp && !resized.isRecycled) resized.recycle()
+            val curLum = computeLuminanceArray(rowPx)
+            val shift = findTranslationalShift(refLum, curLum, w, h, maxShift = 8)
+            dx = shift.first
+            dy = shift.second
+            val curMean = (curLum.average().toFloat()).coerceAtLeast(1f)
+            gainScale = (refMean / curMean).coerceIn(0.25f, 4.0f)
+            framePx = rowPx
         }
-        if (aligned !== bmp && !aligned.isRecycled) aligned.recycle()
+
+        for (y in 0 until h) {
+            val sy = (y + dy).coerceIn(0, h - 1)
+            val dstRow = y * w
+            val srcRow = sy * w
+            for (x in 0 until w) {
+                val sx = (x + dx).coerceIn(0, w - 1)
+                val i = dstRow + x
+                val c = framePx[srcRow + sx]
+                val r = ((c shr 16) and 0xFF) / 255f
+                val g = ((c shr 8) and 0xFF) / 255f
+                val b = (c and 0xFF) / 255f
+                val lum = 0.299f * r + 0.587f * g + 0.114f * b
+                val diff = (lum - 0.5f) / 0.24f
+                var wt = kotlin.math.exp((-0.5f * diff * diff).toDouble()).toFloat().coerceAtLeast(0.02f)
+
+                // De-ghosting penalty when aligned mid-tone luminance diverges strongly from middle reference
+                if (idx != refIdx) {
+                    val refL = refLum[i] / 255f
+                    if (refL in 0.08f..0.92f && lum in 0.08f..0.92f) {
+                        val normDelta = abs((lum * gainScale) - refL)
+                        if (normDelta > 0.22f) {
+                            wt *= 0.15f
+                        }
+                    }
+                }
+
+                sumR[i] += r * wt
+                sumG[i] += g * wt
+                sumB[i] += b * wt
+                sumW[i] += wt
+            }
+        }
     }
+
     val out = IntArray(count)
     for (i in 0 until count) {
         val inv = 1f / sumW[i].coerceAtLeast(1e-4f)
@@ -1433,25 +2642,55 @@ private fun fuseHdrBracketBitmaps(frames: List<Bitmap>): Bitmap {
 
 private fun blendLongExposureBitmaps(frames: List<Bitmap>): Bitmap {
     if (frames.size == 1) return frames.first().copy(Bitmap.Config.ARGB_8888, false)
-    val ref = frames.first()
+    val refIdx = frames.size / 2
+    val ref = frames[refIdx]
     val w = ref.width
     val h = ref.height
     val count = w * h
+
+    val refPx = IntArray(count)
+    ref.getPixels(refPx, 0, w, 0, 0, w, h)
+    val refLum = computeLuminanceArray(refPx)
+
     val accR = IntArray(count)
     val accG = IntArray(count)
     val accB = IntArray(count)
     val rowPx = IntArray(count)
-    for (bmp in frames) {
-        val aligned = if (bmp.width != w || bmp.height != h) Bitmap.createScaledBitmap(bmp, w, h, true) else bmp
-        aligned.getPixels(rowPx, 0, w, 0, 0, w, h)
-        for (i in 0 until count) {
-            val c = rowPx[i]
-            accR[i] += (c shr 16) and 0xFF
-            accG[i] += (c shr 8) and 0xFF
-            accB[i] += c and 0xFF
+
+    for ((idx, bmp) in frames.withIndex()) {
+        val framePx: IntArray
+        val dx: Int
+        val dy: Int
+        if (idx == refIdx) {
+            framePx = refPx
+            dx = 0
+            dy = 0
+        } else {
+            val resized = if (bmp.width != w || bmp.height != h) Bitmap.createScaledBitmap(bmp, w, h, true) else bmp
+            resized.getPixels(rowPx, 0, w, 0, 0, w, h)
+            if (resized !== bmp && !resized.isRecycled) resized.recycle()
+            val curLum = computeLuminanceArray(rowPx)
+            val shift = findTranslationalShift(refLum, curLum, w, h, maxShift = 8)
+            dx = shift.first
+            dy = shift.second
+            framePx = rowPx
         }
-        if (aligned !== bmp && !aligned.isRecycled) aligned.recycle()
+
+        for (y in 0 until h) {
+            val sy = (y + dy).coerceIn(0, h - 1)
+            val dstRow = y * w
+            val srcRow = sy * w
+            for (x in 0 until w) {
+                val sx = (x + dx).coerceIn(0, w - 1)
+                val i = dstRow + x
+                val c = framePx[srcRow + sx]
+                accR[i] += (c shr 16) and 0xFF
+                accG[i] += (c shr 8) and 0xFF
+                accB[i] += c and 0xFF
+            }
+        }
     }
+
     val n = frames.size.coerceAtLeast(1)
     val out = IntArray(count)
     for (i in 0 until count) {

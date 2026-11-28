@@ -6,21 +6,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cleanlr.R
 import com.cleanlr.ai.DiscoveredLanServer
 import com.cleanlr.ai.ModelRuntimeState
 import com.cleanlr.ai.ModelStatus
@@ -106,7 +102,7 @@ fun ModelManagerBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.Memory, contentDescription = null, tint = Color(0xFF4CD964), modifier = Modifier.size(16.dp))
+                            Icon(painter = painterResource(R.drawable.ic_lr_ai_edit_status), contentDescription = null, tint = Color(0xFF4CD964), modifier = Modifier.size(16.dp))
                             val bundledMb = storageSummary.bundledAssetsBytes / (1024 * 1024)
                             Text(
                                 text = "Bundled Offline Suite: ${storageSummary.bundledCount}/7 Ready (${bundledMb} MB STORED)",
@@ -164,7 +160,7 @@ fun ModelManagerBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.Wifi, contentDescription = null, tint = SpectrumBlue, modifier = Modifier.size(18.dp))
+                            Icon(painter = painterResource(R.drawable.ic_lr_cloud_filled), contentDescription = null, tint = SpectrumBlue, modifier = Modifier.size(18.dp))
                             Column {
                                 Text("Optional Desktop LAN Bridge (_cleanlr-ai._tcp.)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Offload ultra-res FLUX.2 Klein 4B GGUF to local PC (optional)", color = Color(0xFFB0C4DE), fontSize = 10.sp)
@@ -294,22 +290,22 @@ fun ModelManagerBottomSheet(
                                 when (item.status) {
                                     ModelStatus.BUNDLED_READY -> {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF4CD964), modifier = Modifier.size(16.dp))
+                                            Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = null, tint = Color(0xFF4CD964), modifier = Modifier.size(16.dp))
                                             Text("BUNDLED_READY (Offline)", color = Color(0xFF4CD964), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         }
                                         TextButton(onClick = { onImportLocalModel(spec.id) }) {
-                                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = Color(0xFFB0B0B8), modifier = Modifier.size(14.dp))
+                                            Icon(painter = painterResource(R.drawable.ic_lr_folder), contentDescription = null, tint = Color(0xFFB0B0B8), modifier = Modifier.size(14.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text("Override", color = Color(0xFFB0B0B8), fontSize = 10.sp)
                                         }
                                     }
                                     ModelStatus.INSTALLED -> {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF38A9FF), modifier = Modifier.size(16.dp))
+                                            Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = null, tint = Color(0xFF38A9FF), modifier = Modifier.size(16.dp))
                                             Text("Custom Local Override", color = Color(0xFF38A9FF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         }
                                         TextButton(onClick = { onDeleteModel(spec.id) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(14.dp))
+                                            Icon(painter = painterResource(R.drawable.ic_lr_mask_delete), contentDescription = null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(14.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text("Revert to Bundled", color = Color(0xFFFF6B6B), fontSize = 10.sp)
                                         }

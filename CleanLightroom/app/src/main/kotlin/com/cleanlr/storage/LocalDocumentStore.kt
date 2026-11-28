@@ -5,18 +5,61 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+
+@Serializable
+data class LibraryFolder(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class LibraryAlbum(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val folderId: String? = null,
+    val photoUriStrings: List<String> = emptyList(),
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class VirtualCopyRecord(
+    val id: String = UUID.randomUUID().toString(),
+    val sourceUriString: String,
+    val copyName: String,
+    val recipeKey: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
 
 /**
  * Task T7: Tier 2 Local Document Store
  *
- * Implements persistent JSON Delta storage for non-destructive edit recipes.
- * Thread-safe concurrent storage supporting fast reads/writes without blocking UI thread.
+ * Implements persistent JSON Delta storage for non-destructive edit recipes,
+ * named versions, retouched plates, folders/albums, and virtual copies.
  */
 class LocalDocumentStore(private val context: android.content.Context? = null) {
+
+    companion object {
+        private const val PREF_ACTIVE_COPIES = "cleanlr_virtual_copy_bindings"
+
+        fun recipeKeyForUri(uriString: String): String {
+            return try {
+                val md = MessageDigest.getInstance("MD5")
+                val bytes = md.digest(uriString.toByteArray())
+                "photo_" + bytes.joinToString("") { "%02x".format(it) }
+            } catch (_: Exception) {
+                "photo_" + uriString.hashCode().toUInt().toString(16)
+            }
+        }
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -25,41 +68,86 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
 
     private val storage = ConcurrentHashMap<String, String>()
     private val timestampMap = ConcurrentHashMap<String, Long>()
+    private val activeCopyBindings = ConcurrentHashMap<String, String>()
+    private val inMemoryFolders = CopyOnWriteArrayList<LibraryFolder>()
+    private val inMemoryAlbums = CopyOnWriteArrayList<LibraryAlbum>()
+    private val inMemoryVirtualCopies = CopyOnWriteArrayList<VirtualCopyRecord>()
+
+    fun setActiveCopyRecipeKey(baseAssetKey: String, copyRecipeKey: String?) {
+        if (copyRecipeKey == null) {
+            activeCopyBindings.remove(baseAssetKey)
+        } else {
+            activeCopyBindings[baseAssetKey] = copyRecipeKey
+        }
+        context?.let { ctx ->
+            try {
+                val prefs = ctx.getSharedPreferences(PREF_ACTIVE_COPIES, android.content.Context.MODE_PRIVATE)
+                prefs.edit().apply {
+                    if (copyRecipeKey == null) remove(baseAssetKey)
+                    else putString(baseAssetKey, copyRecipeKey)
+                }.apply()
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun getActiveCopyRecipeKey(baseAssetKey: String): String? {
+        activeCopyBindings[baseAssetKey]?.let { return it }
+        val ctx = context ?: return null
+        return try {
+            val prefs = ctx.getSharedPreferences(PREF_ACTIVE_COPIES, android.content.Context.MODE_PRIVATE)
+            prefs.getString(baseAssetKey, null)?.also { activeCopyBindings[baseAssetKey] = it }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveTargetRecipeKey(assetId: String): String =
+        getActiveCopyRecipeKey(assetId) ?: assetId
 
     fun saveRecipe(assetId: String, recipe: EditRecipe): Boolean {
+        val targetKey = resolveTargetRecipeKey(assetId)
+        return saveRecipeDirect(targetKey, recipe)
+    }
+
+    fun saveRecipeDirect(targetKey: String, recipe: EditRecipe): Boolean {
         return try {
             val serialized = json.encodeToString(recipe)
-            storage[assetId] = serialized
-            timestampMap[assetId] = System.currentTimeMillis()
+            storage[targetKey] = serialized
+            timestampMap[targetKey] = System.currentTimeMillis()
             context?.let { ctx ->
                 try {
                     val dir = java.io.File(ctx.filesDir, "recipes")
                     if (!dir.exists()) dir.mkdirs()
-                    java.io.File(dir, "$assetId.json").writeText(serialized)
-                } catch (ignored: Exception) {}
+                    java.io.File(dir, "$targetKey.json").writeText(serialized)
+                } catch (_: Exception) {}
             }
             true
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             false
         }
     }
 
     fun loadRecipe(assetId: String): EditRecipe? {
-        val serialized = storage[assetId] ?: run {
+        val targetKey = resolveTargetRecipeKey(assetId)
+        return loadRecipeDirect(targetKey)
+    }
+
+    fun loadRecipeDirect(targetKey: String): EditRecipe? {
+        val serialized = storage[targetKey] ?: run {
             context?.let { ctx ->
                 try {
-                    val file = java.io.File(ctx.filesDir, "recipes/$assetId.json")
+                    val file = java.io.File(ctx.filesDir, "recipes/$targetKey.json")
                     if (file.exists()) {
                         val text = file.readText()
-                        storage[assetId] = text
+                        storage[targetKey] = text
                         text
                     } else null
-                } catch (e: Exception) { null }
+                } catch (_: Exception) { null }
             }
         } ?: return null
         return try {
             json.decodeFromString<EditRecipe>(serialized)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }
@@ -69,10 +157,214 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         context?.let { ctx ->
             try {
                 java.io.File(ctx.filesDir, "recipes/$assetId.json").delete()
-            } catch (ignored: Exception) {}
+            } catch (_: Exception) {}
         }
         return storage.remove(assetId) != null
     }
+
+    // -------------------------------------------------------------------------
+    // Folders & Albums Management
+    // -------------------------------------------------------------------------
+
+    fun loadFolders(): List<LibraryFolder> {
+        val ctx = context ?: return inMemoryFolders.toList()
+        return try {
+            val file = java.io.File(ctx.filesDir, "catalog/folders.json")
+            if (file.exists()) json.decodeFromString<List<LibraryFolder>>(file.readText())
+            else emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveFolders(folders: List<LibraryFolder>) {
+        inMemoryFolders.clear()
+        inMemoryFolders.addAll(folders)
+        context?.let { ctx ->
+            try {
+                val dir = java.io.File(ctx.filesDir, "catalog").apply { mkdirs() }
+                java.io.File(dir, "folders.json").writeText(json.encodeToString(folders))
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun createFolder(name: String): LibraryFolder {
+        val trimmed = name.trim().ifBlank { "Untitled Folder" }
+        val existing = loadFolders()
+        val folder = LibraryFolder(name = trimmed)
+        saveFolders(existing + folder)
+        return folder
+    }
+
+    fun deleteFolder(folderId: String): Boolean {
+        val existing = loadFolders()
+        val updated = existing.filterNot { it.id == folderId }
+        if (updated.size == existing.size) return false
+        saveFolders(updated)
+        val updatedAlbums = loadAlbums().map { album ->
+            if (album.folderId == folderId) album.copy(folderId = null) else album
+        }
+        saveAlbums(updatedAlbums)
+        return true
+    }
+
+    fun loadAlbums(): List<LibraryAlbum> {
+        val ctx = context ?: return inMemoryAlbums.toList()
+        return try {
+            val file = java.io.File(ctx.filesDir, "catalog/albums.json")
+            if (file.exists()) json.decodeFromString<List<LibraryAlbum>>(file.readText())
+            else emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveAlbums(albums: List<LibraryAlbum>) {
+        inMemoryAlbums.clear()
+        inMemoryAlbums.addAll(albums)
+        context?.let { ctx ->
+            try {
+                val dir = java.io.File(ctx.filesDir, "catalog").apply { mkdirs() }
+                java.io.File(dir, "albums.json").writeText(json.encodeToString(albums))
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun createAlbum(name: String, folderId: String? = null): LibraryAlbum {
+        val trimmed = name.trim().ifBlank { "Untitled Album" }
+        val existing = loadAlbums()
+        val album = LibraryAlbum(name = trimmed, folderId = folderId)
+        saveAlbums(existing + album)
+        return album
+    }
+
+    fun deleteAlbum(albumId: String): Boolean {
+        val existing = loadAlbums()
+        val updated = existing.filterNot { it.id == albumId }
+        if (updated.size == existing.size) return false
+        saveAlbums(updated)
+        return true
+    }
+
+    fun addPhotosToAlbum(albumId: String, uriStrings: Collection<String>): LibraryAlbum? {
+        if (uriStrings.isEmpty()) return loadAlbums().firstOrNull { it.id == albumId }
+        val existing = loadAlbums()
+        var targetResult: LibraryAlbum? = null
+        val updated = existing.map { album ->
+            if (album.id == albumId) {
+                val merged = (album.photoUriStrings + uriStrings).distinct()
+                album.copy(photoUriStrings = merged).also { targetResult = it }
+            } else {
+                album
+            }
+        }
+        saveAlbums(updated)
+        return targetResult
+    }
+
+    fun movePhotosToAlbum(
+        targetAlbumId: String,
+        uriStrings: Collection<String>,
+        sourceAlbumId: String? = null
+    ): LibraryAlbum? {
+        if (uriStrings.isEmpty()) return loadAlbums().firstOrNull { it.id == targetAlbumId }
+        val uriSet = uriStrings.toSet()
+        val existing = loadAlbums()
+        var targetResult: LibraryAlbum? = null
+        val updated = existing.map { album ->
+            when {
+                album.id == targetAlbumId -> {
+                    val merged = (album.photoUriStrings + uriStrings).distinct()
+                    album.copy(photoUriStrings = merged).also { targetResult = it }
+                }
+                sourceAlbumId != null && album.id == sourceAlbumId -> {
+                    album.copy(photoUriStrings = album.photoUriStrings.filterNot { it in uriSet })
+                }
+                else -> album
+            }
+        }
+        saveAlbums(updated)
+        return targetResult
+    }
+
+    fun removePhotosFromAlbums(uriStrings: Collection<String>) {
+        if (uriStrings.isEmpty()) return
+        val uriSet = uriStrings.toSet()
+        val updated = loadAlbums().map { album ->
+            album.copy(photoUriStrings = album.photoUriStrings.filterNot { it in uriSet })
+        }
+        saveAlbums(updated)
+    }
+
+    // -------------------------------------------------------------------------
+    // Virtual Copies Management
+    // -------------------------------------------------------------------------
+
+    fun loadVirtualCopies(): List<VirtualCopyRecord> {
+        val ctx = context ?: return inMemoryVirtualCopies.toList()
+        return try {
+            val file = java.io.File(ctx.filesDir, "catalog/virtual_copies.json")
+            if (file.exists()) json.decodeFromString<List<VirtualCopyRecord>>(file.readText())
+            else emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveVirtualCopies(copies: List<VirtualCopyRecord>) {
+        inMemoryVirtualCopies.clear()
+        inMemoryVirtualCopies.addAll(copies)
+        context?.let { ctx ->
+            try {
+                val dir = java.io.File(ctx.filesDir, "catalog").apply { mkdirs() }
+                java.io.File(dir, "virtual_copies.json").writeText(json.encodeToString(copies))
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun createVirtualCopy(sourceUriString: String, sourceRecipeKey: String): VirtualCopyRecord {
+        val existing = loadVirtualCopies()
+        val sameUriCount = existing.count { it.sourceUriString == sourceUriString }
+        val copyId = UUID.randomUUID().toString().take(8)
+        val vcRecipeKey = "vc_${sourceRecipeKey}_$copyId"
+        val baseRecipe = loadRecipeDirect(sourceRecipeKey) ?: EditRecipe(assetId = vcRecipeKey)
+        saveRecipeDirect(vcRecipeKey, baseRecipe.copy(assetId = vcRecipeKey, updatedAt = System.currentTimeMillis()))
+
+        val record = VirtualCopyRecord(
+            id = copyId,
+            sourceUriString = sourceUriString,
+            copyName = "Copy ${sameUriCount + 1}",
+            recipeKey = vcRecipeKey
+        )
+        saveVirtualCopies(existing + record)
+        return record
+    }
+
+    fun deleteVirtualCopy(copyId: String): Boolean {
+        val existing = loadVirtualCopies()
+        val target = existing.firstOrNull { it.id == copyId } ?: return false
+        val baseKey = recipeKeyForUri(target.sourceUriString)
+        if (getActiveCopyRecipeKey(baseKey) == target.recipeKey) {
+            setActiveCopyRecipeKey(baseKey, null)
+        }
+        deleteRecipe(target.recipeKey)
+        saveVirtualCopies(existing.filterNot { it.id == copyId })
+        return true
+    }
+
+    fun deleteVirtualCopiesForUri(uriString: String) {
+        val existing = loadVirtualCopies()
+        val matching = existing.filter { it.sourceUriString == uriString }
+        if (matching.isEmpty()) return
+        val baseKey = recipeKeyForUri(uriString)
+        setActiveCopyRecipeKey(baseKey, null)
+        matching.forEach { deleteRecipe(it.recipeKey) }
+        saveVirtualCopies(existing.filterNot { it.sourceUriString == uriString })
+    }
+
+    // -------------------------------------------------------------------------
+    // Existing Version / Retouch / Meta Persistence
+    // -------------------------------------------------------------------------
 
     fun saveVersions(assetId: String, versions: List<com.cleanlr.version.NamedVersion>) {
         context?.let { ctx ->
@@ -182,19 +474,26 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         }
     }
 
-    fun hasRecipe(assetId: String): Boolean = storage.containsKey(assetId)
+    fun hasRecipe(assetId: String): Boolean {
+        val targetKey = resolveTargetRecipeKey(assetId)
+        return storage.containsKey(targetKey)
+    }
 
-    fun getLastUpdated(assetId: String): Long? = timestampMap[assetId]
+    fun getLastUpdated(assetId: String): Long? = timestampMap[resolveTargetRecipeKey(assetId)]
 
     fun getAllAssetIds(): List<String> = storage.keys().toList()
 
     fun clear() {
         storage.clear()
         timestampMap.clear()
+        activeCopyBindings.clear()
+        inMemoryFolders.clear()
+        inMemoryAlbums.clear()
+        inMemoryVirtualCopies.clear()
         context?.let { ctx ->
             try {
                 java.io.File(ctx.filesDir, "recipes").deleteRecursively()
-            } catch (ignored: Exception) {}
+            } catch (_: Exception) {}
         }
     }
 }
@@ -225,10 +524,6 @@ class DebouncedAutoSaver(
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
-    /**
-     * Schedule an auto-save for [assetId] with [recipe].
-     * Resets the debounce timer on each incoming call.
-     */
     @Synchronized
     fun scheduleSave(assetId: String, recipe: EditRecipe) {
         pendingAssetId = assetId
@@ -243,10 +538,6 @@ class DebouncedAutoSaver(
         }
     }
 
-    /**
-     * Immediately write any pending save to disk without waiting for debounce timer.
-     * Crucial for lifecycle events (onPause, onStop, back press).
-     */
     @Synchronized
     fun flush() {
         pendingJob?.cancel()

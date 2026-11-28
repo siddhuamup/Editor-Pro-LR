@@ -1,18 +1,27 @@
 package com.cleanlr.ui
 
 import android.Manifest
+import android.app.Activity
+import android.app.RecoverableSecurityException
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -22,8 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.res.painterResource
-import com.cleanlr.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,17 +39,27 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.cleanlr.R
 import com.cleanlr.catalog.CatalogRepository
 import com.cleanlr.catalog.MediaAsset
 import com.cleanlr.catalog.MediaStoreScanner
+import com.cleanlr.model.SubMask
+import com.cleanlr.storage.LibraryAlbum
+import com.cleanlr.storage.LibraryFolder
+import com.cleanlr.storage.LocalDocumentStore
+import com.cleanlr.storage.VirtualCopyRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +73,19 @@ private enum class LightroomWorkspace(val label: String) {
     COMMUNITY("Community")
 }
 
+private data class PhotoSearchTags(
+    val smartCategories: Set<String> = emptySet(),
+    val searchableText: String = ""
+)
+
+private data class LibraryGridItem(
+    val asset: MediaAsset,
+    val virtualCopy: VirtualCopyRecord? = null
+) {
+    val itemKey: String
+        get() = virtualCopy?.let { "vc:${it.id}" } ?: "asset:${asset.uriString}"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LightroomLibraryScreen(
@@ -64,6 +94,7 @@ fun LightroomLibraryScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
@@ -74,10 +105,12 @@ fun LightroomLibraryScreen(
     var workspace by remember { mutableStateOf(LightroomWorkspace.LIGHTROOM) }
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var selectedSmartChip by remember { mutableStateOf<String?>(null) }
     var filterMode by remember { mutableStateOf("All") } // All, RAW Only, Edited, Picked, Rejected, 3+ Stars
     var sortMode by remember { mutableStateOf("Newest") } // Newest, Oldest, Name
     var showSortMenu by remember { mutableStateOf(false) }
     var collection by remember { mutableStateOf("Imports") }
+    var selectedAlbumId by remember { mutableStateOf<String?>(null) }
     var galleryCollection by remember { mutableStateOf("Photos on device") }
     var showCollectionMenu by remember { mutableStateOf(false) }
     var showFilterMenu by remember { mutableStateOf(false) }
@@ -85,13 +118,32 @@ fun LightroomLibraryScreen(
     var showSlideshow by remember { mutableStateOf(false) }
     var activeDrawerDialogTopic by remember { mutableStateOf<String?>(null) }
     var isMultiSelectMode by remember { mutableStateOf(false) }
-    var selectedUriStrings by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedItemKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pinchColumnOverride by remember { mutableStateOf<Int?>(null) }
     var metaVersion by remember { mutableIntStateOf(0) }
+    var catalogVersion by remember { mutableIntStateOf(0) }
 
-    val docStore = remember { com.cleanlr.storage.LocalDocumentStore(context) }
+    val docStore = remember { LocalDocumentStore(context) }
 
-    // View Options state (Reference Screenshot 36)
+    // Albums, Folders, Virtual Copies & Dialogs State
+    var folders by remember(catalogVersion) { mutableStateOf(docStore.loadFolders()) }
+    var albums by remember(catalogVersion) { mutableStateOf(docStore.loadAlbums()) }
+    var virtualCopies by remember(catalogVersion) { mutableStateOf(docStore.loadVirtualCopies()) }
+    var showCreateAlbumDialog by remember { mutableStateOf(false) }
+    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var pendingMoveUris by remember { mutableStateOf<List<String>?>(null) }
+    var pendingDeleteTargets by remember { mutableStateOf<Pair<List<MediaAsset>, List<VirtualCopyRecord>>?>(null) }
+    var pendingDeviceDeleteUris by remember { mutableStateOf<List<String>>(emptyList()) }
+    var actionSheetItem by remember { mutableStateOf<LibraryGridItem?>(null) }
+    var libraryStatusBanner by remember { mutableStateOf<String?>(null) }
+
+    // AI Smart Search Index
+    val smartSearchChips = remember {
+        listOf("People", "Food", "Nature", "Sky", "Animals", "Cameras", "Lenses", "Locations")
+    }
+    var photoSearchIndex by remember { mutableStateOf<Map<String, PhotoSearchTags>>(emptyMap()) }
+
+    // View Options state
     var isJustifiedGrid by remember { mutableStateOf(true) }
     var isGridSegmented by remember { mutableStateOf(true) }
     var segmentBy by remember { mutableStateOf("Date") }
@@ -106,12 +158,117 @@ fun LightroomLibraryScreen(
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
-        uri?.let(onPhotoSelected)
+        uri?.let {
+            docStore.setActiveCopyRecipeKey(LocalDocumentStore.recipeKeyForUri(it.toString()), null)
+            onPhotoSelected(it)
+        }
+    }
+
+    fun applyLocalPostDeleteCleanup(deletedUriStrings: List<String>, deletedCopies: List<VirtualCopyRecord>) {
+        if (deletedUriStrings.isNotEmpty()) {
+            val delSet = deletedUriStrings.toSet()
+            photos = photos.filterNot { it.uriString in delSet }
+            deletedUriStrings.forEach { u ->
+                docStore.deleteVirtualCopiesForUri(u)
+                docStore.deleteRecipe(LocalDocumentStore.recipeKeyForUri(u))
+            }
+            docStore.removePhotosFromAlbums(deletedUriStrings)
+        }
+        deletedCopies.forEach { vc ->
+            docStore.deleteVirtualCopy(vc.id)
+        }
+        selectedItemKeys = emptySet()
+        isMultiSelectMode = false
+        catalogVersion++
+        metaVersion++
+    }
+
+    val deleteIntentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val pending = pendingDeviceDeleteUris
+            pendingDeviceDeleteUris = emptyList()
+            applyLocalPostDeleteCleanup(pending, emptyList())
+            libraryStatusBanner = "Deleted ${pending.size} ${if (pending.size == 1) "photo" else "photos"} from device"
+        } else {
+            pendingDeviceDeleteUris = emptyList()
+        }
+    }
+
+    fun executePermanentDelete(assetsToDelete: List<MediaAsset>, copiesToDelete: List<VirtualCopyRecord>) {
+        if (copiesToDelete.isNotEmpty() && assetsToDelete.isEmpty()) {
+            applyLocalPostDeleteCleanup(emptyList(), copiesToDelete)
+            libraryStatusBanner = "Removed ${copiesToDelete.size} virtual ${if (copiesToDelete.size == 1) "copy" else "copies"}"
+            return
+        }
+        // Delete any standalone selected virtual copies immediately
+        if (copiesToDelete.isNotEmpty()) {
+            copiesToDelete.forEach { docStore.deleteVirtualCopy(it.id) }
+            catalogVersion++
+        }
+        if (assetsToDelete.isEmpty()) return
+
+        val uris = assetsToDelete.map { it.uri }
+        val uriStrings = assetsToDelete.map { it.uriString }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
+                pendingDeviceDeleteUris = uriStrings
+                deleteIntentLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+            }.onFailure {
+                libraryStatusBanner = "Unable to request device delete: ${it.message}"
+            }
+        } else {
+            coroutineScope.launch(Dispatchers.IO) {
+                val deletedUris = mutableListOf<String>()
+                var recoverableIntent: android.content.IntentSender? = null
+                val remaining = mutableListOf<String>()
+                for (asset in assetsToDelete) {
+                    try {
+                        val rows = context.contentResolver.delete(asset.uri, null, null)
+                        if (rows > 0) deletedUris.add(asset.uriString)
+                    } catch (e: SecurityException) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && e is RecoverableSecurityException) {
+                            if (recoverableIntent == null) {
+                                recoverableIntent = e.userAction.actionIntent.intentSender
+                            }
+                            remaining.add(asset.uriString)
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    if (deletedUris.isNotEmpty()) {
+                        applyLocalPostDeleteCleanup(deletedUris, emptyList())
+                        libraryStatusBanner = "Deleted ${deletedUris.size} ${if (deletedUris.size == 1) "photo" else "photos"} from device"
+                    }
+                    if (recoverableIntent != null && remaining.isNotEmpty()) {
+                        pendingDeviceDeleteUris = remaining
+                        deleteIntentLauncher.launch(IntentSenderRequest.Builder(recoverableIntent!!).build())
+                    }
+                }
+            }
+        }
+    }
+
+    // Refresh albums / virtual copies when returning from Camera or Editor
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                catalogVersion++
+                metaVersion++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(Unit) {
         if (!hasPhotoAccess) permissionLauncher.launch(imagePermission)
     }
+
     LaunchedEffect(hasPhotoAccess) {
         if (!hasPhotoAccess) return@LaunchedEffect
         isScanning = true
@@ -123,27 +280,146 @@ fun LightroomLibraryScreen(
         isScanning = false
     }
 
-    val visiblePhotos = remember(photos, query, filterMode, sortMode, metaVersion) {
-        val filtered = photos.filter { photo ->
-            val qOk = query.isBlank() || photo.fileName.contains(query, ignoreCase = true)
+    // Background Smart Search Indexer (EXIF + Recipes + Filename + Thumbnail Heuristics)
+    LaunchedEffect(photos, catalogVersion) {
+        if (photos.isEmpty()) {
+            photoSearchIndex = emptyMap()
+            return@LaunchedEffect
+        }
+        val computed = withContext(Dispatchers.IO) {
+            val map = HashMap<String, PhotoSearchTags>(photos.size)
+            photos.forEachIndexed { idx, asset ->
+                map[asset.uriString] = analyzePhotoForSmartSearch(
+                    context = context,
+                    asset = asset,
+                    docStore = docStore,
+                    sampleThumbnail = idx < 180
+                )
+            }
+            map
+        }
+        photoSearchIndex = computed
+    }
+
+    LaunchedEffect(libraryStatusBanner) {
+        if (libraryStatusBanner != null) {
+            kotlinx.coroutines.delay(2600L)
+            libraryStatusBanner = null
+        }
+    }
+
+    val activeAlbum = remember(albums, selectedAlbumId) {
+        selectedAlbumId?.let { id -> albums.firstOrNull { it.id == id } }
+    }
+
+    val visibleGridItems = remember(
+        photos,
+        virtualCopies,
+        query,
+        selectedSmartChip,
+        photoSearchIndex,
+        filterMode,
+        sortMode,
+        metaVersion,
+        workspace,
+        collection,
+        activeAlbum,
+        galleryCollection
+    ) {
+        val albumUriSet = if (workspace == LightroomWorkspace.LIGHTROOM && activeAlbum != null) {
+            activeAlbum.photoUriStrings.toSet()
+        } else {
+            null
+        }
+        val nowMs = System.currentTimeMillis()
+        val recentCutoffMs = nowMs - 7L * 24L * 3600L * 1000L
+
+        val filteredAssets = photos.filter { photo ->
+            if (albumUriSet != null && photo.uriString !in albumUriSet) return@filter false
+
+            if (workspace == LightroomWorkspace.LIGHTROOM && activeAlbum == null) {
+                when (collection) {
+                    "Recently added" -> if (photo.dateTaken < recentCutoffMs) return@filter false
+                    "Edited" -> {
+                        val baseKey = LocalDocumentStore.recipeKeyForUri(photo.uriString)
+                        if (!photo.hasEdits && docStore.loadRecipeDirect(baseKey) == null) return@filter false
+                    }
+                }
+            } else if (workspace == LightroomWorkspace.GALLERY) {
+                when (galleryCollection) {
+                    "Camera" -> if (!photo.fileName.contains("IMG", true) && !photo.fileName.contains("LR_CAP", true) && !photo.fileName.contains("PXL", true) && !photo.isRaw) return@filter false
+                    "Screenshots" -> if (!photo.fileName.contains("screen", true)) return@filter false
+                    "WhatsApp" -> if (!photo.fileName.contains("WA", true)) return@filter false
+                }
+            }
+
+            val tagsEntry = photoSearchIndex[photo.uriString]
+            if (selectedSmartChip != null) {
+                val matchesChip = tagsEntry?.smartCategories?.contains(selectedSmartChip) == true
+                if (!matchesChip) return@filter false
+            }
+
+            val q = query.trim()
+            val qOk = q.isEmpty() ||
+                photo.fileName.contains(q, ignoreCase = true) ||
+                (tagsEntry?.searchableText?.contains(q, ignoreCase = true) == true)
             if (!qOk) return@filter false
+
+            val baseKey = LocalDocumentStore.recipeKeyForUri(photo.uriString)
             when (filterMode) {
                 "RAW Only" -> photo.isRaw
-                "Edited" -> photo.hasEdits || docStore.loadRecipe(photo.uriString) != null
+                "Edited" -> photo.hasEdits || docStore.loadRecipeDirect(baseKey) != null
                 "Picked" -> docStore.loadAssetMeta(photo.uriString).second == "PICK"
                 "Rejected" -> docStore.loadAssetMeta(photo.uriString).second == "REJECT"
                 "3+ Stars" -> docStore.loadAssetMeta(photo.uriString).first >= 3
                 else -> true
             }
         }
-        when (sortMode) {
-            "Oldest" -> filtered.sortedBy { it.dateTaken }
-            "Name" -> filtered.sortedBy { it.fileName.lowercase() }
-            else -> filtered.sortedByDescending { it.dateTaken }
+
+        val sortedAssets = when (sortMode) {
+            "Oldest" -> filteredAssets.sortedBy { it.dateTaken }
+            "Name" -> filteredAssets.sortedBy { it.fileName.lowercase() }
+            else -> filteredAssets.sortedByDescending { it.dateTaken }
+        }
+
+        val copiesByUri = if (workspace == LightroomWorkspace.LIGHTROOM) {
+            virtualCopies.groupBy { it.sourceUriString }
+        } else {
+            emptyMap()
+        }
+
+        buildList {
+            for (asset in sortedAssets) {
+                add(LibraryGridItem(asset = asset, virtualCopy = null))
+                copiesByUri[asset.uriString]?.forEach { vc ->
+                    add(LibraryGridItem(asset = asset, virtualCopy = vc))
+                }
+            }
         }
     }
 
-    // Modal Navigation Drawer (Reference Screenshot 2)
+    fun openGridItem(item: LibraryGridItem) {
+        val baseKey = LocalDocumentStore.recipeKeyForUri(item.asset.uriString)
+        if (item.virtualCopy != null) {
+            docStore.setActiveCopyRecipeKey(baseKey, item.virtualCopy.recipeKey)
+        } else {
+            docStore.setActiveCopyRecipeKey(baseKey, null)
+        }
+        onPhotoSelected(item.asset.uri)
+    }
+
+    fun createVirtualCopiesForItems(items: List<LibraryGridItem>) {
+        if (items.isEmpty()) return
+        val created = items.map { item ->
+            val baseKey = LocalDocumentStore.recipeKeyForUri(item.asset.uriString)
+            val sourceRecipeKey = item.virtualCopy?.recipeKey ?: baseKey
+            docStore.createVirtualCopy(item.asset.uriString, sourceRecipeKey)
+        }
+        catalogVersion++
+        libraryStatusBanner = "Created ${created.size} virtual ${if (created.size == 1) "copy" else "copies"}"
+    }
+
+    // Modal Navigation Drawer
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = true,
@@ -203,7 +479,7 @@ fun LightroomLibraryScreen(
                     .padding(insets)
                     .background(Color.Black)
             ) {
-                // Top Bar with Hamburger, Search, Bell, Cloud, Overflow (Exact Lightroom v11.8.15: Screenshot 082951)
+                // Top Bar with Hamburger, Search, Bell, Cloud, Overflow
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -223,8 +499,19 @@ fun LightroomLibraryScreen(
                     }
                     Spacer(Modifier.weight(1f))
                     if (workspace == LightroomWorkspace.LIGHTROOM) {
-                        IconButton(onClick = { searchOpen = !searchOpen }) {
-                            Icon(painter = painterResource(R.drawable.ic_lr_search_bar), contentDescription = "Search", tint = Color(0xFFE3E3E3), modifier = Modifier.size(22.dp))
+                        IconButton(onClick = {
+                            searchOpen = !searchOpen
+                            if (!searchOpen) {
+                                query = ""
+                                selectedSmartChip = null
+                            }
+                        }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_search_bar),
+                                contentDescription = "Search",
+                                tint = if (searchOpen || selectedSmartChip != null) Color(0xFF1686FF) else Color(0xFFE3E3E3),
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                         IconButton(onClick = { activeDrawerDialogTopic = "Notifications" }) {
                             Icon(painter = painterResource(R.drawable.ic_lr_notifications_bell), contentDescription = "Notifications", tint = Color(0xFFE3E3E3), modifier = Modifier.size(22.dp))
@@ -242,6 +529,8 @@ fun LightroomLibraryScreen(
                     InteractiveCommunityWorkspace(
                         photos = photos,
                         onOpenWithPreset = { asset, preset ->
+                            val baseKey = LocalDocumentStore.recipeKeyForUri(asset.uriString)
+                            docStore.setActiveCopyRecipeKey(baseKey, null)
                             val applied = com.cleanlr.preset.PresetManager.applyPresetWithAmount(com.cleanlr.model.EditRecipe(), preset, 100f)
                             docStore.saveLastEditedRecipe(asset.uriString, applied)
                             onPhotoSelected(asset.uri)
@@ -249,7 +538,7 @@ fun LightroomLibraryScreen(
                         onPickPhoto = { importLauncher.launch("image/*") }
                     )
                 } else {
-                    // Header Row: Dropdown, Photo Count, Filter & Sort
+                    // Header Row: Collection Dropdown / Search Input, Filter & Sort
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -263,7 +552,22 @@ fun LightroomLibraryScreen(
                                 onValueChange = { query = it },
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
-                                placeholder = { Text("Search photos", color = Color.Gray) },
+                                placeholder = { Text("Search photos, cameras, tags...", color = Color.Gray) },
+                                trailingIcon = {
+                                    if (query.isNotEmpty() || selectedSmartChip != null) {
+                                        IconButton(onClick = {
+                                            query = ""
+                                            selectedSmartChip = null
+                                        }) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_lr_close),
+                                                contentDescription = "Clear search",
+                                                tint = Color(0xFFCCCCCC),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                },
                                 colors = TextFieldDefaults.colors(
                                     focusedContainerColor = Color.Transparent,
                                     unfocusedContainerColor = Color.Transparent,
@@ -281,10 +585,16 @@ fun LightroomLibraryScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = if (workspace == LightroomWorkspace.GALLERY) galleryCollection else collection,
+                                        text = when {
+                                            workspace == LightroomWorkspace.GALLERY -> galleryCollection
+                                            activeAlbum != null -> activeAlbum.name
+                                            else -> collection
+                                        },
                                         color = Color.White,
                                         fontSize = 20.sp,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Icon(
@@ -296,7 +606,7 @@ fun LightroomLibraryScreen(
                                 }
                                 if (workspace != LightroomWorkspace.GALLERY) {
                                     Text(
-                                        text = "${visiblePhotos.size} photos",
+                                        text = "${visibleGridItems.size} items",
                                         color = Color(0xFF9B9B9B),
                                         fontSize = 12.sp
                                     )
@@ -306,21 +616,116 @@ fun LightroomLibraryScreen(
                                 expanded = showCollectionMenu,
                                 onDismissRequest = { showCollectionMenu = false }
                             ) {
-                                val options = if (workspace == LightroomWorkspace.GALLERY) {
-                                    listOf("Photos on device", "Camera", "Screenshots", "WhatsApp")
-                                } else {
-                                    listOf("Imports", "All photos", "Recently added", "Edited")
-                                }
-                                options.forEach { item ->
-                                    DropdownMenuItem(
-                                        text = { Text(item) },
-                                        onClick = {
-                                            if (workspace == LightroomWorkspace.GALLERY) {
+                                if (workspace == LightroomWorkspace.GALLERY) {
+                                    listOf("Photos on device", "Camera", "Screenshots", "WhatsApp").forEach { item ->
+                                        DropdownMenuItem(
+                                            text = { Text(item) },
+                                            onClick = {
                                                 galleryCollection = item
-                                            } else {
-                                                collection = item
+                                                showCollectionMenu = false
                                             }
+                                        )
+                                    }
+                                } else {
+                                    listOf("Imports", "All photos", "Recently added", "Edited").forEach { item ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = if (activeAlbum == null && collection == item) "✓ $item" else item,
+                                                    color = if (activeAlbum == null && collection == item) Color(0xFF1686FF) else Color.White
+                                                )
+                                            },
+                                            onClick = {
+                                                selectedAlbumId = null
+                                                collection = item
+                                                showCollectionMenu = false
+                                            }
+                                        )
+                                    }
+
+                                    if (folders.isNotEmpty() || albums.isNotEmpty()) {
+                                        HorizontalDivider()
+                                    }
+                                    folders.forEach { folder ->
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_lr_folder),
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFB0B0B8),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            },
+                                            text = { Text(folder.name, fontWeight = FontWeight.SemiBold, color = Color(0xFFCCCCCC)) },
+                                            onClick = { }
+                                        )
+                                        albums.filter { it.folderId == folder.id }.forEach { album ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = "   ${album.name} (${album.photoUriStrings.size})",
+                                                        color = if (selectedAlbumId == album.id) Color(0xFF1686FF) else Color.White
+                                                    )
+                                                },
+                                                onClick = {
+                                                    selectedAlbumId = album.id
+                                                    showCollectionMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                    albums.filter { it.folderId == null }.forEach { album ->
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_lr_move_to_album),
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF1686FF),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            },
+                                            text = {
+                                                Text(
+                                                    text = "${album.name} (${album.photoUriStrings.size})",
+                                                    color = if (selectedAlbumId == album.id) Color(0xFF1686FF) else Color.White
+                                                )
+                                            },
+                                            onClick = {
+                                                selectedAlbumId = album.id
+                                                showCollectionMenu = false
+                                            }
+                                        )
+                                    }
+
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_lr_add_to_album),
+                                                contentDescription = null,
+                                                tint = Color(0xFF1686FF),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        text = { Text("Create Album", color = Color(0xFF1686FF), fontWeight = FontWeight.Medium) },
+                                        onClick = {
                                             showCollectionMenu = false
+                                            showCreateAlbumDialog = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_lr_folder),
+                                                contentDescription = null,
+                                                tint = Color(0xFF1686FF),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        text = { Text("Create Folder", color = Color(0xFF1686FF), fontWeight = FontWeight.Medium) },
+                                        onClick = {
+                                            showCollectionMenu = false
+                                            showCreateFolderDialog = true
                                         }
                                     )
                                 }
@@ -358,7 +763,7 @@ fun LightroomLibraryScreen(
                             }
                         }
 
-                        // Sort Button (Available in both Gallery & Lightroom workspaces)
+                        // Sort Button
                         Box {
                             IconButton(onClick = { showSortMenu = true }) {
                                 Icon(
@@ -390,51 +795,135 @@ fun LightroomLibraryScreen(
                         }
                     }
 
+                    // AI Smart Search Chips Row (Shown under Search bar when search is open or active)
+                    if (workspace == LightroomWorkspace.LIGHTROOM && (searchOpen || selectedSmartChip != null)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            smartSearchChips.forEach { chip ->
+                                val isSelected = selectedSmartChip == chip
+                                Surface(
+                                    color = if (isSelected) Color(0xFF1686FF) else Color(0xFF1F1F24),
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        0.8.dp,
+                                        if (isSelected) Color(0xFF1686FF) else Color(0xFF36363E)
+                                    ),
+                                    modifier = Modifier.clickable {
+                                        selectedSmartChip = if (isSelected) null else chip
+                                    }
+                                ) {
+                                    Text(
+                                        text = chip,
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    libraryStatusBanner?.let { banner ->
+                        Surface(
+                            color = Color(0xFF172C46),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = banner,
+                                color = Color(0xFF8CC8FF),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+
                     // Multi-Select Contextual Batch Toolbar
                     if (isMultiSelectMode) {
+                        val selectedItems = visibleGridItems.filter { it.itemKey in selectedItemKeys }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(Color(0xFF162436))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${selectedUriStrings.size} selected",
+                                text = "${selectedItemKeys.size} sel",
                                 color = Color.White,
-                                fontSize = 13.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.width(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 TextButton(onClick = {
-                                    selectedUriStrings.forEach { u ->
+                                    selectedItems.map { it.asset.uriString }.distinct().forEach { u ->
                                         val (curRating, _) = docStore.loadAssetMeta(u)
                                         docStore.saveAssetMeta(u, rating = curRating, flagName = "PICK")
                                     }
                                     metaVersion++
                                     isMultiSelectMode = false
-                                    selectedUriStrings = emptySet()
+                                    selectedItemKeys = emptySet()
                                 }) { Text("Pick", color = Color(0xFF4CD964), fontSize = 12.sp) }
 
                                 TextButton(onClick = {
-                                    selectedUriStrings.forEach { u ->
+                                    selectedItems.map { it.asset.uriString }.distinct().forEach { u ->
                                         val (_, curFlag) = docStore.loadAssetMeta(u)
                                         docStore.saveAssetMeta(u, rating = 5, flagName = curFlag)
                                     }
                                     metaVersion++
                                     isMultiSelectMode = false
-                                    selectedUriStrings = emptySet()
+                                    selectedItemKeys = emptySet()
                                 }) { Text("5★", color = Color(0xFFFFB300), fontSize = 12.sp) }
 
+                                TextButton(
+                                    enabled = selectedItems.isNotEmpty(),
+                                    onClick = {
+                                        pendingMoveUris = selectedItems.map { it.asset.uriString }.distinct()
+                                    }
+                                ) { Text("Album", color = Color(0xFF8CC8FF), fontSize = 12.sp) }
+
+                                TextButton(
+                                    enabled = selectedItems.isNotEmpty(),
+                                    onClick = {
+                                        createVirtualCopiesForItems(selectedItems)
+                                        isMultiSelectMode = false
+                                        selectedItemKeys = emptySet()
+                                    }
+                                ) { Text("V.Copy", color = Color(0xFFE3E3E3), fontSize = 12.sp) }
+
+                                TextButton(
+                                    enabled = selectedItems.isNotEmpty(),
+                                    onClick = {
+                                        val assets = selectedItems.filter { it.virtualCopy == null }.map { it.asset }.distinctBy { it.uriString }
+                                        val copies = selectedItems.mapNotNull { it.virtualCopy }.distinctBy { it.id }
+                                        pendingDeleteTargets = assets to copies
+                                    }
+                                ) { Text("Delete", color = Color(0xFFFF6E6E), fontSize = 12.sp) }
+
                                 TextButton(onClick = {
-                                    selectedUriStrings = if (selectedUriStrings.size == visiblePhotos.size) emptySet()
-                                    else visiblePhotos.map { it.uriString }.toSet()
+                                    selectedItemKeys = if (selectedItemKeys.size == visibleGridItems.size) emptySet()
+                                    else visibleGridItems.map { it.itemKey }.toSet()
                                 }) { Text("All", color = Color(0xFF1686FF), fontSize = 12.sp) }
 
                                 TextButton(onClick = {
                                     isMultiSelectMode = false
-                                    selectedUriStrings = emptySet()
+                                    selectedItemKeys = emptySet()
                                 }) { Text("Done", color = Color.White, fontSize = 12.sp) }
                             }
                         }
@@ -455,11 +944,19 @@ fun LightroomLibraryScreen(
                                 action = null,
                                 onAction = {}
                             )
-                            visiblePhotos.isEmpty() -> EmptyLibrary(
+                            visibleGridItems.isEmpty() -> EmptyLibrary(
                                 title = "No photos found",
-                                message = "Add a photo from your device to start editing.",
-                                action = "Add photos",
-                                onAction = { importLauncher.launch("image/*") }
+                                message = if (activeAlbum != null) "This album is empty. Long-press any photo or select photos to move here."
+                                else "Add a photo from your device to start editing.",
+                                action = if (activeAlbum != null) "View All Photos" else "Add photos",
+                                onAction = {
+                                    if (activeAlbum != null) {
+                                        selectedAlbumId = null
+                                        collection = "Imports"
+                                    } else {
+                                        importLauncher.launch("image/*")
+                                    }
+                                }
                             )
                             else -> {
                                 val isGallery = workspace == LightroomWorkspace.GALLERY
@@ -487,8 +984,7 @@ fun LightroomLibraryScreen(
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    // Date Section Header if segmented (Exact Screenshot 082951: "October 17, 2026" left, "18  v" far right)
-                                    if (isGridSegmented && visiblePhotos.isNotEmpty()) {
+                                    if (isGridSegmented && visibleGridItems.isNotEmpty()) {
                                         item(span = { GridItemSpan(columnCount) }) {
                                             Row(
                                                 modifier = Modifier
@@ -509,7 +1005,7 @@ fun LightroomLibraryScreen(
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     Text(
-                                                        text = "${visiblePhotos.size}",
+                                                        text = "${visibleGridItems.size}",
                                                         color = Color(0xFFE3E3E3),
                                                         fontSize = 15.sp,
                                                         fontWeight = FontWeight.Normal
@@ -526,28 +1022,34 @@ fun LightroomLibraryScreen(
                                     }
 
                                     itemsIndexed(
-                                        items = visiblePhotos,
-                                        key = { _, photo -> photo.id },
+                                        items = visibleGridItems,
+                                        key = { _, item -> item.itemKey },
                                         span = { index, _ ->
                                             if (!isGallery && isJustifiedGrid && index % 7 == 2) GridItemSpan(2) else GridItemSpan(1)
                                         }
-                                    ) { index, photo ->
-                                        val isTileSelected = selectedUriStrings.contains(photo.uriString)
+                                    ) { index, item ->
+                                        val isTileSelected = selectedItemKeys.contains(item.itemKey)
                                         LibraryPhotoTile(
-                                            photo = photo,
+                                            photo = item.asset,
+                                            virtualCopy = item.virtualCopy,
                                             wide = !isGallery && isJustifiedGrid && index % 7 == 2 && columnCount <= 3,
                                             compact = isGallery || columnCount >= 4,
                                             isSelectionMode = isMultiSelectMode,
                                             isSelected = isTileSelected,
                                             onClick = {
                                                 if (isMultiSelectMode) {
-                                                    selectedUriStrings = if (isTileSelected) {
-                                                        selectedUriStrings - photo.uriString
+                                                    selectedItemKeys = if (isTileSelected) {
+                                                        selectedItemKeys - item.itemKey
                                                     } else {
-                                                        selectedUriStrings + photo.uriString
+                                                        selectedItemKeys + item.itemKey
                                                     }
                                                 } else {
-                                                    onPhotoSelected(photo.uri)
+                                                    openGridItem(item)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (!isMultiSelectMode) {
+                                                    actionSheetItem = item
                                                 }
                                             }
                                         )
@@ -556,7 +1058,7 @@ fun LightroomLibraryScreen(
                             }
                         }
 
-                        // Lightroom Tab Dual-Pill Blue FAB (Screenshot 3: Add Photo | Camera)
+                        // Lightroom Tab Dual-Pill Blue FAB (Add Photo | Camera)
                         if (workspace == LightroomWorkspace.LIGHTROOM) {
                             Surface(
                                 modifier = Modifier
@@ -597,7 +1099,7 @@ fun LightroomLibraryScreen(
         }
     }
 
-    // View Options Bottom Sheet (Reference Screenshot 36)
+    // View Options Bottom Sheet
     if (showViewOptionsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showViewOptionsSheet = false },
@@ -619,9 +1121,8 @@ fun LightroomLibraryScreen(
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 32.dp)
             ) {
-                // Section: BATCH EDIT
                 Text(
-                    text = "BATCH EDIT",
+                    text = "BATCH & ORGANIZE",
                     color = Color(0xFF888888),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -633,7 +1134,7 @@ fun LightroomLibraryScreen(
                         .fillMaxWidth()
                         .clickable {
                             isMultiSelectMode = !isMultiSelectMode
-                            selectedUriStrings = emptySet()
+                            selectedItemKeys = emptySet()
                             showViewOptionsSheet = false
                         }
                         .padding(vertical = 12.dp),
@@ -643,10 +1144,37 @@ fun LightroomLibraryScreen(
                     Spacer(Modifier.width(16.dp))
                     Text(if (isMultiSelectMode) "Exit select mode" else "Select", color = Color.White, fontSize = 15.sp)
                 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showViewOptionsSheet = false
+                            showCreateAlbumDialog = true
+                        }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(painter = painterResource(R.drawable.ic_lr_add_to_album), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text("Create Album", color = Color.White, fontSize = 15.sp)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showViewOptionsSheet = false
+                            showCreateFolderDialog = true
+                        }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(painter = painterResource(R.drawable.ic_lr_folder), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text("Create Folder", color = Color.White, fontSize = 15.sp)
+                }
 
                 HorizontalDivider(color = Color(0xFF333333), modifier = Modifier.padding(vertical = 4.dp))
 
-                // Section: VIEW OPTIONS
                 Text(
                     text = "VIEW OPTIONS",
                     color = Color(0xFF888888),
@@ -721,7 +1249,7 @@ fun LightroomLibraryScreen(
                         .fillMaxWidth()
                         .clickable {
                             showViewOptionsSheet = false
-                            if (visiblePhotos.isNotEmpty()) showSlideshow = true
+                            if (visibleGridItems.isNotEmpty()) showSlideshow = true
                         }
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -751,28 +1279,317 @@ fun LightroomLibraryScreen(
         }
     }
 
+    // Long-Press Photo Contextual Action Sheet
+    actionSheetItem?.let { item ->
+        ModalBottomSheet(
+            onDismissRequest = { actionSheetItem = null },
+            containerColor = Color(0xFF222224),
+            contentColor = Color.White
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = item.virtualCopy?.let { "${item.asset.fileName} (${it.copyName})" } ?: item.asset.fileName,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                PhotoActionRow(
+                    iconRes = R.drawable.ic_lr_edit_sliders,
+                    label = "Open in Editor",
+                    onClick = {
+                        actionSheetItem = null
+                        openGridItem(item)
+                    }
+                )
+                PhotoActionRow(
+                    iconRes = R.drawable.ic_lr_copy_settings,
+                    label = "Create Virtual Copy",
+                    onClick = {
+                        actionSheetItem = null
+                        createVirtualCopiesForItems(listOf(item))
+                    }
+                )
+                PhotoActionRow(
+                    iconRes = R.drawable.ic_lr_move_to_album,
+                    label = "Move to Album",
+                    onClick = {
+                        actionSheetItem = null
+                        pendingMoveUris = listOf(item.asset.uriString)
+                    }
+                )
+                PhotoActionRow(
+                    iconRes = R.drawable.ic_lr_select_all,
+                    label = "Select Multiple",
+                    onClick = {
+                        actionSheetItem = null
+                        isMultiSelectMode = true
+                        selectedItemKeys = setOf(item.itemKey)
+                    }
+                )
+                HorizontalDivider(color = Color(0xFF333338), modifier = Modifier.padding(vertical = 4.dp))
+                PhotoActionRow(
+                    iconRes = R.drawable.ic_lr_mask_delete,
+                    label = if (item.virtualCopy != null) "Delete Virtual Copy" else "Permanent Delete from Device",
+                    tint = Color(0xFFFF6E6E),
+                    onClick = {
+                        actionSheetItem = null
+                        pendingDeleteTargets = if (item.virtualCopy != null) {
+                            emptyList<MediaAsset>() to listOf(item.virtualCopy)
+                        } else {
+                            listOf(item.asset) to emptyList()
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    if (showCreateFolderDialog) {
+        CreateFolderDialog(
+            onConfirm = { name ->
+                docStore.createFolder(name)
+                catalogVersion++
+                libraryStatusBanner = "Created folder '$name'"
+            },
+            onDismiss = { showCreateFolderDialog = false }
+        )
+    }
+
+    if (showCreateAlbumDialog) {
+        CreateAlbumDialog(
+            folders = folders,
+            onConfirm = { name, folderId ->
+                val created = docStore.createAlbum(name, folderId)
+                selectedAlbumId = created.id
+                catalogVersion++
+                libraryStatusBanner = "Created album '$name'"
+            },
+            onDismiss = { showCreateAlbumDialog = false }
+        )
+    }
+
+    pendingMoveUris?.let { uris ->
+        MoveToAlbumDialog(
+            albums = albums,
+            folders = folders,
+            selectedCount = uris.size,
+            onMoveToAlbum = { targetAlbumId ->
+                docStore.movePhotosToAlbum(targetAlbumId, uris, sourceAlbumId = selectedAlbumId)
+                catalogVersion++
+                isMultiSelectMode = false
+                selectedItemKeys = emptySet()
+                val albumName = albums.firstOrNull { it.id == targetAlbumId }?.name ?: "Album"
+                libraryStatusBanner = "Moved ${uris.size} ${if (uris.size == 1) "photo" else "photos"} to $albumName"
+            },
+            onCreateAndMove = { newName, folderId ->
+                val created = docStore.createAlbum(newName, folderId)
+                docStore.movePhotosToAlbum(created.id, uris, sourceAlbumId = selectedAlbumId)
+                catalogVersion++
+                isMultiSelectMode = false
+                selectedItemKeys = emptySet()
+                libraryStatusBanner = "Moved ${uris.size} ${if (uris.size == 1) "photo" else "photos"} to '$newName'"
+            },
+            onDismiss = { pendingMoveUris = null }
+        )
+    }
+
+    pendingDeleteTargets?.let { (assetsToDelete, copiesToDelete) ->
+        ConfirmPermanentDeleteDialog(
+            devicePhotoCount = assetsToDelete.size,
+            virtualCopyCount = copiesToDelete.size,
+            onConfirm = { executePermanentDelete(assetsToDelete, copiesToDelete) },
+            onDismiss = { pendingDeleteTargets = null }
+        )
+    }
+
     activeDrawerDialogTopic?.let { topic ->
         LibraryDrawerDetailDialog(
             topic = topic,
             photoCount = photos.size,
             onOpenSamplePhoto = {
                 activeDrawerDialogTopic = null
-                photos.firstOrNull()?.let { onPhotoSelected(it.uri) }
+                photos.firstOrNull()?.let {
+                    docStore.setActiveCopyRecipeKey(LocalDocumentStore.recipeKeyForUri(it.uriString), null)
+                    onPhotoSelected(it.uri)
+                }
             },
             onDismiss = { activeDrawerDialogTopic = null }
         )
     }
 
-    if (showSlideshow && visiblePhotos.isNotEmpty()) {
+    if (showSlideshow && visibleGridItems.isNotEmpty()) {
         LibrarySlideshowDialog(
-            photos = visiblePhotos,
+            photos = visibleGridItems.map { it.asset }.distinctBy { it.uriString },
             onClose = { showSlideshow = false }
         )
     }
 }
 
+@Composable
+private fun PhotoActionRow(
+    iconRes: Int,
+    label: String,
+    tint: Color = Color.White,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 11.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(text = label, color = tint, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+private fun analyzePhotoForSmartSearch(
+    context: Context,
+    asset: MediaAsset,
+    docStore: LocalDocumentStore,
+    sampleThumbnail: Boolean
+): PhotoSearchTags {
+    val tags = linkedSetOf<String>()
+    val textParts = mutableListOf(asset.fileName)
+    val lowerName = asset.fileName.lowercase(Locale.US)
+
+    if (listOf("portrait", "selfie", "person", "face", "people", "family", "wedding").any { lowerName.contains(it) }) tags.add("People")
+    if (listOf("food", "meal", "dish", "cafe", "coffee", "cake", "pizza", "dinner", "lunch", "brunch").any { lowerName.contains(it) }) tags.add("Food")
+    if (listOf("nature", "tree", "forest", "mountain", "park", "flower", "leaf", "garden", "lake", "river", "trail").any { lowerName.contains(it) }) tags.add("Nature")
+    if (listOf("sky", "cloud", "sunset", "sunrise", "horizon", "night", "stars").any { lowerName.contains(it) }) tags.add("Sky")
+    if (listOf("dog", "cat", "pet", "bird", "animal", "wildlife", "zoo", "horse").any { lowerName.contains(it) }) tags.add("Animals")
+    if (asset.isRaw || lowerName.contains("lr_cap") || lowerName.contains("dsc") || lowerName.contains("img_") || lowerName.contains("pxl_")) {
+        tags.add("Cameras")
+    }
+
+    // EXIF analysis
+    runCatching {
+        context.contentResolver.openInputStream(asset.uri)?.use { stream ->
+            val exif = ExifInterface(stream)
+            val make = exif.getAttribute(ExifInterface.TAG_MAKE).orEmpty()
+            val model = exif.getAttribute(ExifInterface.TAG_MODEL).orEmpty()
+            if (make.isNotBlank() || model.isNotBlank()) {
+                tags.add("Cameras")
+                textParts.add("$make $model".trim())
+            }
+            val lensMake = exif.getAttribute(ExifInterface.TAG_LENS_MAKE).orEmpty()
+            val lensModel = exif.getAttribute(ExifInterface.TAG_LENS_MODEL).orEmpty()
+            val focal = exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH).orEmpty()
+            if (lensModel.isNotBlank() || lensMake.isNotBlank() || focal.isNotBlank()) {
+                tags.add("Lenses")
+                textParts.add("$lensMake $lensModel $focal".trim())
+            }
+            val lat = exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE)
+            val lon = exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE)
+            if (!lat.isNullOrBlank() && !lon.isNullOrBlank()) {
+                tags.add("Locations")
+            }
+            val desc = exif.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION).orEmpty()
+            val comment = exif.getAttribute(ExifInterface.TAG_USER_COMMENT).orEmpty()
+            val xmp = exif.getAttribute(ExifInterface.TAG_XMP).orEmpty()
+            if (xmp.contains("PersonInImage", ignoreCase = true)) tags.add("People")
+            val metaText = "$desc $comment $xmp".lowercase(Locale.US)
+            if (desc.isNotBlank() && !desc.startsWith("CLEANLR_RECIPE:")) textParts.add(desc)
+            if (metaText.contains("food") || metaText.contains("meal")) tags.add("Food")
+            if (metaText.contains("sky") || metaText.contains("sunset")) tags.add("Sky")
+            if (metaText.contains("nature") || metaText.contains("forest")) tags.add("Nature")
+            if (metaText.contains("animal") || metaText.contains("dog") || metaText.contains("cat")) tags.add("Animals")
+            if (metaText.contains("portrait") || metaText.contains("person")) tags.add("People")
+        }
+    }
+
+    // Recipe mask heuristics
+    val baseKey = LocalDocumentStore.recipeKeyForUri(asset.uriString)
+    docStore.loadRecipeDirect(baseKey)?.let { recipe ->
+        if (recipe.optics.lensModel.isNotBlank() && recipe.optics.lensModel != "Default Lens Profile") {
+            tags.add("Lenses")
+            textParts.add(recipe.optics.lensModel)
+        }
+        recipe.masks.forEach { layer ->
+            layer.subMasks.forEach { sub ->
+                if (sub.javaClass.simpleName == "SelectPeople" || sub is SubMask.AISubject) tags.add("People")
+                if (sub is SubMask.AISky) tags.add("Sky")
+            }
+        }
+    }
+
+    // Lightweight thumbnail color & spatial heuristics
+    if (sampleThumbnail) {
+        runCatching {
+            val tiny = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                context.contentResolver.loadThumbnail(asset.uri, Size(48, 48), null)
+            } else {
+                null
+            }
+            if (tiny != null) {
+                val tw = tiny.width
+                val th = tiny.height
+                val px = IntArray(tw * th)
+                tiny.getPixels(px, 0, tw, 0, 0, tw, th)
+                tiny.recycle()
+
+                var topSkyPx = 0
+                var topTotal = 0
+                var greenNaturePx = 0
+                var warmFoodPx = 0
+                var skinPx = 0
+                var earthAnimalPx = 0
+
+                for (y in 0 until th) {
+                    for (x in 0 until tw) {
+                        val c = px[y * tw + x]
+                        val r = (c shr 16) and 0xFF
+                        val g = (c shr 8) and 0xFF
+                        val b = c and 0xFF
+                        if (y < th / 3) {
+                            topTotal++
+                            if ((b > g + 8 && b > r + 15) || (r > 180 && g > 120 && b < 140)) topSkyPx++
+                        }
+                        if (g > r + 10 && g > b + 12 && g > 50) greenNaturePx++
+                        if (y in (th / 5)..(th * 4 / 5) && x in (tw / 5)..(tw * 4 / 5)) {
+                            if (r > 130 && g in 50..185 && b < 110 && (r - b) > 45) warmFoodPx++
+                            if (r > 95 && g > 45 && b > 25 && r > g && g > b && (r - g) in 12..85) skinPx++
+                            if (r in 70..170 && g in 50..140 && b in 30..105 && abs(r - g) < 40) earthAnimalPx++
+                        }
+                    }
+                }
+                val totalPx = (tw * th).coerceAtLeast(1)
+                val centerPx = ((tw * 3 / 5) * (th * 3 / 5)).coerceAtLeast(1)
+                if (topTotal > 0 && topSkyPx.toFloat() / topTotal > 0.30f) tags.add("Sky")
+                if (greenNaturePx.toFloat() / totalPx > 0.22f) tags.add("Nature")
+                if (warmFoodPx.toFloat() / centerPx > 0.24f) tags.add("Food")
+                if (skinPx.toFloat() / centerPx > 0.20f) tags.add("People")
+                if (earthAnimalPx.toFloat() / centerPx > 0.34f && warmFoodPx.toFloat() / centerPx < 0.2f) tags.add("Animals")
+            }
+        }
+    }
+
+    textParts.addAll(tags)
+    return PhotoSearchTags(
+        smartCategories = tags,
+        searchableText = textParts.joinToString(" ")
+    )
+}
+
 /**
- * Slide-out Navigation Drawer content matching Reference Screenshot 2
+ * Slide-out Navigation Drawer content
  */
 @Composable
 private fun LibraryNavigationDrawerContent(
@@ -787,7 +1604,6 @@ private fun LibraryNavigationDrawerContent(
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
     ) {
-        // User Profile Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -828,7 +1644,6 @@ private fun LibraryNavigationDrawerContent(
 
         HorizontalDivider(color = Color(0xFF2C2C2C))
 
-        // Navigation Items (Reference Screenshot 2)
         DrawerItem(painter = painterResource(R.drawable.ic_lr_mask_people), label = "Account", onClick = { onSelectTopic("Account") })
         DrawerItem(
             painter = painterResource(R.drawable.ic_lr_star_filled),
@@ -847,7 +1662,6 @@ private fun LibraryNavigationDrawerContent(
 
         HorizontalDivider(color = Color(0xFF2C2C2C), modifier = Modifier.padding(vertical = 8.dp))
 
-        // Social Icons Row (Screenshot 2: Facebook, Instagram, X)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -901,28 +1715,6 @@ private fun DrawerItem(
 }
 
 @Composable
-private fun CommunityWorkspace() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .padding(horizontal = 24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(painter = painterResource(R.drawable.ic_lr_community_tab), contentDescription = null, tint = Color(0xFF1686FF), modifier = Modifier.size(48.dp))
-        Spacer(Modifier.height(16.dp))
-        Text("Discover the community", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Explore edits and inspiration from photographers.",
-            color = Color(0xFFAAAAAA),
-            fontSize = 14.sp
-        )
-    }
-}
-
-@Composable
 private fun EmptyLibrary(
     title: String,
     message: String,
@@ -944,17 +1736,20 @@ private fun EmptyLibrary(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibraryPhotoTile(
     photo: MediaAsset,
+    virtualCopy: VirtualCopyRecord? = null,
     wide: Boolean,
     compact: Boolean = false,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = photo.uriString) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = photo.uriString) {
         value = withContext(Dispatchers.IO) {
             runCatching { loadPhotoThumbnail(context, photo.uri) }.getOrNull()
         }
@@ -967,8 +1762,17 @@ private fun LibraryPhotoTile(
             .aspectRatio(aspectRatio)
             .clip(RoundedCornerShape(2.dp))
             .background(Color(0xFF282828))
-            .then(if (isSelected) Modifier.border(2.5.dp, Color(0xFF1686FF), RoundedCornerShape(2.dp)) else Modifier)
-            .clickable(onClick = onClick)
+            .then(
+                when {
+                    isSelected -> Modifier.border(2.5.dp, Color(0xFF1686FF), RoundedCornerShape(2.dp))
+                    virtualCopy != null -> Modifier.border(1.dp, Color(0x881686FF), RoundedCornerShape(2.dp))
+                    else -> Modifier
+                }
+            )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
     ) {
         bitmap?.let {
             Image(
@@ -999,6 +1803,20 @@ private fun LibraryPhotoTile(
                 }
             }
         }
+        if (virtualCopy != null) {
+            Text(
+                text = "VC • ${virtualCopy.copyName}",
+                color = Color.White,
+                fontSize = if (compact) 8.sp else 9.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(if (isSelectionMode) Alignment.BottomEnd else Alignment.TopStart)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xCC1686FF))
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+            )
+        }
         if (photo.isRaw) {
             Text(
                 "RAW",
@@ -1015,7 +1833,7 @@ private fun LibraryPhotoTile(
         }
         if (!compact) {
             Text(
-                text = photo.fileName,
+                text = virtualCopy?.let { "${photo.fileName} (${it.copyName})" } ?: photo.fileName,
                 color = Color.White,
                 fontSize = 10.sp,
                 maxLines = 1,
@@ -1030,7 +1848,7 @@ private fun LibraryPhotoTile(
     }
 }
 
-private suspend fun loadPhotoThumbnail(context: Context, uri: Uri): android.graphics.Bitmap? {
+private suspend fun loadPhotoThumbnail(context: Context, uri: Uri): Bitmap? {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         return context.contentResolver.loadThumbnail(uri, Size(640, 640), null)
     }
@@ -1038,7 +1856,7 @@ private suspend fun loadPhotoThumbnail(context: Context, uri: Uri): android.grap
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     val options = BitmapFactory.Options().apply {
         inSampleSize = 4
-        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+        inPreferredConfig = Bitmap.Config.RGB_565
     }
     return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }

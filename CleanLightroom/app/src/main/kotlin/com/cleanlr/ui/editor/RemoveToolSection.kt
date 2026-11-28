@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -696,6 +697,14 @@ fun EditorEffectsSection(
             )
         }
         "Vignette" -> {
+            VignetteStyleDropdownRow(
+                currentStyle = recipe.effects.vignetteStyle,
+                onStyleSelected = { style ->
+                    viewModel.updateRecipe("Vignette Style: $style") { r ->
+                        r.copy(effects = r.effects.copy(vignetteStyle = style)).syncLegacyFields()
+                    }
+                }
+            )
             RampedSlider(
                 label = "Amount",
                 value = recipe.effects.vignetteAmount,
@@ -763,6 +772,88 @@ fun EditorEffectsSection(
                 onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(grainRoughness = it)).syncLegacyFields() } },
                 onValueChangeEnd = { viewModel.onSliderTouchEnd("Grain Roughness") }
             )
+        }
+    }
+}
+
+internal val VIGNETTE_STYLES = listOf("Highlight Priority", "Color Priority", "Paint Overlay")
+
+@Composable
+internal fun VignetteStyleDropdownRow(
+    currentStyle: String,
+    onStyleSelected: (String) -> Unit
+) {
+    val view = LocalView.current
+    var expanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Style",
+            color = Color(0xFFE3E3E3),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Normal
+        )
+        Box {
+            Surface(
+                color = Color(0xFF242426),
+                shape = RoundedCornerShape(6.dp),
+                border = BorderStroke(0.8.dp, Color(0xFF3E3E42)),
+                modifier = Modifier.clickable {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    expanded = true
+                }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = currentStyle,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lr_chevron_down),
+                        contentDescription = "Vignette style",
+                        tint = Color(0xFFB0B0B6),
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .background(Color(0xFF242426))
+                    .border(0.8.dp, Color(0xFF3E3E42), RoundedCornerShape(8.dp))
+            ) {
+                VIGNETTE_STYLES.forEach { style ->
+                    val isSelected = style.equals(currentStyle, ignoreCase = true)
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = style,
+                                color = if (isSelected) Color(0xFF2680EB) else Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        },
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            expanded = false
+                            onStyleSelected(style)
+                        }
+                    )
+                }
+            }
         }
     }
 }

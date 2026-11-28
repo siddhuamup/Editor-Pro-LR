@@ -458,6 +458,44 @@ object PresetManager {
     fun findPresetById(id: String): Preset? =
         ALL_PRESETS.find { it.id == id }
 
+    fun isAdaptiveMaskPreset(preset: Preset): Boolean =
+        preset.group.startsWith("Adaptive:", ignoreCase = true) &&
+            !preset.group.equals("Adaptive: Blur Background", ignoreCase = true)
+
+    fun isAdaptiveBlurPreset(preset: Preset): Boolean =
+        preset.group.equals("Adaptive: Blur Background", ignoreCase = true)
+
+    private fun buildAdaptiveSubMasks(preset: Preset): List<SubMask> {
+        val subId = "adaptive_sub_${preset.id}"
+        return when {
+            preset.group.equals("Adaptive: Portrait", ignoreCase = true) -> {
+                val n = preset.name.lowercase()
+                val part = when {
+                    "beard" in n -> "Facial Hair"
+                    "eyebrow" in n -> "Eyebrows"
+                    "clothes" in n -> "Clothes"
+                    "eye" in n -> "Iris & Pupil"
+                    "skin" in n -> "Face Skin"
+                    "hair" in n -> "Hair"
+                    "teeth" in n -> "Teeth"
+                    "lip" in n -> "Lips"
+                    else -> "Entire Person"
+                }
+                listOf(SubMask.SelectPeople(id = subId, personPart = part))
+            }
+            preset.group.equals("Adaptive: Sky", ignoreCase = true) -> {
+                listOf(SubMask.AISky(id = subId))
+            }
+            preset.group.equals("Adaptive: Subject", ignoreCase = true) -> {
+                listOf(SubMask.AISubject(id = subId))
+            }
+            preset.group.equals("Adaptive: Landscape", ignoreCase = true) -> {
+                listOf(SubMask.AIBackground(id = subId))
+            }
+            else -> listOf(SubMask.AISubject(id = subId))
+        }
+    }
+
     /**
      * Scale a preset against a base recipe using the modern Amount slider (0% to 200%).
      *
@@ -469,6 +507,7 @@ object PresetManager {
      * - Tone Curves (Composite + R/G/B Point Curves + Parametric 4-zone splits)
      * - 3-Way + Global Color Grading Wheels (Shadows, Midtones, Highlights, Global, Blending, Balance)
      * - Lens Blur (Adaptive: Blur Background amount, bokeh shape, boost)
+     * - Adaptive AI Mask Layers (Adaptive: Portrait, Subject, Sky, Landscape)
      * - Optics & Profile
      */
     fun applyPresetWithAmount(
@@ -501,6 +540,125 @@ object PresetManager {
                 val scaledY = (pt.x + (pt.y - pt.x) * scale).coerceIn(0f, 255f)
                 CurvePoint(pt.x, scaledY)
             }
+        }
+
+        if (isAdaptiveBlurPreset(preset)) {
+            val scaledBlur = if (preset.name.contains("Reset", ignoreCase = true) || scale <= 0.001f) {
+                if (preset.name.contains("Reset", ignoreCase = true)) BlurAdjustments() else base.blur
+            } else {
+                BlurAdjustments(
+                    amount = scaleFloat(base.blur.amount, p.blur.amount, 0f, 100f),
+                    bokehShape = p.blur.bokehShape,
+                    boost = scaleFloat(base.blur.boost, p.blur.boost, 0f, 100f),
+                    focalRangeStart = p.blur.focalRangeStart,
+                    focalRangeEnd = p.blur.focalRangeEnd,
+                    focusMode = base.blur.focusMode,
+                    pointFocusX = base.blur.pointFocusX,
+                    pointFocusY = base.blur.pointFocusY,
+                    depthRefinements = base.blur.depthRefinements
+                )
+            }
+            return base.copy(blur = scaledBlur).syncLegacyFields()
+        }
+
+        if (isAdaptiveMaskPreset(preset)) {
+            val layerId = "adaptive_preset_${preset.id}"
+            val preservedMasks = base.masks.filterNot { it.id == layerId }
+            if (scale <= 0.001f) {
+                return base.copy(masks = preservedMasks).syncLegacyFields()
+            }
+            val neutral = EditRecipe()
+            val hasExplicitLocalDelta = p.basic != neutral.basic ||
+                p.effects != neutral.effects ||
+                p.detail != neutral.detail ||
+                p.hsl != neutral.hsl ||
+                p.colorGrading != neutral.colorGrading ||
+                !isIdentityCurve(p.curves.composite)
+            val effectiveVibrance = if (!hasExplicitLocalDelta && preset.group.equals("Adaptive: Sky", ignoreCase = true)) 22f else p.basic.vibrance
+            val effectiveClarity = if (!hasExplicitLocalDelta && preset.group.equals("Adaptive: Sky", ignoreCase = true)) 14f else p.effects.clarity
+            val effectiveDehaze = if (!hasExplicitLocalDelta && preset.group.equals("Adaptive: Sky", ignoreCase = true)) 12f else p.effects.dehaze
+
+            val localBasic = BasicAdjustments(
+                exposure = (p.basic.exposure * scale).coerceIn(-5.0f, 5.0f),
+                contrast = (p.basic.contrast * scale).coerceIn(-100f, 100f),
+                highlights = (p.basic.highlights * scale).coerceIn(-100f, 100f),
+                shadows = (p.basic.shadows * scale).coerceIn(-100f, 100f),
+                whites = (p.basic.whites * scale).coerceIn(-100f, 100f),
+                blacks = (p.basic.blacks * scale).coerceIn(-100f, 100f),
+                temperature = (5500f + (p.basic.temperature - 5500f) * scale).coerceIn(2000f, 50000f),
+                tint = (p.basic.tint * scale).coerceIn(-150f, 150f),
+                vibrance = (effectiveVibrance * scale).coerceIn(-100f, 100f),
+                saturation = (p.basic.saturation * scale).coerceIn(-100f, 100f)
+            )
+            val localEffects = EffectsAdjustments(
+                texture = (p.effects.texture * scale).coerceIn(-100f, 100f),
+                clarity = (effectiveClarity * scale).coerceIn(-100f, 100f),
+                dehaze = (effectiveDehaze * scale).coerceIn(-100f, 100f)
+            )
+            val localDetail = DetailAdjustments(
+                sharpening = (p.detail.sharpening * scale).coerceIn(0f, 150f),
+                luminanceNoise = (p.detail.luminanceNoise * scale).coerceIn(0f, 100f)
+            )
+            val localHsl = HslAdjustments(
+                red = scaleHsl(HslValues(), p.hsl.red),
+                orange = scaleHsl(HslValues(), p.hsl.orange),
+                yellow = scaleHsl(HslValues(), p.hsl.yellow),
+                green = scaleHsl(HslValues(), p.hsl.green),
+                aqua = scaleHsl(HslValues(), p.hsl.aqua),
+                blue = scaleHsl(HslValues(), p.hsl.blue),
+                purple = scaleHsl(HslValues(), p.hsl.purple),
+                magenta = scaleHsl(HslValues(), p.hsl.magenta)
+            )
+            val localCurves = ToneCurves(
+                composite = scaleCurve(ToneCurves.default().composite, p.curves.composite),
+                pointCurve = scaleCurve(ToneCurves.default().composite, p.curves.composite),
+                red = scaleCurve(ToneCurves.default().red, p.curves.red),
+                green = scaleCurve(ToneCurves.default().green, p.curves.green),
+                blue = scaleCurve(ToneCurves.default().blue, p.curves.blue),
+                parametricShadows = (p.curves.parametricShadows * scale).coerceIn(-100f, 100f),
+                parametricDarks = (p.curves.parametricDarks * scale).coerceIn(-100f, 100f),
+                parametricLights = (p.curves.parametricLights * scale).coerceIn(-100f, 100f),
+                parametricHighlights = (p.curves.parametricHighlights * scale).coerceIn(-100f, 100f)
+            )
+            val localGrading = ColorGrading(
+                shadows = ColorGradingWheel(
+                    hue = p.colorGrading.shadows.hue,
+                    saturation = (p.colorGrading.shadows.saturation * scale.coerceAtMost(1.5f)).coerceIn(0f, 100f),
+                    luminance = (p.colorGrading.shadows.luminance * scale).coerceIn(-100f, 100f)
+                ),
+                highlights = ColorGradingWheel(
+                    hue = p.colorGrading.highlights.hue,
+                    saturation = (p.colorGrading.highlights.saturation * scale.coerceAtMost(1.5f)).coerceIn(0f, 100f),
+                    luminance = (p.colorGrading.highlights.luminance * scale).coerceIn(-100f, 100f)
+                ),
+                midtones = ColorGradingWheel(
+                    hue = p.colorGrading.midtones.hue,
+                    saturation = (p.colorGrading.midtones.saturation * scale.coerceAtMost(1.5f)).coerceIn(0f, 100f),
+                    luminance = (p.colorGrading.midtones.luminance * scale).coerceIn(-100f, 100f)
+                ),
+                global = ColorGradingWheel(
+                    hue = p.colorGrading.global.hue,
+                    saturation = (p.colorGrading.global.saturation * scale.coerceAtMost(1.5f)).coerceIn(0f, 100f),
+                    luminance = (p.colorGrading.global.luminance * scale).coerceIn(-100f, 100f)
+                ),
+                blending = p.colorGrading.blending,
+                balance = (p.colorGrading.balance * scale).coerceIn(-100f, 100f)
+            )
+
+            val adaptiveLayer = MaskLayer(
+                id = layerId,
+                name = preset.name,
+                enabled = true,
+                opacity = 1.0f,
+                subMasks = buildAdaptiveSubMasks(preset),
+                localAdjustments = localBasic,
+                effectsAdjustments = localEffects,
+                detailAdjustments = localDetail,
+                hslAdjustments = localHsl,
+                colorGrading = localGrading,
+                curves = localCurves
+            )
+            return base.copy(masks = preservedMasks + adaptiveLayer).syncLegacyFields()
         }
 
         val scaledBasic = BasicAdjustments(

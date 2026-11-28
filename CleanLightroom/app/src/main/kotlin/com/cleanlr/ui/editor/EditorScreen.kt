@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cleanlr.ui.components.*
@@ -177,6 +178,7 @@ fun EditorScreen(
     val panelSnapState by viewModel.panelSnapState.collectAsState()
     val isSliderDragging by viewModel.isSliderDragging.collectAsState()
     val bypassedTabs by viewModel.bypassedTabs.collectAsState()
+    val showOnlyUsedTools by viewModel.showOnlyUsedTools.collectAsState()
     val isColorWbExpanded by viewModel.isColorWbExpanded.collectAsState()
     val isColorVibranceExpanded by viewModel.isColorVibranceExpanded.collectAsState()
     val isColorMixerExpanded by viewModel.isColorMixerExpanded.collectAsState()
@@ -188,9 +190,7 @@ fun EditorScreen(
     val isSplitHorizontal by viewModel.isSplitHorizontal.collectAsState()
     val isInfoOverlayVisible by viewModel.isInfoOverlayVisible.collectAsState()
     val photoExif by viewModel.photoExif.collectAsState()
-    val showGrid by viewModel.showGrid.collectAsState()
     val aspectRatioGuide by viewModel.aspectRatioGuide.collectAsState()
-    val isZoomLocked by viewModel.isZoomLocked.collectAsState()
 
     var showHistoryMenu by remember { mutableStateOf(false) }
     var showViewOptionsMenu by remember { mutableStateOf(false) }
@@ -213,14 +213,17 @@ fun EditorScreen(
     var quickActionExposure by remember { mutableFloatStateOf(0f) }
     var quickActionSaturation by remember { mutableFloatStateOf(0f) }
 
-    // Build depth map when blur amount > 0 or visualize depth is active (no premature analysis at blur 0)
-    LaunchedEffect(activeTab, recipe.blur.amount, blurUi.isVisualizeDepth) {
-        if (activeTab == EditorToolTab.BLUR) {
-            if ((recipe.blur.amount > 0f || blurUi.isVisualizeDepth) && opticalBlurPack == null && !isLensBlurDepthDetecting) {
+    // Build depth map automatically whenever blur amount > 0 (replays persisted depthRefinements on reopen) or Visualize Depth is active
+    LaunchedEffect(bitmap, activeTab, recipe.blur.amount, blurUi.isVisualizeDepth) {
+        val needsDepth = recipe.blur.amount > 0f || (activeTab == EditorToolTab.BLUR && blurUi.isVisualizeDepth)
+        if (needsDepth) {
+            if (opticalBlurPack == null && !isLensBlurDepthDetecting) {
                 viewModel.buildOpticalCleanPlateAndDepth()
             }
         } else {
             viewModel.cancelLensBlurDepthDetection()
+        }
+        if (activeTab != EditorToolTab.BLUR) {
             blurUi = blurUi.copy(isFocusRangeMode = false, isRefineActive = false)
         }
     }
@@ -247,11 +250,6 @@ fun EditorScreen(
     var detailSubTab by remember { mutableStateOf("Sharpening") }
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    val xmpPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let { viewModel.importXmpPreset(it, context) }
-    }
 
     var pendingImportModelId by remember { mutableStateOf<String?>(null) }
     val localModelPickerLauncher = rememberLauncherForActivityResult(
@@ -900,97 +898,41 @@ fun EditorScreen(
                         }
                     )
             ) {
-                LoupeCanvas(
+                PortraitLoupeCanvasHost(
+                    viewModel = viewModel,
                     bitmap = bitmap,
                     recipe = recipe,
                     altClippingMode = altClippingMode,
                     isComparingOriginal = isComparingOriginal,
-                    onComparingOriginalChanged = { viewModel.setComparingOriginal(it) },
-                    onDoubleTapZoom = { viewModel.toggleZoom100Percent() },
-                    onUndo = { viewModel.undo() },
-                    onRedo = { viewModel.redo() },
-                    onHistogramUpdated = { viewModel.updateHistogram(it) },
-                    isTatActive = isTatActive,
-                    tatTargetName = activeTatTargetName,
-                    onTatSample = { x, y -> viewModel.sampleTatPixel(x, y) },
-                    onTatDrag = { dy -> viewModel.dragTat(dy) },
-                    onTatDismiss = { viewModel.toggleTat() },
-                    activeTool = activeTool,
-                    onToolDismiss = { viewModel.setActiveTool(null) },
-                    brushSize = brushSize,
-                    brushFeather = brushFeather,
-                    onSingleTap = { viewModel.toggleCleanScreenMode() },
-                    onTwoFingerLongPress = { viewModel.toggleCanvasMatting() },
+                    activeTab = activeTab,
+                    selectedMobileTool = selectedMobileTool,
+                    isCropActive = isCropActive,
+                    cropSubPage = cropSubPage,
                     isSplitView = isSplitView,
                     splitPosition = splitPosition,
-                    onSplitPositionChanged = { viewModel.setSplitPosition(it) },
                     isSplitHorizontal = isSplitHorizontal,
-                    onToggleSplitOrientation = { viewModel.toggleSplitOrientation() },
                     isInfoOverlayVisible = isInfoOverlayVisible,
                     photoExif = photoExif,
-                    showGrid = showGrid,
                     aspectRatioGuide = aspectRatioGuide,
-                    isCropActive = (selectedMobileTool == "Crop" || isCropActive),
-                    isExpandEnabled = recipe.crop.isExpandEnabled,
-                    isGuidedUprightActive = (cropSubPage == "Geometry" && recipe.crop.uprightMode == "Guided"),
-                    isRemoveBrushActive = (selectedMobileTool == "Remove"),
+                    isTatActive = isTatActive,
+                    activeTatTargetName = activeTatTargetName,
+                    activeTool = activeTool,
+                    brushSize = brushSize,
+                    brushFeather = brushFeather,
                     removeBrushPoints = removeBrushPoints,
                     removeStrokeBreakIndices = removeStrokeBreakIndices,
                     removeToolMode = removeToolMode,
                     isRefineEraseMode = isRefineEraseMode,
                     healCloneSourceNorm = healCloneSourceNorm,
-                    onHealCloneSourceChanged = { nx, ny -> viewModel.setHealCloneSourceNorm(nx, ny) },
                     isGenAiProcessing = isGenAiProcessing,
                     opticalBlurPack = opticalBlurPack,
-                    isLensBlurVisualizeDepth = blurUi.isVisualizeDepth,
+                    blurUi = blurUi,
                     activeMaskBitmap = activeMaskBitmap,
-                    onRemoveBrushPoint = { nx, ny, isNew -> viewModel.addRemoveBrushPoint(nx, ny, isNew) },
-                    onCropRectChanged = { l, t, r, b -> viewModel.setCropRect(l, t, r, b) },
-                    onGuidedLineChanged = { id, x1, y1, x2, y2 -> viewModel.updateGuidedLine(id, x1, y1, x2, y2) },
-                    onTriggerExpandPreview = { viewModel.triggerGenerativeExpandPreview() },
-                    isCurveActive = (activeTab == EditorToolTab.CURVES),
-                    isParametricCurveMode = isParametricCurveMode,
-                    curvePoints = when (if (isParametricCurveMode) com.cleanlr.ui.components.CurveChannel.RGB else selectedCurveChannel) {
-                        com.cleanlr.ui.components.CurveChannel.RGB -> recipe.curves.composite
-                        com.cleanlr.ui.components.CurveChannel.RED -> recipe.curves.red
-                        com.cleanlr.ui.components.CurveChannel.GREEN -> recipe.curves.green
-                        com.cleanlr.ui.components.CurveChannel.BLUE -> recipe.curves.blue
-                    },
-                    curveChannelColor = if (isParametricCurveMode) Color.White else selectedCurveChannel.color,
-                    onCurvePointChanged = { updated ->
-                        val effectiveCh = if (isParametricCurveMode) com.cleanlr.ui.components.CurveChannel.RGB else selectedCurveChannel
-                        val updatedCurves = when (effectiveCh) {
-                            com.cleanlr.ui.components.CurveChannel.RGB -> recipe.curves.copy(composite = updated, pointCurve = updated)
-                            com.cleanlr.ui.components.CurveChannel.RED -> recipe.curves.copy(red = updated)
-                            com.cleanlr.ui.components.CurveChannel.GREEN -> recipe.curves.copy(green = updated)
-                            com.cleanlr.ui.components.CurveChannel.BLUE -> recipe.curves.copy(blue = updated)
-                        }
-                        viewModel.updateRecipe("Tone Curve") { it.copy(curves = updatedCurves) }
-                    },
-                    onCurveTouchStart = { viewModel.onSliderTouchStart() },
-                    onCurveTouchEnd = { viewModel.onSliderTouchEnd(it) },
-                    isDetailTabActive = (activeTab == EditorToolTab.DETAIL),
-                    onSetAltClippingMode = { viewModel.setAltClippingMode(it) },
                     maskPreviewBitmaps = maskPreviewBitmaps,
-                    isPointColorVisualize = pointColorVisualize,
+                    pointColorVisualize = pointColorVisualize,
                     isPointColorSampling = isPointColorSampling,
-                    onPointColorSample = { nx, ny -> viewModel.samplePointColorAt(nx, ny) },
-                    isBlurPointFocusActive = (activeTab == EditorToolTab.BLUR && recipe.blur.focusMode == "Point"),
-                    onBlurPointFocusTap = { nx, ny -> viewModel.sampleFocusPointAt(nx, ny) },
-                    isBlurRefineBrushActive = (activeTab == EditorToolTab.BLUR && blurUi.isRefineActive),
-                    isBlurRefineFocusBrush = blurUi.isRefineFocus,
-                    onBlurRefineStroke = { nx, ny ->
-                        viewModel.applyDepthRefineStroke(
-                            normX = nx,
-                            normY = ny,
-                            radius = blurUi.refineBrushSize,
-                            feather = blurUi.refineBrushFeather,
-                            flow = blurUi.refineBrushFlow,
-                            isFocusBrush = blurUi.isRefineFocus,
-                            targetDepthOverride = if (blurUi.isRefineFocus) null else blurUi.refineBrushDepth,
-                            autoMask = blurUi.isRefineAutoMask
-                        )
-                    },
+                    isParametricCurveMode = isParametricCurveMode,
+                    selectedCurveChannel = selectedCurveChannel,
                     histogramData = histogramData,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1195,7 +1137,7 @@ fun EditorScreen(
                             if (activeQuickAction != null) 230.dp else 0.dp
                         } else if (isDedicatedSubMode) {
                             if (activeTab == EditorToolTab.CURVES) 128.dp
-                            else if (activeTab == EditorToolTab.BLUR) (if (blurUi.isFocusRangeMode) 256.dp else if (blurUi.isRefineActive) 272.dp else 224.dp)
+                            else if (activeTab == EditorToolTab.BLUR) (if (blurUi.isFocusRangeMode) 256.dp else if (blurUi.isRefineActive) 304.dp else 224.dp)
                             else if (activeTab == EditorToolTab.PROFILES) 172.dp
                             else 360.dp
                         } else if (selectedMobileTool == "Masking" && recipe.masks.isEmpty()) {
@@ -1203,7 +1145,7 @@ fun EditorScreen(
                         } else {
                             when (panelSnapState) {
                                 PanelSnapState.COLLAPSED -> 0.dp
-                                PanelSnapState.COMPACT -> if (selectedMobileTool == "Crop") (if (cropSubPage == "Geometry") 336.dp else 306.dp) else if (selectedMobileTool == "Presets") 300.dp else if (selectedMobileTool == "Remove") 224.dp else 232.dp
+                                PanelSnapState.COMPACT -> if (selectedMobileTool == "Crop") (if (cropSubPage == "Geometry") 336.dp else 284.dp) else if (selectedMobileTool == "Presets") 300.dp else if (selectedMobileTool == "Remove") 224.dp else 232.dp
                                 PanelSnapState.EXPANDED -> 380.dp
                             }
                         }
@@ -1237,69 +1179,25 @@ fun EditorScreen(
                             }
                     ) {
                         if (isCropActive || selectedMobileTool == "Crop") {
-                            CropAndExpandPanel(
-                                crop = recipe.crop,
-                                page = cropSubPage,
-                                onPageChanged = { viewModel.setCropSubPage(it) },
-                                onRotate = { viewModel.rotateCrop(it) },
-                                onFlip = { viewModel.flipCrop(it) },
-                                onStraighten = { viewModel.setStraightenAngle(it) },
-                                onAutoStraighten = { viewModel.autoStraighten() },
-                                aspectRatioGuide = aspectRatioGuide,
-                                onAspectRatioSelected = { viewModel.applyAspectRatio(it) },
-                                onToggleAspectLock = { viewModel.toggleAspectLock() },
-                                onSwapAspectOrientation = { viewModel.swapAspectRatioOrientation() },
-                                onResetCrop = { viewModel.resetCrop() },
-                                onResetGeometry = { viewModel.resetGeometryOnly() },
-                                isExpandEnabled = recipe.crop.isExpandEnabled,
-                                onExpandToggled = { viewModel.setExpandEnabled(it) },
-                                onTriggerExpandPreview = { viewModel.triggerGenerativeExpandPreview() },
-                                constrainCrop = recipe.crop.constrainCrop,
-                                onConstrainCropToggled = { viewModel.setConstrainCrop(it) },
-                                uprightMode = recipe.crop.uprightMode,
-                                onUprightModeSelected = { viewModel.setUprightMode(it) },
-                                onAddGuidedLine = { viewModel.addGuidedLine() },
-                                onClearGuidedLines = { viewModel.clearGuidedLines() },
-                                distortion = recipe.crop.distortion,
-                                onDistortionChanged = { viewModel.setDistortion(it) },
-                                vertical = recipe.crop.verticalPerspective,
-                                onVerticalChanged = { viewModel.setVerticalPerspective(it) },
-                                horizontal = recipe.crop.horizontalPerspective,
-                                onHorizontalChanged = { viewModel.setHorizontalPerspective(it) },
-                                rotate = recipe.crop.geometryRotate,
-                                onRotateChanged = { viewModel.setGeometryRotate(it) },
-                                aspect = recipe.crop.geometryAspect,
-                                onAspectChanged = { viewModel.setGeometryAspect(it) },
-                                scale = recipe.crop.geometryScale,
-                                onScaleChanged = { viewModel.setGeometryScale(it) },
-                                xOffset = recipe.crop.geometryXOffset,
-                                onXOffsetChanged = { viewModel.setGeometryXOffset(it) },
-                                yOffset = recipe.crop.geometryYOffset,
-                                onYOffsetChanged = { viewModel.setGeometryYOffset(it) },
-                                onTouchStart = { viewModel.onSliderTouchStart() },
-                                onTouchEnd = { viewModel.onSliderTouchEnd(it) }
+                            EditorCropPanelHost(
+                                viewModel = viewModel,
+                                recipe = recipe,
+                                cropSubPage = cropSubPage,
+                                aspectRatioGuide = aspectRatioGuide
                             )
                         } else if (selectedMobileTool == "Presets" || activeTab == EditorToolTab.PRESETS) {
                             // Mounted directly without outer verticalScroll to eliminate nested scroll conflict
-                            PresetsPanel(
-                                groups = viewModel.presetGroups,
-                                selectedGroup = selectedPresetGroup,
-                                onSelectGroup = { viewModel.selectPresetGroup(it) },
-                                presets = allPresets,
+                            EditorPresetsHost(
+                                viewModel = viewModel,
+                                selectedPresetGroup = selectedPresetGroup,
+                                allPresets = allPresets,
                                 activePreset = activePreset,
                                 presetAmount = presetAmount,
-                                onSelectPreset = { viewModel.applyPreset(it) },
-                                onAmountChange = { viewModel.adjustPresetAmount(it) },
-                                onAmountChangeEnd = { viewModel.commitPresetAmount() },
-                                onResetToOriginal = { viewModel.resetPreset() },
+                                previewBitmap = bitmap,
                                 onSaveCurrentAsPreset = {
                                     newPresetName = ""
                                     showSavePresetDialog = true
                                 },
-                                onImportXmpPreset = {
-                                    xmpPickerLauncher.launch("*/*")
-                                },
-                                previewBitmap = bitmap,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
@@ -1346,21 +1244,11 @@ fun EditorScreen(
                                     selectedMobileTool == "Remove" -> EditorRemoveSection(viewModel = viewModel)
                         else -> when (activeTab) {
                         EditorToolTab.CROP -> {
-                            CropToolsPanel(
-                                crop = recipe.crop,
-                                onRotate = { viewModel.rotateCrop(it) },
-                                onFlip = { viewModel.flipCrop(it) },
-                                onStraighten = { viewModel.setStraightenAngle(it) },
-                                onAspectRatio = { viewModel.setCropAspectRatio(it) },
-                                onResetCrop = { viewModel.resetCrop() },
-                                onPerspectiveVertical = { vert ->
-                                    viewModel.updateRecipe { it.copy(crop = it.crop.copy(verticalPerspective = vert)) }
-                                },
-                                onPerspectiveHorizontal = { horiz ->
-                                    viewModel.updateRecipe { it.copy(crop = it.crop.copy(horizontalPerspective = horiz)) }
-                                },
-                                onTouchStart = { viewModel.onSliderTouchStart() },
-                                onTouchEnd = { viewModel.onSliderTouchEnd(it) }
+                            EditorCropPanelHost(
+                                viewModel = viewModel,
+                                recipe = recipe,
+                                cropSubPage = cropSubPage,
+                                aspectRatioGuide = aspectRatioGuide
                             )
                         }
 
@@ -1687,103 +1575,20 @@ fun EditorScreen(
 
                             when (colorSubTab) {
                                 "WB" -> {
-                                    // Authentic White Balance Header Row (Screenshot 083509)
-                                    var showWbMenu by remember { mutableStateOf(false) }
-                                    val currentWbPreset = remember(recipe.basic.temperature, recipe.basic.tint) {
-                                        when {
-                                            abs(recipe.basic.temperature - 5500f) < 50f && abs(recipe.basic.tint - 0f) < 2f -> "As Shot"
-                                            abs(recipe.basic.temperature - 5500f) < 50f && abs(recipe.basic.tint - 10f) < 2f -> "Daylight"
-                                            abs(recipe.basic.temperature - 6500f) < 50f && abs(recipe.basic.tint - 10f) < 2f -> "Cloudy"
-                                            abs(recipe.basic.temperature - 7500f) < 50f && abs(recipe.basic.tint - 10f) < 2f -> "Shade"
-                                            abs(recipe.basic.temperature - 3200f) < 50f && abs(recipe.basic.tint - 0f) < 2f -> "Tungsten"
-                                            abs(recipe.basic.temperature - 4000f) < 50f && abs(recipe.basic.tint - (-10f)) < 2f -> "Fluorescent"
-                                            abs(recipe.basic.temperature - 5500f) < 50f && abs(recipe.basic.tint - 2f) < 2f -> "Auto"
-                                            else -> "Custom"
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "White balance",
-                                            color = SpectrumSliderLabel,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Normal
-                                        )
-
-                                        Box {
-                                            Row(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .clickable { showWbMenu = true }
-                                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = currentWbPreset,
-                                                    color = SpectrumSliderLabel,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Normal
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_lr_chevron_down),
-                                                    contentDescription = "Select White Balance Preset",
-                                                    tint = SpectrumSliderLabel,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
+                                    WhiteBalancePresetHeaderRow(
+                                        temperature = recipe.basic.temperature,
+                                        tint = recipe.basic.tint,
+                                        onSelectPreset = { label, temp, tint ->
+                                            viewModel.updateRecipe("WB: $label") {
+                                                it.copy(basic = it.basic.copy(temperature = temp, tint = tint)).syncLegacyFields()
                                             }
-
-                                            DropdownMenu(
-                                                expanded = showWbMenu,
-                                                onDismissRequest = { showWbMenu = false }
-                                            ) {
-                                                listOf(
-                                                    Triple("As Shot", 5500f, 0f),
-                                                    Triple("Auto", 5500f, 2f),
-                                                    Triple("Daylight", 5500f, 10f),
-                                                    Triple("Cloudy", 6500f, 10f),
-                                                    Triple("Shade", 7500f, 10f),
-                                                    Triple("Tungsten", 3200f, 0f),
-                                                    Triple("Fluorescent", 4000f, -10f),
-                                                    Triple("Custom", recipe.basic.temperature, recipe.basic.tint)
-                                                ).forEach { (label, temp, tint) ->
-                                                    DropdownMenuItem(
-                                                        text = { Text(label, color = if (label == currentWbPreset) SpectrumBlue else Color.White) },
-                                                        onClick = {
-                                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                            showWbMenu = false
-                                                            viewModel.updateRecipe("WB: $label") {
-                                                                it.copy(basic = it.basic.copy(temperature = temp, tint = tint)).syncLegacyFields()
-                                                            }
-                                                        }
-                                                    )
-                                                }
+                                        },
+                                        onEyedropperNeutral = {
+                                            viewModel.updateRecipe("Auto Neutral WB") {
+                                                it.copy(basic = it.basic.copy(temperature = 5500f, tint = 0f)).syncLegacyFields()
                                             }
                                         }
-
-                                        IconButton(
-                                            onClick = {
-                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                viewModel.updateRecipe("Auto Neutral WB") {
-                                                    it.copy(basic = it.basic.copy(temperature = 5500f, tint = 0f)).syncLegacyFields()
-                                                }
-                                            },
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_lr_wb_eyedropper),
-                                                contentDescription = "White Balance Eyedropper",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
+                                    )
 
                                     RampedSlider(
                                         label = "Temp",
@@ -2194,37 +1999,26 @@ fun EditorScreen(
                         }
 
                         EditorToolTab.PROFILES -> {
-                            AuthenticProfilesPanel(
-                                sourceBitmap = bitmap,
-                                selectedGroup = selectedProfileGroup,
-                                onGroupSelected = { selectedProfileGroup = it },
-                                selectedProfile = recipe.profile,
-                                onProfileSelected = { prof ->
-                                    viewModel.updateRecipe("Profile: $prof") { current ->
-                                        ProfilePreviewEngine.applyProfileLookToRecipe(prof, current)
-                                    }
-                                }
+                            EditorProfilesHost(
+                                viewModel = viewModel,
+                                bitmap = bitmap,
+                                recipe = recipe,
+                                selectedProfileGroup = selectedProfileGroup,
+                                onGroupSelected = { selectedProfileGroup = it }
                             )
                         }
 
                         EditorToolTab.PRESETS -> {
-                            PresetsPanel(
-                                groups = viewModel.presetGroups,
-                                selectedGroup = selectedPresetGroup,
-                                onSelectGroup = { viewModel.selectPresetGroup(it) },
-                                presets = allPresets,
+                            EditorPresetsHost(
+                                viewModel = viewModel,
+                                selectedPresetGroup = selectedPresetGroup,
+                                allPresets = allPresets,
                                 activePreset = activePreset,
                                 presetAmount = presetAmount,
-                                onSelectPreset = { viewModel.applyPreset(it) },
-                                onAmountChange = { viewModel.adjustPresetAmount(it) },
-                                onAmountChangeEnd = { viewModel.commitPresetAmount() },
-                                onResetToOriginal = { viewModel.resetPreset() },
+                                previewBitmap = bitmap,
                                 onSaveCurrentAsPreset = {
                                     newPresetName = ""
                                     showSavePresetDialog = true
-                                },
-                                onImportXmpPreset = {
-                                    xmpPickerLauncher.launch("*/*")
                                 }
                             )
                         }
@@ -2582,7 +2376,7 @@ fun EditorScreen(
                             )
                         }
 
-                        val visibleTabs = listOf(
+                        val baseTabs = listOf(
                             EditorToolTab.LIGHT,
                             EditorToolTab.COLOR,
                             EditorToolTab.BLUR,
@@ -2591,6 +2385,11 @@ fun EditorScreen(
                             EditorToolTab.OPTICS,
                             EditorToolTab.PROFILES
                         )
+                        val visibleTabs = if (!showOnlyUsedTools) {
+                            baseTabs
+                        } else {
+                            baseTabs.filter { it == activeTab || viewModel.isTabModified(it) }
+                        }
 
                         items(visibleTabs) { tab ->
                             val isSelected = tab == activeTab
@@ -3111,87 +2910,9 @@ fun EditorScreen(
         }
 
         if (showViewOptionsMenu) {
-            AlertDialog(
-                onDismissRequest = { showViewOptionsMenu = false },
-                title = {
-                    Text("View options", color = SpectrumTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Show Info Overlay", color = SpectrumTextPrimary, fontSize = 14.sp)
-                            Switch(
-                                checked = isInfoOverlayVisible,
-                                onCheckedChange = { viewModel.toggleInfoOverlay() },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Grid & Composition Guide", color = SpectrumTextPrimary, fontSize = 14.sp)
-                            Switch(
-                                checked = showGrid,
-                                onCheckedChange = { viewModel.toggleGrid() },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Lock 100% Zoom", color = SpectrumTextPrimary, fontSize = 14.sp)
-                            Switch(
-                                checked = isZoomLocked,
-                                onCheckedChange = { viewModel.toggleZoomLock() },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Split Screen Before/After", color = SpectrumTextPrimary, fontSize = 14.sp)
-                            Switch(
-                                checked = isSplitView,
-                                onCheckedChange = { viewModel.toggleSplitView() },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                            )
-                        }
-                        if (isSplitView) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.toggleSplitOrientation() }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Split Orientation", color = SpectrumTextPrimary, fontSize = 14.sp)
-                                Text(
-                                    text = if (isSplitHorizontal) "Horizontal" else "Vertical",
-                                    color = SpectrumBlue,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showViewOptionsMenu = false }) {
-                        Text("Done", color = SpectrumBlue)
-                    }
-                },
-                containerColor = SpectrumSurface
+            EditorViewOptionsDialog(
+                viewModel = viewModel,
+                onDismiss = { showViewOptionsMenu = false }
             )
         }
 
@@ -3565,7 +3286,7 @@ private fun MobilePrimaryToolbar(
  * Curved Straighten Dial Arc matching Reference Screenshot 11
  */
 @Composable
-private fun CurvedStraightenDial(
+internal fun CurvedStraightenDial(
     angle: Float,
     onAngleChange: (Float) -> Unit,
     onTouchStart: () -> Unit = {},
@@ -3732,10 +3453,12 @@ private fun CropAndExpandPanel(
 ) {
     val view = LocalView.current
     var selectedAspectCategory by remember { mutableStateOf(if (aspectRatioGuide == null || aspectRatioGuide == "Original") "Original" else "Ratios") }
+    var activeRatioDropdown by remember { mutableStateOf<String?>(null) }
+    var showCustomRatioDialog by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showManualTransforms by remember { mutableStateOf(false) }
 
-    // Authentic Ratios matching Screenshot_20261024-200720_Lightroom.png
+    // Authentic Ratios matching Screenshot_20261024-200720_Lightroom.png + 4x6, 5x4, 11x14
     val standardRatios = listOf(
         "Free" to "Free",
         "1 × 1" to "1:1",
@@ -3743,10 +3466,13 @@ private fun CropAndExpandPanel(
         "2 × 3" to "2:3",
         "3 × 4" to "3:4",
         "4 × 5" to "4:5",
+        "4 × 6" to "4:6",
+        "5 × 4" to "5:4",
         "5 × 7" to "5:7",
         "8.5 × 11" to "8.5:11",
         "9 × 16" to "9:16",
         "10 × 16" to "10:16",
+        "11 × 14" to "11:14",
         "16 × 9" to "16:9"
     )
 
@@ -3799,7 +3525,7 @@ private fun CropAndExpandPanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left 2 buttons: Auto-Straighten / Rotate frame, Aspect Lock
+                // Left 2 buttons: Swap Aspect Orientation, Aspect Lock
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(
                         shape = CircleShape,
@@ -3809,7 +3535,7 @@ private fun CropAndExpandPanel(
                             .size(44.dp)
                             .clickable {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onAutoStraighten()
+                                onSwapAspectOrientation()
                             }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -3994,58 +3720,26 @@ private fun CropAndExpandPanel(
         }
 
         // ═════════════════════════════════════════════════════════════════
-        // ASPECT TAB CONTENT: Expand switch, Original | Ratios, Instagram, Tiktok
+        // ASPECT TAB CONTENT: Pinned Aspect Lock + Expand, Original | Anchored Dropdowns (Ratios, Instagram, Tiktok)
         // ═════════════════════════════════════════════════════════════════
         if (page == "Aspect") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 1. Expand Card with Adobe Spectrum Toggle Switch
+                // Pinned explicit Aspect Lock toggle on Aspect controls row
                 Surface(
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(72.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        SpectrumToggleSwitch(
-                            checked = isExpandEnabled,
-                            onCheckedChange = {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onExpandToggled(it)
-                            }
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Expand",
-                            color = if (isExpandEnabled) Color(0xFF38A9FF) else Color(0xFFD0D0D0),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                }
-
-                // 2. Original Card (Authentic svg_original_crop.svg)
-                val isOriginalSelected = selectedAspectCategory == "Original"
-                Surface(
-                    color = if (isOriginalSelected) Color(0xFF2C2C2C) else Color.Transparent,
+                    color = if (crop.aspectLocked) SpectrumBlue.copy(alpha = 0.22f) else Color(0xFF242426),
                     shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, if (crop.aspectLocked) SpectrumBlue else SpectrumInnerBorder),
                     modifier = Modifier
-                        .width(64.dp)
+                        .width(58.dp)
                         .height(72.dp)
                         .clickable {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            selectedAspectCategory = "Original"
-                            onAspectRatioSelected("Original")
+                            onToggleAspectLock()
                         }
                 ) {
                     Column(
@@ -4054,168 +3748,342 @@ private fun CropAndExpandPanel(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_lr_crop_original),
-                            contentDescription = "Original",
-                            tint = if (isOriginalSelected) Color.White else Color(0xFFA2A2A2),
-                            modifier = Modifier.size(22.dp)
+                            painter = painterResource(
+                                if (crop.aspectLocked) R.drawable.ic_lr_crop_lock_closed else R.drawable.ic_lr_crop_lock_open
+                            ),
+                            contentDescription = "Aspect Lock",
+                            tint = if (crop.aspectLocked) SpectrumBlue else Color(0xFFE0E0E0),
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Original",
-                            color = if (isOriginalSelected) Color.White else Color(0xFFA2A2A2),
+                            text = if (crop.aspectLocked) "Locked" else "Lock",
+                            color = if (crop.aspectLocked) SpectrumBlue else Color(0xFFA2A2A2),
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
                         )
                     }
                 }
 
-                // Divider line sits between Original and Ratios (exact match to Screenshot 083306!)
+                Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
                         .width(1.dp)
                         .height(42.dp)
                         .background(Color(0xFF393939))
                 )
+                Spacer(Modifier.width(6.dp))
 
-                // 3. Ratios Card (Authentic svg_ratios_crop.svg)
-                val isRatiosSelected = selectedAspectCategory == "Ratios"
-                Surface(
-                    color = if (isRatiosSelected) Color(0xFF2C2C2E) else Color.Transparent,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(72.dp)
-                        .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            selectedAspectCategory = "Ratios"
-                        }
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lr_crop_ratios),
-                            contentDescription = "Ratios",
-                            tint = if (isRatiosSelected) Color.White else Color(0xFFA0A0A0),
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            text = "Ratios",
-                            color = if (isRatiosSelected) Color.White else Color(0xFFA0A0A0),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                }
-
-                // 4. Instagram Card (Authentic svg_instagram_crop.svg)
-                val isInstagramSelected = selectedAspectCategory == "Instagram"
-                Surface(
-                    color = if (isInstagramSelected) Color(0xFF2C2C2E) else Color.Transparent,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(72.dp)
-                        .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            selectedAspectCategory = "Instagram"
-                        }
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lr_crop_instagram),
-                            contentDescription = "Instagram",
-                            tint = if (isInstagramSelected) Color.White else Color(0xFFA0A0A0),
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            text = "Instagram",
-                            color = if (isInstagramSelected) Color.White else Color(0xFFA0A0A0),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                }
-
-                // 5. Tiktok Card (Authentic svg_tiktok_crop.svg)
-                val isTiktokSelected = selectedAspectCategory == "Tiktok"
-                Surface(
-                    color = if (isTiktokSelected) Color(0xFF2C2C2E) else Color.Transparent,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(72.dp)
-                        .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            selectedAspectCategory = "Tiktok"
-                            onAspectRatioSelected("9:16")
-                        }
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lr_crop_tiktok),
-                            contentDescription = "Tiktok",
-                            tint = if (isTiktokSelected) Color.White else Color(0xFFA0A0A0),
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            text = "Tiktok",
-                            color = if (isTiktokSelected) Color.White else Color(0xFFA0A0A0),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                }
-            }
-
-            // Sub-ratios horizontal strip when Ratios, Instagram, or Tiktok is selected
-            val activeStrip = when (selectedAspectCategory) {
-                "Ratios" -> standardRatios
-                "Instagram" -> instagramRatios
-                "Tiktok" -> tiktokRatios
-                else -> emptyList()
-            }
-            if (activeStrip.isNotEmpty()) {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    activeStrip.forEach { (label, ratioVal) ->
-                        val isSelected = crop.aspectRatio.equals(ratioVal, ignoreCase = true)
-                        Surface(
-                            color = if (isSelected) SpectrumBlue else Color(0xFF262628),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onAspectRatioSelected(ratioVal)
-                            }
+                    // 1. Expand Card with Adobe Spectrum Toggle Switch
+                    Surface(
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .width(64.dp)
+                            .height(72.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
+                            SpectrumToggleSwitch(
+                                checked = isExpandEnabled,
+                                onCheckedChange = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    onExpandToggled(it)
+                                }
+                            )
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = label,
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                text = "Expand",
+                                color = if (isExpandEnabled) Color(0xFF38A9FF) else Color(0xFFD0D0D0),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
+
+                    // 2. Original Card
+                    val isOriginalSelected = selectedAspectCategory == "Original"
+                    Surface(
+                        color = if (isOriginalSelected) Color(0xFF2C2C2C) else Color.Transparent,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .width(64.dp)
+                            .height(72.dp)
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                activeRatioDropdown = null
+                                selectedAspectCategory = "Original"
+                                onAspectRatioSelected("Original")
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_crop_original),
+                                contentDescription = "Original",
+                                tint = if (isOriginalSelected) Color.White else Color(0xFFA2A2A2),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Original",
+                                color = if (isOriginalSelected) Color.White else Color(0xFFA2A2A2),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
+                    }
+
+                    // Divider line sits between Original and Ratios
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(42.dp)
+                            .background(Color(0xFF393939))
+                    )
+
+                    // 3. Ratios Card + Floating Anchored Popup Above Bar
+                    val isRatiosSelected = selectedAspectCategory == "Ratios"
+                    Box {
+                        Surface(
+                            color = if (isRatiosSelected) Color(0xFF2C2C2E) else Color.Transparent,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .widthIn(min = 64.dp)
+                                .height(72.dp)
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    activeRatioDropdown = if (activeRatioDropdown == "Ratios") null else "Ratios"
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_crop_ratios),
+                                    contentDescription = "Ratios",
+                                    tint = if (isRatiosSelected) Color.White else Color(0xFFA0A0A0),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = if (isRatiosSelected && crop.aspectRatio.isNotBlank() &&
+                                        !crop.aspectRatio.equals("Original", ignoreCase = true)
+                                    ) {
+                                        crop.aspectRatio.replace(":", "×")
+                                    } else "Ratios",
+                                    color = if (isRatiosSelected) Color.White else Color(0xFFA0A0A0),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = activeRatioDropdown == "Ratios",
+                            onDismissRequest = { activeRatioDropdown = null },
+                            offset = DpOffset(0.dp, (-8).dp),
+                            modifier = Modifier
+                                .background(SpectrumElevated)
+                                .heightIn(max = 300.dp)
+                        ) {
+                            standardRatios.forEach { (label, ratioVal) ->
+                                val isChosen = crop.aspectRatio.equals(ratioVal, ignoreCase = true)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = label,
+                                            color = if (isChosen) SpectrumBlue else Color.White,
+                                            fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = if (isChosen) {
+                                        {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_lr_select_checkmark),
+                                                contentDescription = null,
+                                                tint = SpectrumBlue,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        selectedAspectCategory = "Ratios"
+                                        activeRatioDropdown = null
+                                        onAspectRatioSelected(ratioVal)
+                                    }
+                                )
+                            }
+                            HorizontalDivider(color = SpectrumInnerBorder)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Custom Ratio...",
+                                        color = SpectrumBlue,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                onClick = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    activeRatioDropdown = null
+                                    showCustomRatioDialog = true
+                                }
+                            )
+                        }
+                    }
+
+                    // 4. Instagram Card + Floating Anchored Popup Above Bar
+                    val isInstagramSelected = selectedAspectCategory == "Instagram"
+                    Box {
+                        Surface(
+                            color = if (isInstagramSelected) Color(0xFF2C2C2E) else Color.Transparent,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .width(64.dp)
+                                .height(72.dp)
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    activeRatioDropdown = if (activeRatioDropdown == "Instagram") null else "Instagram"
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_crop_instagram),
+                                    contentDescription = "Instagram",
+                                    tint = if (isInstagramSelected) Color.White else Color(0xFFA0A0A0),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = "Instagram",
+                                    color = if (isInstagramSelected) Color.White else Color(0xFFA0A0A0),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = activeRatioDropdown == "Instagram",
+                            onDismissRequest = { activeRatioDropdown = null },
+                            offset = DpOffset(0.dp, (-8).dp),
+                            modifier = Modifier.background(SpectrumElevated)
+                        ) {
+                            instagramRatios.forEach { (label, ratioVal) ->
+                                val isChosen = isInstagramSelected && crop.aspectRatio.equals(ratioVal, ignoreCase = true)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "$label (${ratioVal.replace(":", "×")})",
+                                            color = if (isChosen) SpectrumBlue else Color.White,
+                                            fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    },
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        selectedAspectCategory = "Instagram"
+                                        activeRatioDropdown = null
+                                        onAspectRatioSelected(ratioVal)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // 5. Tiktok Card + Floating Anchored Popup Above Bar
+                    val isTiktokSelected = selectedAspectCategory == "Tiktok"
+                    Box {
+                        Surface(
+                            color = if (isTiktokSelected) Color(0xFF2C2C2E) else Color.Transparent,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .width(64.dp)
+                                .height(72.dp)
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    activeRatioDropdown = if (activeRatioDropdown == "Tiktok") null else "Tiktok"
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_crop_tiktok),
+                                    contentDescription = "Tiktok",
+                                    tint = if (isTiktokSelected) Color.White else Color(0xFFA0A0A0),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = "Tiktok",
+                                    color = if (isTiktokSelected) Color.White else Color(0xFFA0A0A0),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = activeRatioDropdown == "Tiktok",
+                            onDismissRequest = { activeRatioDropdown = null },
+                            offset = DpOffset(0.dp, (-8).dp),
+                            modifier = Modifier.background(SpectrumElevated)
+                        ) {
+                            tiktokRatios.forEach { (label, ratioVal) ->
+                                val isChosen = isTiktokSelected && crop.aspectRatio.equals(ratioVal, ignoreCase = true)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = label,
+                                            color = if (isChosen) SpectrumBlue else Color.White,
+                                            fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    },
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        selectedAspectCategory = "Tiktok"
+                                        activeRatioDropdown = null
+                                        onAspectRatioSelected(ratioVal)
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
+            }
+
+            if (showCustomRatioDialog) {
+                CustomAspectRatioDialog(
+                    onDismiss = { showCustomRatioDialog = false },
+                    onConfirm = { customRatio ->
+                        selectedAspectCategory = "Ratios"
+                        onAspectRatioSelected(customRatio)
+                        showCustomRatioDialog = false
+                    }
+                )
             }
         }
 
@@ -4863,261 +4731,800 @@ internal fun EditorHelpDialog(
     )
 }
 
-/**
- * Section 11: Crop, Straighten, Rotate, Flip & Geometry (Tips 401–420)
- */
 @Composable
-private fun CropToolsPanel(
-    crop: com.cleanlr.model.CropAdjustments,
-    onRotate: (Boolean) -> Unit,
-    onFlip: (Boolean) -> Unit,
-    onStraighten: (Float) -> Unit,
-    onAspectRatio: (String) -> Unit,
-    onResetCrop: () -> Unit,
-    onPerspectiveVertical: (Float) -> Unit,
-    onPerspectiveHorizontal: (Float) -> Unit,
-    onTouchStart: () -> Unit,
-    onTouchEnd: (String) -> Unit
+private fun PortraitLoupeCanvasHost(
+    viewModel: EditorViewModel,
+    bitmap: android.graphics.Bitmap?,
+    recipe: EditRecipe,
+    altClippingMode: Int,
+    isComparingOriginal: Boolean,
+    activeTab: EditorToolTab,
+    selectedMobileTool: String?,
+    isCropActive: Boolean,
+    cropSubPage: String,
+    isSplitView: Boolean,
+    splitPosition: Float,
+    isSplitHorizontal: Boolean,
+    isInfoOverlayVisible: Boolean,
+    photoExif: PhotoExifInfo?,
+    aspectRatioGuide: String?,
+    isTatActive: Boolean,
+    activeTatTargetName: String?,
+    activeTool: ActiveTool?,
+    brushSize: Float,
+    brushFeather: Float,
+    removeBrushPoints: List<BrushStrokePoint>,
+    removeStrokeBreakIndices: Set<Int>,
+    removeToolMode: com.cleanlr.engine.RemoveToolMode,
+    isRefineEraseMode: Boolean,
+    healCloneSourceNorm: Pair<Float, Float>?,
+    isGenAiProcessing: Boolean,
+    opticalBlurPack: com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack?,
+    blurUi: BlurUiState,
+    activeMaskBitmap: android.graphics.Bitmap?,
+    maskPreviewBitmaps: Map<String, android.graphics.Bitmap>,
+    pointColorVisualize: Boolean,
+    isPointColorSampling: Boolean,
+    isParametricCurveMode: Boolean,
+    selectedCurveChannel: CurveChannel,
+    histogramData: com.cleanlr.engine.HistogramData,
+    modifier: Modifier = Modifier
 ) {
-    val view = LocalView.current
-    var cropSubTab by remember { mutableStateOf("Transform") }
+    val showGrid by viewModel.showGrid.collectAsState()
+    val gridOverlayType by viewModel.gridOverlayType.collectAsState()
+    val infoOverlayMode by viewModel.infoOverlayMode.collectAsState()
+    val isHistogramVisible by viewModel.isHistogramVisible.collectAsState()
+    val isZoomLocked by viewModel.isZoomLocked.collectAsState()
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp)
-    ) {
-        // Sub-Tab Switcher: Transform | Perspective (Tip 401, 413)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("Transform", "Perspective").forEach { tab ->
-                val isSelected = cropSubTab == tab
-                Surface(
-                    color = if (isSelected) SpectrumBlue else SpectrumElevated,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            cropSubTab = tab
+    LoupeCanvas(
+        bitmap = bitmap,
+        recipe = recipe,
+        altClippingMode = altClippingMode,
+        isComparingOriginal = isComparingOriginal,
+        onComparingOriginalChanged = { viewModel.setComparingOriginal(it) },
+        onDoubleTapZoom = { viewModel.toggleZoom100Percent() },
+        onUndo = { viewModel.undo() },
+        onRedo = { viewModel.redo() },
+        onHistogramUpdated = { viewModel.updateHistogram(it) },
+        isTatActive = isTatActive,
+        tatTargetName = activeTatTargetName,
+        onTatSample = { x, y -> viewModel.sampleTatPixel(x, y) },
+        onTatDrag = { dy -> viewModel.dragTat(dy) },
+        onTatDismiss = { viewModel.toggleTat() },
+        activeTool = activeTool,
+        onToolDismiss = { viewModel.setActiveTool(null) },
+        brushSize = brushSize,
+        brushFeather = brushFeather,
+        onSingleTap = { viewModel.toggleCleanScreenMode() },
+        onTwoFingerLongPress = { viewModel.toggleCanvasMatting() },
+        isSplitView = isSplitView,
+        splitPosition = splitPosition,
+        onSplitPositionChanged = { viewModel.setSplitPosition(it) },
+        isSplitHorizontal = isSplitHorizontal,
+        onToggleSplitOrientation = { viewModel.toggleSplitOrientation() },
+        isInfoOverlayVisible = isInfoOverlayVisible,
+        infoOverlayMode = infoOverlayMode,
+        onCycleInfoOverlayMode = {
+            val modes = InfoOverlayMode.values()
+            val next = modes[(modes.indexOf(infoOverlayMode) + 1) % modes.size]
+            viewModel.setInfoOverlayMode(next)
+        },
+        photoExif = photoExif,
+        showGrid = showGrid,
+        gridOverlayType = gridOverlayType,
+        isHistogramVisible = isHistogramVisible,
+        onHistogramHudClick = { viewModel.toggleInfoOverlay() },
+        isZoomLocked = isZoomLocked,
+        aspectRatioGuide = aspectRatioGuide,
+        isCropActive = (selectedMobileTool == "Crop" || isCropActive),
+        isExpandEnabled = recipe.crop.isExpandEnabled,
+        isGuidedUprightActive = (cropSubPage == "Geometry" && recipe.crop.uprightMode == "Guided"),
+        isRemoveBrushActive = (selectedMobileTool == "Remove"),
+        removeBrushPoints = removeBrushPoints,
+        removeStrokeBreakIndices = removeStrokeBreakIndices,
+        removeToolMode = removeToolMode,
+        isRefineEraseMode = isRefineEraseMode,
+        healCloneSourceNorm = healCloneSourceNorm,
+        onHealCloneSourceChanged = { nx, ny -> viewModel.setHealCloneSourceNorm(nx, ny) },
+        isGenAiProcessing = isGenAiProcessing,
+        opticalBlurPack = opticalBlurPack,
+        isLensBlurVisualizeDepth = blurUi.isVisualizeDepth,
+        activeMaskBitmap = activeMaskBitmap,
+        onRemoveBrushPoint = { nx, ny, isNew -> viewModel.addRemoveBrushPoint(nx, ny, isNew) },
+        onCropRectChanged = { l, t, r, b -> viewModel.setCropRect(l, t, r, b) },
+        onGuidedLineChanged = { id, x1, y1, x2, y2 -> viewModel.updateGuidedLine(id, x1, y1, x2, y2) },
+        onTriggerExpandPreview = { viewModel.triggerGenerativeExpandPreview() },
+        isCurveActive = (activeTab == EditorToolTab.CURVES),
+        isParametricCurveMode = isParametricCurveMode,
+        curvePoints = when (if (isParametricCurveMode) CurveChannel.RGB else selectedCurveChannel) {
+            CurveChannel.RGB -> recipe.curves.composite
+            CurveChannel.RED -> recipe.curves.red
+            CurveChannel.GREEN -> recipe.curves.green
+            CurveChannel.BLUE -> recipe.curves.blue
+        },
+        curveChannelColor = if (isParametricCurveMode) Color.White else selectedCurveChannel.color,
+        onCurvePointChanged = { updated ->
+            val effectiveCh = if (isParametricCurveMode) CurveChannel.RGB else selectedCurveChannel
+            val updatedCurves = when (effectiveCh) {
+                CurveChannel.RGB -> recipe.curves.copy(composite = updated, pointCurve = updated)
+                CurveChannel.RED -> recipe.curves.copy(red = updated)
+                CurveChannel.GREEN -> recipe.curves.copy(green = updated)
+                CurveChannel.BLUE -> recipe.curves.copy(blue = updated)
+            }
+            viewModel.updateRecipe("Tone Curve") { it.copy(curves = updatedCurves) }
+        },
+        onCurveTouchStart = { viewModel.onSliderTouchStart() },
+        onCurveTouchEnd = { viewModel.onSliderTouchEnd(it) },
+        isDetailTabActive = (activeTab == EditorToolTab.DETAIL),
+        onSetAltClippingMode = { viewModel.setAltClippingMode(it) },
+        maskPreviewBitmaps = maskPreviewBitmaps,
+        isPointColorVisualize = pointColorVisualize,
+        isPointColorSampling = isPointColorSampling,
+        onPointColorSample = { nx, ny -> viewModel.samplePointColorAt(nx, ny) },
+        isBlurPointFocusActive = (activeTab == EditorToolTab.BLUR && recipe.blur.focusMode == "Point"),
+        onBlurPointFocusTap = { nx, ny -> viewModel.sampleFocusPointAt(nx, ny) },
+        isBlurRefineBrushActive = (activeTab == EditorToolTab.BLUR && blurUi.isRefineActive),
+        isBlurRefineFocusBrush = blurUi.isRefineFocus,
+        onBlurRefineStroke = { nx, ny ->
+            viewModel.applyDepthRefineStroke(
+                normX = nx,
+                normY = ny,
+                radius = blurUi.refineBrushSize,
+                feather = blurUi.refineBrushFeather,
+                flow = blurUi.refineBrushFlow,
+                isFocusBrush = blurUi.isRefineFocus,
+                targetDepthOverride = if (blurUi.isRefineFocus) null else blurUi.refineBrushDepth,
+                autoMask = blurUi.isRefineAutoMask
+            )
+        },
+        histogramData = histogramData,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun EditorCropPanelHost(
+    viewModel: EditorViewModel,
+    recipe: EditRecipe,
+    cropSubPage: String,
+    aspectRatioGuide: String?
+) {
+    CropAndExpandPanel(
+        crop = recipe.crop,
+        page = cropSubPage,
+        onPageChanged = { viewModel.setCropSubPage(it) },
+        onRotate = { viewModel.rotateCrop(it) },
+        onFlip = { viewModel.flipCrop(it) },
+        onStraighten = { viewModel.setStraightenAngle(it) },
+        onAutoStraighten = { viewModel.autoStraighten() },
+        aspectRatioGuide = aspectRatioGuide,
+        onAspectRatioSelected = { viewModel.applyAspectRatio(it) },
+        onToggleAspectLock = { viewModel.toggleAspectLock() },
+        onSwapAspectOrientation = { viewModel.swapAspectRatioOrientation() },
+        onResetCrop = { viewModel.resetCrop() },
+        onResetGeometry = { viewModel.resetGeometryOnly() },
+        isExpandEnabled = recipe.crop.isExpandEnabled,
+        onExpandToggled = { viewModel.setExpandEnabled(it) },
+        onTriggerExpandPreview = { viewModel.triggerGenerativeExpandPreview() },
+        constrainCrop = recipe.crop.constrainCrop,
+        onConstrainCropToggled = { viewModel.setConstrainCrop(it) },
+        uprightMode = recipe.crop.uprightMode,
+        onUprightModeSelected = { viewModel.setUprightMode(it) },
+        onAddGuidedLine = { viewModel.addGuidedLine() },
+        onClearGuidedLines = { viewModel.clearGuidedLines() },
+        distortion = recipe.crop.distortion,
+        onDistortionChanged = { viewModel.setDistortion(it) },
+        vertical = recipe.crop.verticalPerspective,
+        onVerticalChanged = { viewModel.setVerticalPerspective(it) },
+        horizontal = recipe.crop.horizontalPerspective,
+        onHorizontalChanged = { viewModel.setHorizontalPerspective(it) },
+        rotate = recipe.crop.geometryRotate,
+        onRotateChanged = { viewModel.setGeometryRotate(it) },
+        aspect = recipe.crop.geometryAspect,
+        onAspectChanged = { viewModel.setGeometryAspect(it) },
+        scale = recipe.crop.geometryScale,
+        onScaleChanged = { viewModel.setGeometryScale(it) },
+        xOffset = recipe.crop.geometryXOffset,
+        onXOffsetChanged = { viewModel.setGeometryXOffset(it) },
+        yOffset = recipe.crop.geometryYOffset,
+        onYOffsetChanged = { viewModel.setGeometryYOffset(it) },
+        onTouchStart = { viewModel.onSliderTouchStart() },
+        onTouchEnd = { viewModel.onSliderTouchEnd(it) }
+    )
+}
+
+@Composable
+private fun EditorPresetsHost(
+    viewModel: EditorViewModel,
+    selectedPresetGroup: String,
+    allPresets: List<com.cleanlr.preset.Preset>,
+    activePreset: com.cleanlr.preset.Preset?,
+    presetAmount: Float,
+    previewBitmap: android.graphics.Bitmap?,
+    onSaveCurrentAsPreset: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val hiddenGroups by viewModel.hiddenPresetGroups.collectAsState()
+    val userGroups by viewModel.userPresetGroups.collectAsState()
+    val archivePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { viewModel.importPresetArchiveOrFile(it, context) }
+    }
+    var saveToGroupTarget by remember { mutableStateOf<String?>(null) }
+    var saveToGroupPresetName by remember { mutableStateOf("") }
+
+    PresetsPanel(
+        groups = viewModel.presetGroups,
+        selectedGroup = selectedPresetGroup,
+        onSelectGroup = { viewModel.selectPresetGroup(it) },
+        presets = allPresets,
+        activePreset = activePreset,
+        presetAmount = presetAmount,
+        onSelectPreset = { viewModel.applyPreset(it) },
+        onAmountChange = { viewModel.adjustPresetAmount(it) },
+        onAmountChangeEnd = { viewModel.commitPresetAmount() },
+        onResetToOriginal = { viewModel.resetPreset() },
+        onSaveCurrentAsPreset = onSaveCurrentAsPreset,
+        onImportXmpPreset = { archivePickerLauncher.launch("*/*") },
+        previewBitmap = previewBitmap,
+        modifier = modifier,
+        hiddenGroups = hiddenGroups,
+        userGroups = userGroups,
+        onCreatePresetGroup = { viewModel.createPresetGroup(it) },
+        onRenamePresetGroup = { oldName, newName -> viewModel.renamePresetGroup(oldName, newName) },
+        onDeletePresetGroup = { viewModel.deletePresetGroup(it) },
+        onTogglePackVisibility = { viewModel.togglePresetPackVisibility(it) },
+        onImportArchiveOrFile = { archivePickerLauncher.launch("*/*") },
+        onSavePresetToGroup = { groupName ->
+            saveToGroupPresetName = ""
+            saveToGroupTarget = groupName
+        }
+    )
+
+    saveToGroupTarget?.let { targetGroup ->
+        AlertDialog(
+            onDismissRequest = { saveToGroupTarget = null },
+            title = {
+                Text("Save Preset to \"$targetGroup\"", color = SpectrumTextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                OutlinedTextField(
+                    value = saveToGroupPresetName,
+                    onValueChange = { saveToGroupPresetName = it },
+                    placeholder = { Text("Preset name", color = SpectrumTextSecondary) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = SpectrumTextPrimary,
+                        unfocusedTextColor = SpectrumTextPrimary,
+                        focusedBorderColor = SpectrumBlue,
+                        unfocusedBorderColor = SpectrumBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (saveToGroupPresetName.isNotBlank()) {
+                            viewModel.saveCustomPreset(saveToGroupPresetName.trim(), targetGroup)
+                            saveToGroupTarget = null
                         }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue)
                 ) {
-                    Text(
-                        text = tab,
-                        color = if (isSelected) Color.White else SpectrumTextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 6.dp)
+                    Text("Save", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { saveToGroupTarget = null }) {
+                    Text("Cancel", color = SpectrumTextSecondary)
+                }
+            },
+            containerColor = SpectrumSurface
+        )
+    }
+}
+
+@Composable
+private fun EditorProfilesHost(
+    viewModel: EditorViewModel,
+    bitmap: android.graphics.Bitmap?,
+    recipe: EditRecipe,
+    selectedProfileGroup: String,
+    onGroupSelected: (String) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val favoriteProfileIds by viewModel.favoriteProfileIds.collectAsState()
+    val customProfiles by viewModel.customProfiles.collectAsState()
+    val xmpProfileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { viewModel.importXmpProfile(it, context) }
+    }
+
+    AuthenticProfilesPanel(
+        sourceBitmap = bitmap,
+        selectedGroup = selectedProfileGroup,
+        onGroupSelected = onGroupSelected,
+        selectedProfile = recipe.profile,
+        onProfileSelected = { prof ->
+            viewModel.updateRecipe("Profile: $prof") { current ->
+                ProfilePreviewEngine.applyProfileLookToRecipe(prof, current, customProfiles)
+            }
+        },
+        favoriteProfileIds = favoriteProfileIds,
+        onToggleFavorite = { viewModel.toggleFavoriteProfile(it) },
+        customProfiles = customProfiles,
+        onImportXmpProfile = { xmpProfileLauncher.launch("*/*") }
+    )
+}
+
+@Composable
+internal fun EditorViewOptionsDialog(
+    viewModel: EditorViewModel,
+    onDismiss: () -> Unit
+) {
+    val isInfoOverlayVisible by viewModel.isInfoOverlayVisible.collectAsState()
+    val infoOverlayMode by viewModel.infoOverlayMode.collectAsState()
+    val showGrid by viewModel.showGrid.collectAsState()
+    val gridOverlayType by viewModel.gridOverlayType.collectAsState()
+    val isHistogramVisible by viewModel.isHistogramVisible.collectAsState()
+    val canvasBackground by viewModel.canvasBackground.collectAsState()
+    val showOnlyUsedTools by viewModel.showOnlyUsedTools.collectAsState()
+    val isZoomLocked by viewModel.isZoomLocked.collectAsState()
+    val isSplitView by viewModel.isSplitView.collectAsState()
+    val isSplitHorizontal by viewModel.isSplitHorizontal.collectAsState()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("View Options", color = SpectrumTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Info Overlay toggle + Mode selector (None, Info 1, Info 2)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Show Info Overlay", color = SpectrumTextPrimary, fontSize = 14.sp)
+                    Switch(
+                        checked = isInfoOverlayVisible || infoOverlayMode != InfoOverlayMode.NONE,
+                        onCheckedChange = { viewModel.toggleInfoOverlay() },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
                     )
                 }
-            }
-        }
-
-        HorizontalDivider(color = SpectrumGroupDivider, thickness = 1.dp, modifier = Modifier.padding(vertical = 4.dp))
-
-        when (cropSubTab) {
-            "Transform" -> {
-                // Tip 402: 4 Action Buttons: Rotate CCW, Rotate CW, Flip Horizontal, Flip Vertical
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            onRotate(false)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Info Overlay Mode", color = SpectrumTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    InfoOverlayMode.values().forEach { mode ->
+                        val selected = infoOverlayMode == mode
+                        Surface(
+                            color = if (selected) SpectrumBlue.copy(alpha = 0.22f) else SpectrumElevated,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.setInfoOverlayMode(mode) }
+                        ) {
+                            Text(
+                                text = mode.displayName,
+                                color = if (selected) Color.White else SpectrumTextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
                         }
-                    ) {
-                        Icon(painter = painterResource(R.drawable.ic_lr_rotate_left), contentDescription = "Rotate 90° CCW", tint = SpectrumIconNormal)
-                    }
-                    IconButton(
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            onRotate(true)
-                        }
-                    ) {
-                        Icon(painter = painterResource(R.drawable.ic_lr_rotate_right), contentDescription = "Rotate 90° CW", tint = SpectrumIconNormal)
-                    }
-                    IconButton(
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            onFlip(true)
-                        }
-                    ) {
-                        Icon(painter = painterResource(R.drawable.ic_lr_flip_horizontal), contentDescription = "Flip Horizontal", tint = if (crop.flipHorizontal) SpectrumBlue else SpectrumIconNormal)
-                    }
-                    IconButton(
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            onFlip(false)
-                        }
-                    ) {
-                        Icon(painter = painterResource(R.drawable.ic_lr_flip_vertical), contentDescription = "Flip Vertical", tint = if (crop.flipVertical) SpectrumBlue else SpectrumIconNormal)
                     }
                 }
 
-                // Tip 403, 404, 416: Straighten Dial (-45°..+45°) with Double-Tap to Reset
-                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                HorizontalDivider(color = SpectrumGroupDivider)
+
+                // Independent Permanent Histogram HUD switch
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Show Histogram", color = SpectrumTextPrimary, fontSize = 14.sp)
+                        Text("Permanent corner HUD on canvas", color = SpectrumTextSecondary, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = isHistogramVisible,
+                        onCheckedChange = { viewModel.toggleHistogram() },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                    )
+                }
+
+                HorizontalDivider(color = SpectrumGroupDivider)
+
+                // Grid & Composition Guide switch + 6 GridOverlayType pills
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Grid & Composition Guide", color = SpectrumTextPrimary, fontSize = 14.sp)
+                    Switch(
+                        checked = showGrid,
+                        onCheckedChange = { viewModel.toggleGrid() },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Grid Overlay Type", color = SpectrumTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    GridOverlayType.values().toList().chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            pair.forEach { gridType ->
+                                val selected = gridOverlayType == gridType
+                                Surface(
+                                    color = if (selected) SpectrumBlue.copy(alpha = 0.24f) else SpectrumElevated,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            viewModel.setGridOverlayType(gridType)
+                                            if (!showGrid) viewModel.toggleGrid()
+                                        }
+                                ) {
+                                    Text(
+                                        text = gridType.displayName,
+                                        color = if (selected) Color.White else SpectrumTextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = SpectrumGroupDivider)
+
+                // Canvas Background color swatches
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Canvas Background", color = SpectrumTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CanvasBackground.values().forEach { bg ->
+                            val selected = canvasBackground == bg
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { viewModel.setCanvasBackground(bg) }
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(bg.color)
+                                        .border(
+                                            width = if (selected) 2.dp else 1.dp,
+                                            color = if (selected) SpectrumBlue else Color(0xFF666666),
+                                            shape = CircleShape
+                                        )
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = bg.label,
+                                    color = if (selected) Color.White else SpectrumTextSecondary,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = SpectrumGroupDivider)
+
+                // Show Only Used Tools
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Show Only Used Tools", color = SpectrumTextPrimary, fontSize = 14.sp)
+                    Switch(
+                        checked = showOnlyUsedTools,
+                        onCheckedChange = { viewModel.toggleShowOnlyUsedTools() },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                    )
+                }
+
+                // Lock 100% Zoom
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Lock 100% Zoom", color = SpectrumTextPrimary, fontSize = 14.sp)
+                    Switch(
+                        checked = isZoomLocked,
+                        onCheckedChange = { viewModel.toggleZoomLock() },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                    )
+                }
+
+                // Split Screen Before/After + Orientation
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Split Screen Before/After", color = SpectrumTextPrimary, fontSize = 14.sp)
+                    Switch(
+                        checked = isSplitView,
+                        onCheckedChange = { viewModel.toggleSplitView() },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                    )
+                }
+                if (isSplitView) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .clickable { viewModel.toggleSplitOrientation() }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        Text("Split Orientation", color = SpectrumTextPrimary, fontSize = 14.sp)
                         Text(
-                            text = "Straighten Angle",
-                            color = SpectrumTextSecondary,
-                            fontSize = 11.sp,
+                            text = if (isSplitHorizontal) "Horizontal" else "Vertical",
+                            color = SpectrumBlue,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
-                        Surface(
-                            color = SpectrumElevated,
-                            shape = RoundedCornerShape(4.dp),
-                            modifier = Modifier.clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onStraighten(0f)
-                            }
-                        ) {
-                            Text(
-                                text = String.format(java.util.Locale.US, "%.1f°", crop.straightenAngle),
-                                color = if (crop.straightenAngle != 0f) Color(0xFF38A9FF) else Color(0xFF8E8E8E),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                style = TextStyle(fontFeatureSettings = "tnum"),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
                     }
-
-                    RampedSlider(
-                        label = "Angle",
-                        value = crop.straightenAngle,
-                        minVal = -45f,
-                        maxVal = 45f,
-                        defaultValue = 0f,
-                        isBipolar = true,
-                        formatPattern = "%.1f",
-                        unitSuffix = "°",
-                        onValueChangeStart = { onTouchStart() },
-                        onValueChange = { onStraighten(it) },
-                        onValueChangeEnd = { onTouchEnd("Straighten Angle") }
-                    )
                 }
 
-                // Tip 406 & 407: Aspect Ratio Preset Pills
-                Text(
-                    text = "ASPECT RATIO",
-                    color = SpectrumTextSecondary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-                )
+                HorizontalDivider(color = SpectrumGroupDivider)
 
-                val aspectRatios = listOf(
-                    "Free", "Original", "1:1", "4:5", "16:9", "9:16", "3:2", "4:3", "2:3"
-                )
+                OutlinedButton(
+                    onClick = { viewModel.resetViewOptions() },
+                    border = BorderStroke(1.dp, SpectrumInnerBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Reset View Options", color = SpectrumTextPrimary, fontSize = 13.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done", color = SpectrumBlue, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        containerColor = SpectrumSurface
+    )
+}
 
+@Composable
+internal fun CustomAspectRatioDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var widthInput by remember { mutableStateOf("2.39") }
+    var heightInput by remember { mutableStateOf("1") }
+    val wVal = widthInput.trim().toFloatOrNull()
+    val hVal = heightInput.trim().toFloatOrNull()
+    val isValid = wVal != null && hVal != null && wVal > 0f && hVal > 0f
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Custom Aspect Ratio", color = SpectrumTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Enter Width : Height (e.g. 2.39:1 or 16:10)", color = SpectrumTextSecondary, fontSize = 12.sp)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    aspectRatios.forEach { ratio ->
-                        val isSelected = (crop.aspectRatio == ratio) || (crop.aspectRatio.isEmpty() && ratio == "Free")
+                    OutlinedTextField(
+                        value = widthInput,
+                        onValueChange = { widthInput = it },
+                        label = { Text("Width", fontSize = 11.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = SpectrumTextPrimary,
+                            unfocusedTextColor = SpectrumTextPrimary,
+                            focusedBorderColor = SpectrumBlue,
+                            unfocusedBorderColor = SpectrumBorder
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(":", color = SpectrumTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = heightInput,
+                        onValueChange = { heightInput = it },
+                        label = { Text("Height", fontSize = 11.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = SpectrumTextPrimary,
+                            unfocusedTextColor = SpectrumTextPrimary,
+                            focusedBorderColor = SpectrumBlue,
+                            unfocusedBorderColor = SpectrumBorder
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("2.39" to "1", "16" to "10", "21" to "9", "2" to "1").forEach { (w, h) ->
                         Surface(
-                            color = if (isSelected) SpectrumBlue else SpectrumElevated,
-                            shape = RoundedCornerShape(8.dp),
+                            color = SpectrumElevated,
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, SpectrumInnerBorder),
                             modifier = Modifier.clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                val newRatio = if (isSelected) {
-                                    // Tip 407: Swap orientation on tap
-                                    when (ratio) {
-                                        "4:5" -> "5:4"
-                                        "5:4" -> "4:5"
-                                        "16:9" -> "9:16"
-                                        "9:16" -> "16:9"
-                                        "3:2" -> "2:3"
-                                        "2:3" -> "3:2"
-                                        "4:3" -> "3:4"
-                                        "3:4" -> "4:3"
-                                        else -> ratio
-                                    }
-                                } else ratio
-                                onAspectRatio(newRatio)
+                                widthInput = w
+                                heightInput = h
                             }
                         ) {
                             Text(
-                                text = ratio,
-                                color = if (isSelected) Color.White else SpectrumTextPrimary,
+                                text = "$w:$h",
+                                color = SpectrumTextPrimary,
                                 fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
             }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (isValid) {
+                        onConfirm("${widthInput.trim()}:${heightInput.trim()}")
+                    }
+                },
+                enabled = isValid,
+                colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue)
+            ) {
+                Text("Apply", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = SpectrumTextSecondary)
+            }
+        },
+        containerColor = SpectrumSurface
+    )
+}
 
-            "Perspective" -> {
-                // Tip 413: Vertical & Horizontal Perspective Keystone Sliders
-                RampedSlider(
-                    label = "Vertical Perspective",
-                    value = crop.verticalPerspective,
-                    minVal = -100f,
-                    maxVal = 100f,
-                    defaultValue = 0f,
-                    isBipolar = true,
-                    onValueChangeStart = { onTouchStart() },
-                    onValueChange = { onPerspectiveVertical(it) },
-                    onValueChangeEnd = { onTouchEnd("Vertical Perspective") }
+@Composable
+internal fun WhiteBalancePresetHeaderRow(
+    temperature: Float,
+    tint: Float,
+    onSelectPreset: (String, Float, Float) -> Unit,
+    onEyedropperNeutral: () -> Unit
+) {
+    val view = LocalView.current
+    var showWbMenu by remember { mutableStateOf(false) }
+    val currentWbPreset = remember(temperature, tint) {
+        when {
+            abs(temperature - 5500f) < 50f && abs(tint - 0f) < 2f -> "As Shot"
+            abs(temperature - 5500f) < 50f && abs(tint - 2f) < 2f -> "Auto"
+            abs(temperature - 5500f) < 50f && abs(tint - 10f) < 2f -> "Daylight"
+            abs(temperature - 6500f) < 50f && abs(tint - 10f) < 2f -> "Cloudy"
+            abs(temperature - 7500f) < 50f && abs(tint - 10f) < 2f -> "Shade"
+            abs(temperature - 3200f) < 50f && abs(tint - 0f) < 2f -> "Tungsten"
+            abs(temperature - 4000f) < 50f && abs(tint - (-10f)) < 2f -> "Fluorescent"
+            abs(temperature - 6000f) < 50f && abs(tint - 0f) < 2f -> "Flash"
+            else -> "Custom"
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "White balance",
+            color = SpectrumSliderLabel,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Normal
+        )
+
+        Box {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { showWbMenu = true }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = currentWbPreset,
+                    color = SpectrumSliderLabel,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Normal
                 )
-                RampedSlider(
-                    label = "Horizontal Perspective",
-                    value = crop.horizontalPerspective,
-                    minVal = -100f,
-                    maxVal = 100f,
-                    defaultValue = 0f,
-                    isBipolar = true,
-                    onValueChangeStart = { onTouchStart() },
-                    onValueChange = { onPerspectiveHorizontal(it) },
-                    onValueChangeEnd = { onTouchEnd("Horizontal Perspective") }
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    painter = painterResource(R.drawable.ic_lr_chevron_down),
+                    contentDescription = "Select White Balance Preset",
+                    tint = SpectrumSliderLabel,
+                    modifier = Modifier.size(14.dp)
                 )
+            }
+
+            DropdownMenu(
+                expanded = showWbMenu,
+                onDismissRequest = { showWbMenu = false },
+                modifier = Modifier.background(SpectrumElevated)
+            ) {
+                listOf(
+                    Triple("As Shot", 5500f, 0f),
+                    Triple("Auto", 5500f, 2f),
+                    Triple("Daylight", 5500f, 10f),
+                    Triple("Cloudy", 6500f, 10f),
+                    Triple("Shade", 7500f, 10f),
+                    Triple("Tungsten", 3200f, 0f),
+                    Triple("Fluorescent", 4000f, -10f),
+                    Triple("Flash", 6000f, 0f),
+                    Triple("Custom", temperature, tint)
+                ).forEach { (label, targetTemp, targetTint) ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = label,
+                                color = if (label == currentWbPreset) SpectrumBlue else Color.White,
+                                fontWeight = if (label == currentWbPreset) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        },
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            showWbMenu = false
+                            onSelectPreset(label, targetTemp, targetTint)
+                        }
+                    )
+                }
             }
         }
 
-        // Tip 419: Reset Crop Button
-        val isCropModified = crop.rotationDegrees != 0f || crop.straightenAngle != 0f ||
-                crop.flipHorizontal || crop.flipVertical || crop.aspectRatio.isNotEmpty() ||
-                crop.verticalPerspective != 0f || crop.horizontalPerspective != 0f
-
-        if (isCropModified) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                TextButton(onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onResetCrop()
-                }) {
-                    Icon(painter = painterResource(R.drawable.ic_lr_reset_all), contentDescription = null, tint = SpectrumIconNormal, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Reset Crop & Geometry", color = SpectrumTextSecondary, fontSize = 11.sp)
-                }
-            }
+        IconButton(
+            onClick = {
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                onEyedropperNeutral()
+            },
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_lr_wb_eyedropper),
+                contentDescription = "White Balance Eyedropper",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

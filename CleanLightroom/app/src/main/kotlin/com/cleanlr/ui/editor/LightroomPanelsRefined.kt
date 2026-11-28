@@ -737,6 +737,44 @@ fun AuthenticLensBlurPanel(
                         )
                     }
                 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onToggleVisualizeDepth()
+                        }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (isVisualizeDepthActive) R.drawable.ic_lr_mask_overlay_on else R.drawable.ic_lr_mask_overlay_off
+                            ),
+                            contentDescription = "Show Overlay",
+                            tint = if (isVisualizeDepthActive) SpectrumBlue else Color(0xFFB8B8BE),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Show Overlay",
+                            color = if (isVisualizeDepthActive) Color.White else Color(0xFFC8C8CE),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    com.cleanlr.ui.components.SpectrumToggleSwitch(
+                        checked = isVisualizeDepthActive,
+                        onCheckedChange = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onToggleVisualizeDepth()
+                        }
+                    )
+                }
                 RampedSlider(
                     label = "Brush Size",
                     value = refineBrushSize,
@@ -1133,9 +1171,13 @@ object ProfilePreviewEngine {
      * Also applies a subtle real recipe color transform when user picks a creative profile
      * so selecting a profile immediately updates the main photo canvas!
      */
-    fun applyProfileLookToRecipe(profileName: String, recipe: EditRecipe): EditRecipe {
-        val prof = ProfileManager.findProfileByName(profileName)
-        val isMono = prof?.isMonochrome == true || ProfileManager.isProfileMonochrome(profileName)
+    fun applyProfileLookToRecipe(
+        profileName: String,
+        recipe: EditRecipe,
+        customProfiles: List<ProfileItem> = emptyList()
+    ): EditRecipe {
+        val prof = ProfileManager.findProfileByName(profileName, customProfiles)
+        val isMono = prof?.isMonochrome == true || ProfileManager.isProfileMonochrome(profileName, customProfiles)
         return if (isMono) {
             recipe.copy(
                 profile = profileName,
@@ -1154,17 +1196,26 @@ fun AuthenticProfilesPanel(
     selectedGroup: String,
     onGroupSelected: (String) -> Unit,
     selectedProfile: String,
-    onProfileSelected: (String) -> Unit
+    onProfileSelected: (String) -> Unit,
+    favoriteProfileIds: Set<String> = emptySet(),
+    onToggleFavorite: ((String) -> Unit)? = null,
+    customProfiles: List<ProfileItem> = emptyList(),
+    onImportXmpProfile: (() -> Unit)? = null
 ) {
     val view = LocalView.current
     var showGroupMenu by remember { mutableStateOf(false) }
+    var showOptionsMenu by remember { mutableStateOf(false) }
+    val displayGroups = remember(customProfiles) { ProfileManager.getDisplayGroups(customProfiles) }
 
     // For "Basic" group, mirror Screenshot 083723: show Adobe Color, Monochrome | Artistic 01..04 inline
-    val profiles = remember(selectedGroup) {
-        if (selectedGroup == "Basic") {
-            ProfileManager.getProfilesByGroup("Basic") + ProfileManager.getProfilesByGroup("Artistic").take(4)
-        } else {
-            ProfileManager.getProfilesByGroup(selectedGroup)
+    val profiles = remember(selectedGroup, customProfiles, favoriteProfileIds) {
+        when {
+            selectedGroup.equals("Favorites", ignoreCase = true) ->
+                ProfileManager.getProfilesByGroup("Favorites", customProfiles, favoriteProfileIds)
+            selectedGroup == "Basic" ->
+                ProfileManager.getProfilesByGroup("Basic") + ProfileManager.getProfilesByGroup("Artistic").take(4)
+            else ->
+                ProfileManager.getProfilesByGroup(selectedGroup, customProfiles, favoriteProfileIds)
         }
     }
 
@@ -1180,7 +1231,7 @@ fun AuthenticProfilesPanel(
     }
 
     // Asynchronously render real profile previews of the user's photo!
-    var previewMap by remember(baseThumb, selectedGroup) { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+    var previewMap by remember(baseThumb, profiles) { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
     LaunchedEffect(baseThumb, profiles) {
         val thumb = baseThumb ?: return@LaunchedEffect
         val rendered = withContext(Dispatchers.Default) {
@@ -1197,7 +1248,7 @@ fun AuthenticProfilesPanel(
             .background(spectrum_surface_dark)
             .padding(top = 6.dp, bottom = 8.dp)
     ) {
-        // Header Row: "<selectedGroup> ⌄" + 3-dots overflow (exact match to Screenshot 083723)
+        // Header Row: "<selectedGroup> ⌄" + Favorites filter chip + Import .XMP + 3-dots overflow
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1233,31 +1284,143 @@ fun AuthenticProfilesPanel(
                     onDismissRequest = { showGroupMenu = false },
                     modifier = Modifier.background(Color(0xFF242426))
                 ) {
-                    ProfileManager.GROUPS.forEach { group ->
+                    displayGroups.forEach { group ->
                         DropdownMenuItem(
                             text = {
+                                val label = if (group == "Favorites") "Favorites (${favoriteProfileIds.size})" else group
                                 Text(
-                                    text = group,
+                                    text = label,
                                     color = if (group == selectedGroup) SpectrumBlue else Color.White,
                                     fontSize = 14.sp
                                 )
                             },
+                            leadingIcon = if (group == "Favorites") {
+                                {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lr_star_filled),
+                                        contentDescription = null,
+                                        tint = Color(0xFFFFD54F),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            } else null,
                             onClick = {
                                 onGroupSelected(group)
                                 showGroupMenu = false
                             }
                         )
                     }
+                    if (onImportXmpProfile != null) {
+                        HorizontalDivider(color = Color(0xFF3A3A3E))
+                        DropdownMenuItem(
+                            text = { Text("Import .XMP Profile...", color = SpectrumBlue, fontSize = 13.sp) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_import_add),
+                                    contentDescription = null,
+                                    tint = SpectrumBlue,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            onClick = {
+                                showGroupMenu = false
+                                onImportXmpProfile()
+                            }
+                        )
+                    }
                 }
             }
 
-            IconButton(onClick = { showGroupMenu = true }, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_lr_more_vert),
-                    contentDescription = "Profile options",
-                    tint = Color(0xFFA2A2A2),
-                    modifier = Modifier.size(19.dp)
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val isFavoritesActive = selectedGroup.equals("Favorites", ignoreCase = true)
+                Surface(
+                    color = if (isFavoritesActive) SpectrumBlue.copy(alpha = 0.22f) else Color(0xFF242426),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(
+                        0.8.dp,
+                        if (isFavoritesActive) SpectrumBlue else Color(0xFF3A3A3E)
+                    ),
+                    modifier = Modifier.clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onGroupSelected(if (isFavoritesActive) "Basic" else "Favorites")
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_star_filled),
+                            contentDescription = "Favorites",
+                            tint = if (isFavoritesActive) Color(0xFFFFD54F) else Color(0xFFA2A2A2),
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "Favorites",
+                            color = if (isFavoritesActive) Color.White else Color(0xFFB8B8BE),
+                            fontSize = 11.sp,
+                            fontWeight = if (isFavoritesActive) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
+                }
+
+                if (onImportXmpProfile != null) {
+                    IconButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onImportXmpProfile()
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_import_add),
+                            contentDescription = "Import .XMP Profile",
+                            tint = Color(0xFFB8B8BE),
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                Box {
+                    IconButton(onClick = { showOptionsMenu = true }, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_more_vert),
+                            contentDescription = "Profile options",
+                            tint = Color(0xFFA2A2A2),
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showOptionsMenu,
+                        onDismissRequest = { showOptionsMenu = false },
+                        modifier = Modifier.background(Color(0xFF242426))
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Show Favorites", color = Color.White, fontSize = 13.sp) },
+                            onClick = {
+                                showOptionsMenu = false
+                                onGroupSelected("Favorites")
+                            }
+                        )
+                        if (onImportXmpProfile != null) {
+                            DropdownMenuItem(
+                                text = { Text("Import .XMP Profile", color = SpectrumBlue, fontSize = 13.sp) },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    onImportXmpProfile()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Reset to Adobe Color", color = Color.White, fontSize = 13.sp) },
+                            onClick = {
+                                showOptionsMenu = false
+                                onProfileSelected("Adobe Color")
+                            }
+                        )
+                    }
+                }
             }
         }
 
@@ -1277,110 +1440,139 @@ fun AuthenticProfilesPanel(
 
         Spacer(Modifier.height(6.dp))
 
-        // Horizontal LazyRow of Real Photo Profile Preview Cards (exact match to Screenshot 083723)
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            itemsIndexed(profiles, key = { _, item -> item.id }) { index, profileItem ->
-                val isSelected = selectedProfile.equals(profileItem.name, ignoreCase = true)
-                val previewBmp = previewMap[profileItem.id]
+        if (profiles.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(108.dp)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (selectedGroup == "Favorites") "Tap ★ on any profile to save favorites" else "No custom profiles imported yet",
+                        color = Color(0xFF9A9AA2),
+                        fontSize = 12.sp
+                    )
+                    if (selectedGroup == "Custom" && onImportXmpProfile != null) {
+                        OutlinedButton(onClick = onImportXmpProfile) {
+                            Text("Import .XMP", color = Color.White, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        } else {
+            // Horizontal LazyRow of Real Photo Profile Preview Cards (exact match to Screenshot 083723)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                itemsIndexed(profiles, key = { _, item -> item.id }) { index, profileItem ->
+                    val isSelected = selectedProfile.equals(profileItem.name, ignoreCase = true)
+                    val isFavorite = profileItem.id in favoriteProfileIds
+                    val previewBmp = previewMap[profileItem.id]
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        color = Color(0xFF141414),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(
-                            width = if (isSelected) 2.dp else 0.8.dp,
-                            color = if (isSelected) SpectrumBlue else Color(0xFF2E2E30)
-                        ),
-                        modifier = Modifier
-                            .size(width = 122.dp, height = 108.dp)
-                            .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onProfileSelected(profileItem.name)
-                            }
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            if (previewBmp != null) {
-                                Image(
-                                    bitmap = previewBmp.asImageBitmap(),
-                                    contentDescription = profileItem.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else if (baseThumb != null) {
-                                Image(
-                                    bitmap = baseThumb.asImageBitmap(),
-                                    contentDescription = profileItem.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Box(modifier = Modifier.fillMaxSize().background(Color(0xFF242426)))
-                            }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = Color(0xFF141414),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(
+                                width = if (isSelected) 2.dp else 0.8.dp,
+                                color = if (isSelected) SpectrumBlue else Color(0xFF2E2E30)
+                            ),
+                            modifier = Modifier
+                                .size(width = 122.dp, height = 108.dp)
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    onProfileSelected(profileItem.name)
+                                }
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                if (previewBmp != null) {
+                                    Image(
+                                        bitmap = previewBmp.asImageBitmap(),
+                                        contentDescription = profileItem.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else if (baseThumb != null) {
+                                    Image(
+                                        bitmap = baseThumb.asImageBitmap(),
+                                        contentDescription = profileItem.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF242426)))
+                                }
 
-                            // Favorite star top-right (blue rounded badge when active, matching Screenshot 201008)
-                            if (profileItem.group == "Basic") {
+                                // Favorite star toggle top-right on every profile card
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .padding(6.dp)
-                                        .size(20.dp)
+                                        .size(22.dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(if (isSelected) SpectrumBlue else Color(0x66000000)),
+                                        .background(if (isFavorite) SpectrumBlue else Color(0x66000000))
+                                        .clickable {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            onToggleFavorite?.invoke(profileItem.id)
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_lr_star_filled),
-                                        contentDescription = "Favorite",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(12.dp)
+                                        contentDescription = if (isFavorite) "Remove favorite" else "Favorite",
+                                        tint = if (isFavorite) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+
+                                // Bottom label strip: Spectrum Blue solid bar when selected, dark scrim when unselected
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.background(SpectrumBlue)
+                                            } else {
+                                                Modifier.background(
+                                                    Brush.verticalGradient(
+                                                        listOf(Color.Transparent, Color(0xCC0D0D0F))
+                                                    )
+                                                )
+                                            }
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = profileItem.name,
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
+                        }
 
-                            // Bottom label strip: Spectrum Blue solid bar when selected (Screenshot 201008), dark scrim when unselected (Screenshot 083723)
+                        // Crisp vertical divider separating Basic profiles from Artistic cards (Screenshot 083723)
+                        if (selectedGroup == "Basic" && index == 5) {
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .fillMaxWidth()
-                                    .then(
-                                        if (isSelected) {
-                                            Modifier.background(SpectrumBlue)
-                                        } else {
-                                            Modifier.background(
-                                                Brush.verticalGradient(
-                                                    listOf(Color.Transparent, Color(0xCC0D0D0F))
-                                                )
-                                            )
-                                        }
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                            ) {
-                                Text(
-                                    text = profileItem.name,
-                                    color = Color.White,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                                    .padding(start = 10.dp)
+                                    .width(1.dp)
+                                    .height(86.dp)
+                                    .background(Color(0xFF393939))
+                            )
                         }
-                    }
-
-                    // Crisp vertical divider separating Basic profiles from Artistic cards (Screenshot 083723)
-                    if (selectedGroup == "Basic" && index == 5) {
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 10.dp)
-                                .width(1.dp)
-                                .height(86.dp)
-                                .background(Color(0xFF393939))
-                        )
                     }
                 }
             }

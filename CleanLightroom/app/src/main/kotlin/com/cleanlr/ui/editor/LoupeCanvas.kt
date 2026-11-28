@@ -28,7 +28,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,6 +51,8 @@ import com.cleanlr.engine.RenderPipeline
 import com.cleanlr.engine.SplineInterpolator
 import com.cleanlr.model.CurvePoint
 import com.cleanlr.model.EditRecipe
+import com.cleanlr.model.GridOverlayType
+import com.cleanlr.model.InfoOverlayMode
 import com.cleanlr.ui.theme.SpectrumBlue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -388,7 +392,13 @@ fun LoupeCanvas(
     isBlurRefineFocusBrush: Boolean = true,
     onBlurRefineStroke: ((Float, Float) -> Unit)? = null,
     histogramData: HistogramData? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    gridOverlayType: GridOverlayType = GridOverlayType.RULE_OF_THIRDS,
+    infoOverlayMode: InfoOverlayMode = if (isInfoOverlayVisible) InfoOverlayMode.INFO_2 else InfoOverlayMode.NONE,
+    isHistogramVisible: Boolean = false,
+    isZoomLocked: Boolean = false,
+    onCycleInfoOverlayMode: (() -> Unit)? = null,
+    onHistogramHudClick: (() -> Unit)? = null
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
@@ -474,6 +484,23 @@ fun LoupeCanvas(
         }
     }
 
+    // Lock 100% Zoom from View Options
+    LaunchedEffect(isZoomLocked, bitmap, canvasSize) {
+        if (!isCropActive) {
+            if (isZoomLocked) {
+                val pixelScale100 = if (bitmap != null && canvasSize.width > 0 && canvasSize.height > 0) {
+                    maxOf(bitmap.width.toFloat() / canvasSize.width, bitmap.height.toFloat() / canvasSize.height).coerceAtLeast(1.8f)
+                } else 2.5f
+                zoomStage = 1
+                targetScale = pixelScale100
+            } else if (zoomStage == 1 && abs(targetScale - 1.0f) > 0.05f) {
+                zoomStage = 0
+                targetScale = 1.0f
+                targetOffset = Offset.Zero
+            }
+        }
+    }
+
     // Update GLView when recipe, split view, comparison, crop mode, or 3D LUT changes
     LaunchedEffect(recipe, altClippingMode, isComparingOriginal, isSplitView, splitPosition, isSplitHorizontal, isCropActive, film3dLut, film3dLutIntensity) {
         glView?.setFilm3dLut(film3dLut, film3dLutIntensity)
@@ -513,8 +540,6 @@ fun LoupeCanvas(
     LaunchedEffect(isPointColorVisualize, glView) {
         glView?.setPointColorVisualize(isPointColorVisualize)
     }
-
-    var infoCycleMode by remember { mutableIntStateOf(0) } // 0: Full EXIF, 1: File/Dim, 2: Live Histogram
 
     Box(
         modifier = modifier
@@ -710,11 +735,16 @@ fun LoupeCanvas(
                                     maxOf(bitmap.width.toFloat() / canvasSize.width, bitmap.height.toFloat() / canvasSize.height).coerceAtLeast(1.8f)
                                 } else 2.5f
 
-                                zoomStage = (zoomStage + 1) % 3
-                                val newScale = when (zoomStage) {
-                                    1 -> pixelScale100 // Stage 2: 1:1 Actual Pixel Mapping (Tip 87)
-                                    2 -> 3.2f          // Stage 3: Fill / Detail Zoom
-                                    else -> 1.0f       // Stage 1: Fit to Screen
+                                val newScale = if (isZoomLocked) {
+                                    zoomStage = 1
+                                    pixelScale100
+                                } else {
+                                    zoomStage = (zoomStage + 1) % 3
+                                    when (zoomStage) {
+                                        1 -> pixelScale100 // Stage 2: 1:1 Actual Pixel Mapping (Tip 87)
+                                        2 -> 3.2f          // Stage 3: Fill / Detail Zoom
+                                        else -> 1.0f       // Stage 1: Fit to Screen
+                                    }
                                 }
 
                                 targetScale = newScale
@@ -747,8 +777,12 @@ fun LoupeCanvas(
                             },
                             // Tips 89, 90, 117, 124: Transform Pinch-Zoom & Pan with bounds clamping
                             onTransform = { centroid, pan, zoom ->
-                                val oldScale = targetScale
-                                val newScale = (targetScale * zoom).coerceIn(0.85f, 8.0f) // Tip 90: allows 0.85f elastic bounce
+                                val minZoom = if (isZoomLocked) {
+                                    if (bitmap != null && canvasSize.width > 0 && canvasSize.height > 0) {
+                                        maxOf(bitmap.width.toFloat() / canvasSize.width, bitmap.height.toFloat() / canvasSize.height).coerceAtLeast(1.8f)
+                                    } else 1.8f
+                                } else 0.85f
+                                val newScale = if (isZoomLocked) targetScale.coerceAtLeast(minZoom) else (targetScale * zoom).coerceIn(minZoom, 8.0f)
                                 targetScale = newScale
 
                                 if (newScale > 1.01f && canvasSize.width > 0) {
@@ -795,22 +829,26 @@ fun LoupeCanvas(
         )
 
         // ════════════════════════════════════════════════════
-        // TIP 100: RULE OF THIRDS 3x3 GRID OVERLAY
+        // TIP 100: 6-MODE COMPOSITION GRID OVERLAYS
         // ════════════════════════════════════════════════════
         if (showGrid && !isCropActive) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val gridColor = Color.White.copy(alpha = 0.22f)
-                val stroke = 1.dp.toPx()
-
-                // Vertical grid lines
-                drawLine(gridColor, Offset(w / 3f, 0f), Offset(w / 3f, h), strokeWidth = stroke)
-                drawLine(gridColor, Offset(2 * w / 3f, 0f), Offset(2 * w / 3f, h), strokeWidth = stroke)
-
-                // Horizontal grid lines
-                drawLine(gridColor, Offset(0f, h / 3f), Offset(w, h / 3f), strokeWidth = stroke)
-                drawLine(gridColor, Offset(0f, 2 * h / 3f), Offset(w, 2 * h / 3f), strokeWidth = stroke)
+                val bmpW = bitmap?.width ?: 1200
+                val bmpH = bitmap?.height ?: 800
+                val disp = if (bitmap != null) {
+                    com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
+                        size.width, size.height, bmpW, bmpH, recipe.crop, false
+                    )
+                } else {
+                    com.cleanlr.engine.CropGeometryEngine.DisplayRect(0f, 0f, size.width, size.height)
+                }
+                drawCompositionGrid(
+                    left = disp.left,
+                    top = disp.top,
+                    w = disp.width,
+                    h = disp.height,
+                    type = gridOverlayType
+                )
             }
         }
 
@@ -885,14 +923,12 @@ fun LoupeCanvas(
         // ════════════════════════════════════════════════════
         // TIP 119: ASPECT RATIO GUIDE OVERLAYS (only outside active Crop tool)
         // ════════════════════════════════════════════════════
-        if (aspectRatioGuide != null && !isCropActive) {
-            val ratio = when (aspectRatioGuide) {
-                "4:5" -> 4f / 5f
-                "9:16" -> 9f / 16f
-                "1:1" -> 1f
-                "16:9" -> 16f / 9f
-                else -> null
-            }
+        if (aspectRatioGuide != null && !isCropActive &&
+            !aspectRatioGuide.equals("Free", ignoreCase = true) &&
+            !aspectRatioGuide.equals("Original", ignoreCase = true)
+        ) {
+            val effAspect = ((bitmap?.width ?: 1200).toFloat() / (bitmap?.height ?: 800).coerceAtLeast(1).toFloat())
+            val ratio = com.cleanlr.engine.CropGeometryEngine.parseAspectRatio(aspectRatioGuide, effAspect)
             if (ratio != null) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val cw = size.width
@@ -1197,41 +1233,48 @@ fun LoupeCanvas(
         }
 
         // ════════════════════════════════════════════════════
-        // TIPS 98, 108, 125: INFO OVERLAY HUD
+        // TIPS 98, 108, 125: INFO OVERLAY HUD (INFO_1 / INFO_2)
         // ════════════════════════════════════════════════════
-        if (isInfoOverlayVisible) {
+        val effectiveInfoMode = if (isInfoOverlayVisible && infoOverlayMode != InfoOverlayMode.NONE) {
+            infoOverlayMode
+        } else {
+            InfoOverlayMode.NONE
+        }
+        if (effectiveInfoMode != InfoOverlayMode.NONE) {
             Surface(
                 color = Color(0xE0121212),
                 shape = RoundedCornerShape(8.dp),
                 border = BorderStroke(1.dp, Color(0xFF333333)),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 12.dp, top = 16.dp)
+                    .padding(start = 12.dp, top = if (isSplitView && !isSplitHorizontal) 42.dp else 16.dp)
                     .widthIn(max = 280.dp)
                     .clickable {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        infoCycleMode = (infoCycleMode + 1) % 3
+                        onCycleInfoOverlayMode?.invoke()
                     }
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     val info = photoExif ?: PhotoExifInfo()
-                    val modeBadge = when (infoCycleMode) { 0 -> "EXIF"; 1 -> "FILE"; else -> "HISTOGRAM" }
+                    val modeBadge = when (effectiveInfoMode) {
+                        InfoOverlayMode.INFO_1 -> "INFO 1 • FILE"
+                        InfoOverlayMode.INFO_2 -> "INFO 2 • EXIF"
+                        InfoOverlayMode.NONE -> ""
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(text = info.fileName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
-                        Text(text = "$modeBadge • Tap", color = SpectrumBlue, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                        Text(text = modeBadge, color = SpectrumBlue, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                     }
 
-                    if (infoCycleMode == 1 || infoCycleMode == 0) {
-                        if (info.width > 0 && info.height > 0) {
-                            Text(
-                                text = "${info.width} × ${info.height} • ${info.megaPixels} MP",
-                                color = Color(0xFFB0B0B0),
-                                fontSize = 11.sp
-                            )
-                        }
+                    if (info.width > 0 && info.height > 0) {
+                        Text(
+                            text = "${info.width} × ${info.height} • ${info.megaPixels} MP",
+                            color = Color(0xFFB0B0B0),
+                            fontSize = 11.sp
+                        )
                     }
 
-                    if (infoCycleMode == 0) {
+                    if (effectiveInfoMode == InfoOverlayMode.INFO_2) {
                         if (info.cameraModel.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(text = info.cameraModel, color = Color(0xFFE0E0E0), fontSize = 11.sp)
@@ -1245,26 +1288,6 @@ fun LoupeCanvas(
                         if (exposureDetails.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(text = exposureDetails, color = Color(0xFFE0E0E0), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        }
-                    }
-
-                    if (infoCycleMode == 2 && histogramData != null) {
-                        Spacer(Modifier.height(6.dp))
-                        Canvas(modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                            val bins = 64
-                            val bw = size.width / bins
-                            val maxL = histogramData.lumaBins.maxOrNull()?.coerceAtLeast(1) ?: 1
-                            for (i in 0 until bins) {
-                                val srcIdx = (i * histogramData.lumaBins.size / bins).coerceIn(0, histogramData.lumaBins.lastIndex)
-                                val rH = (histogramData.redBins[srcIdx].toFloat() / maxL).coerceIn(0f, 1f) * size.height
-                                val gH = (histogramData.greenBins[srcIdx].toFloat() / maxL).coerceIn(0f, 1f) * size.height
-                                val bH = (histogramData.blueBins[srcIdx].toFloat() / maxL).coerceIn(0f, 1f) * size.height
-                                val lH = (histogramData.lumaBins[srcIdx].toFloat() / maxL).coerceIn(0f, 1f) * size.height
-                                drawRect(Color(0x66FF453A), Offset(i * bw, size.height - rH), Size(bw, rH))
-                                drawRect(Color(0x6630D158), Offset(i * bw, size.height - gH), Size(bw, gH))
-                                drawRect(Color(0x660A84FF), Offset(i * bw, size.height - bH), Size(bw, bH))
-                                drawRect(Color(0x55FFFFFF), Offset(i * bw, size.height - lH), Size(bw, lH))
-                            }
                         }
                     }
 
@@ -1300,6 +1323,29 @@ fun LoupeCanvas(
                     }
                 }
             }
+        }
+
+        // ════════════════════════════════════════════════════
+        // INDEPENDENT PERMANENT COMPACT HISTOGRAM HUD (TOP CORNER)
+        // ════════════════════════════════════════════════════
+        if (isHistogramVisible) {
+            CompactCanvasHistogramHud(
+                histogramData = histogramData,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(
+                        end = 12.dp,
+                        top = if (isSplitView && !isSplitHorizontal) 42.dp else 16.dp
+                    )
+                    .then(
+                        if (onHistogramHudClick != null) {
+                            Modifier.clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onHistogramHudClick()
+                            }
+                        } else Modifier
+                    )
+            )
         }
 
         // ════════════════════════════════════════════════════
@@ -2117,7 +2163,7 @@ private fun ToneCurveCanvasOverlay(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // Floating In -> Out HUD Pill & Curve TAT Toggle
+        // Floating In -> Out HUD Badge & Curve TAT Toggle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2126,16 +2172,19 @@ private fun ToneCurveCanvasOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = Color(0xCC1A1A1C),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(0.6.dp, Color(0xFF424246))
+                color = Color(0xE6141418),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(
+                    0.8.dp,
+                    if (dragInOutReadout != null) SpectrumBlue.copy(alpha = 0.85f) else Color(0xFF424246)
+                )
             ) {
                 Text(
                     text = dragInOutReadout ?: "Tap or drag curve • Double-tap reset",
-                    color = if (dragInOutReadout != null) SpectrumBlue else Color(0xFFB4B4B8),
+                    color = if (dragInOutReadout != null) Color.White else Color(0xFFB4B4B8),
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (dragInOutReadout != null) FontWeight.Bold else FontWeight.Medium,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -2171,6 +2220,9 @@ private fun ToneCurveCanvasOverlay(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .aspectRatio(1f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xB8141417))
+                .border(0.8.dp, Color(0x3DFFFFFF), RoundedCornerShape(10.dp))
                 .pointerInput(isParametricMode) {
                     detectDragGestures(
                         onDragStart = { offset ->
@@ -2196,6 +2248,8 @@ private fun ToneCurveCanvasOverlay(
                                 if (existingIdx != -1) {
                                     selectedIndex = existingIdx
                                     isDragging = true
+                                    val pt = pts[existingIdx]
+                                    dragInOutReadout = "In: ${pt.x.toInt()} -> Out: ${pt.y.toInt()}"
                                     currentOnTouchStart()
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 } else if (pts.size < 16) {
@@ -2207,6 +2261,7 @@ private fun ToneCurveCanvasOverlay(
                                     currentOnCurvePointChanged(newPoints)
                                     selectedIndex = newPoints.indexOfFirst { it.x == normX }
                                     isDragging = true
+                                    dragInOutReadout = "In: ${normX.toInt()} -> Out: ${lutY.toInt()}"
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 }
                             }
@@ -2270,7 +2325,7 @@ private fun ToneCurveCanvasOverlay(
                                     }
                                 }
 
-                                dragInOutReadout = "In: ${newX.toInt()}  ->  Out: ${newY.toInt()}"
+                                dragInOutReadout = "In: ${newX.toInt()} -> Out: ${newY.toInt()}"
                                 val updated = pts.toMutableList()
                                 updated[selectedIndex] = CurvePoint(newX, newY)
                                 currentOnCurvePointChanged(updated)
@@ -2283,24 +2338,41 @@ private fun ToneCurveCanvasOverlay(
                 val w = size.width
                 val h = size.height
 
-                // Live Histogram Backdrop inside Tone Curve Grid
+                // Live RGB + Luma Histogram Channels behind the 4x4 grid
                 if (histogramData != null) {
-                    val bins = histogramData.lumaBins
-                    val maxBin = bins.maxOrNull()?.coerceAtLeast(1) ?: 1
-                    val histPath = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(0f, h)
+                    var peak = 1
+                    for (i in 2..253) {
+                        if (i < histogramData.redBins.size) peak = max(peak, histogramData.redBins[i])
+                        if (i < histogramData.greenBins.size) peak = max(peak, histogramData.greenBins[i])
+                        if (i < histogramData.blueBins.size) peak = max(peak, histogramData.blueBins[i])
+                        if (i < histogramData.lumaBins.size) peak = max(peak, histogramData.lumaBins[i])
+                    }
+                    val maxBin = peak.toFloat()
+
+                    fun drawHistChannel(bins: IntArray, fillColor: Color, strokeColor: Color) {
+                        if (bins.isEmpty()) return
+                        val fillPath = androidx.compose.ui.graphics.Path()
+                        val strokePath = androidx.compose.ui.graphics.Path()
+                        fillPath.moveTo(0f, h)
                         for (i in bins.indices step 2) {
                             val hx = (i / 255f) * w
                             val hy = h - ((bins[i].toFloat() / maxBin).coerceIn(0f, 1f) * h * 0.72f)
-                            lineTo(hx, hy)
+                            if (i == 0) strokePath.moveTo(hx, hy) else strokePath.lineTo(hx, hy)
+                            fillPath.lineTo(hx, hy)
                         }
-                        lineTo(w, h)
-                        close()
+                        fillPath.lineTo(w, h)
+                        fillPath.close()
+                        drawPath(fillPath, color = fillColor)
+                        drawPath(strokePath, color = strokeColor, style = Stroke(width = 0.8.dp.toPx()))
                     }
-                    drawPath(histPath, color = curveChannelColor.copy(alpha = 0.16f))
+
+                    drawHistChannel(histogramData.redBins, Color(0x38E53935), Color(0x88E53935))
+                    drawHistChannel(histogramData.greenBins, Color(0x3843A047), Color(0x8843A047))
+                    drawHistChannel(histogramData.blueBins, Color(0x381E88E5), Color(0x881E88E5))
+                    drawHistChannel(histogramData.lumaBins, Color(0x28FFFFFF), Color(0x66FFFFFF))
                 }
 
-                // 4x4 Grid (5 vertical, 5 horizontal lines) matching Screenshot 083439 & 083452
+                // 4x4 Grid (5 vertical, 5 horizontal lines) + subtle neutral diagonal baseline
                 val gridColor = Color.White.copy(alpha = 0.24f)
                 val gridStroke = 0.85.dp.toPx()
                 for (i in 0..4) {
@@ -2309,6 +2381,7 @@ private fun ToneCurveCanvasOverlay(
                     drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = gridStroke)
                     drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = gridStroke)
                 }
+                drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, h), Offset(w, 0f), strokeWidth = 0.9.dp.toPx())
 
                 // Active parametric region subtle highlight while dragging
                 if (isParametricMode && activeParamZone in 0..3) {
@@ -2429,6 +2502,237 @@ private fun ToneCurveCanvasOverlay(
                         drawCircle(color = Color.White, radius = r, center = Offset(kx, cy), style = Stroke(width = 1.8.dp.toPx()))
                     }
                 }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawCompositionGrid(
+    left: Float,
+    top: Float,
+    w: Float,
+    h: Float,
+    type: GridOverlayType
+) {
+    if (w <= 1f || h <= 1f) return
+    val right = left + w
+    val bottom = top + h
+    val lineColor = Color.White.copy(alpha = 0.34f)
+    val subColor = Color.White.copy(alpha = 0.16f)
+    val stroke = 1.dp.toPx()
+    val thinStroke = 0.75.dp.toPx()
+
+    when (type) {
+        GridOverlayType.RULE_OF_THIRDS -> {
+            drawLine(lineColor, Offset(left + w / 3f, top), Offset(left + w / 3f, bottom), strokeWidth = stroke)
+            drawLine(lineColor, Offset(left + 2f * w / 3f, top), Offset(left + 2f * w / 3f, bottom), strokeWidth = stroke)
+            drawLine(lineColor, Offset(left, top + h / 3f), Offset(right, top + h / 3f), strokeWidth = stroke)
+            drawLine(lineColor, Offset(left, top + 2f * h / 3f), Offset(right, top + 2f * h / 3f), strokeWidth = stroke)
+            val r = 2.5.dp.toPx()
+            listOf(1f / 3f, 2f / 3f).forEach { fx ->
+                listOf(1f / 3f, 2f / 3f).forEach { fy ->
+                    drawCircle(Color.White.copy(alpha = 0.45f), radius = r, center = Offset(left + w * fx, top + h * fy))
+                }
+            }
+        }
+        GridOverlayType.GOLDEN_RATIO -> {
+            val phiInv = 0.381966f
+            val phiComp = 0.618034f
+            drawLine(lineColor, Offset(left + w * phiInv, top), Offset(left + w * phiInv, bottom), strokeWidth = stroke)
+            drawLine(lineColor, Offset(left + w * phiComp, top), Offset(left + w * phiComp, bottom), strokeWidth = stroke)
+            drawLine(lineColor, Offset(left, top + h * phiInv), Offset(right, top + h * phiInv), strokeWidth = stroke)
+            drawLine(lineColor, Offset(left, top + h * phiComp), Offset(right, top + h * phiComp), strokeWidth = stroke)
+        }
+        GridOverlayType.DIAGONAL -> {
+            drawLine(lineColor, Offset(left, top), Offset(right, bottom), strokeWidth = stroke)
+            drawLine(lineColor, Offset(right, top), Offset(left, bottom), strokeWidth = stroke)
+            val s = min(w, h)
+            drawLine(subColor, Offset(left, top), Offset(left + s, top + s), strokeWidth = thinStroke)
+            drawLine(subColor, Offset(right, top), Offset(right - s, top + s), strokeWidth = thinStroke)
+            drawLine(subColor, Offset(left, bottom), Offset(left + s, bottom - s), strokeWidth = thinStroke)
+            drawLine(subColor, Offset(right, bottom), Offset(right - s, bottom - s), strokeWidth = thinStroke)
+        }
+        GridOverlayType.TRIANGLE -> {
+            // Main bottom-left to top-right diagonal + perpendicular altitudes from opposite corners
+            val ax = left
+            val ay = bottom
+            val bx = right
+            val by = top
+            drawLine(lineColor, Offset(ax, ay), Offset(bx, by), strokeWidth = stroke)
+
+            val dx = bx - ax
+            val dy = by - ay
+            val lenSq = (dx * dx + dy * dy).coerceAtLeast(1f)
+            listOf(Offset(left, top), Offset(right, bottom)).forEach { p ->
+                val u = ((p.x - ax) * dx + (p.y - ay) * dy) / lenSq
+                val fx = ax + u * dx
+                val fy = ay + u * dy
+                drawLine(lineColor, p, Offset(fx, fy), strokeWidth = stroke)
+            }
+        }
+        GridOverlayType.GOLDEN_SPIRAL -> {
+            var rx = left
+            var ry = top
+            var rw = w
+            var rh = h
+            var step = if (rw >= rh) 0 else 1
+            for (i in 0 until 8) {
+                if (rw < 4f || rh < 4f) break
+                val s = min(rw, rh)
+                when (step % 4) {
+                    0 -> {
+                        drawLine(subColor, Offset(rx + s, ry), Offset(rx + s, ry + s), strokeWidth = thinStroke)
+                        drawArc(
+                            color = lineColor,
+                            startAngle = 180f,
+                            sweepAngle = 90f,
+                            useCenter = false,
+                            topLeft = Offset(rx, ry),
+                            size = Size(2f * s, 2f * s),
+                            style = Stroke(width = stroke)
+                        )
+                        rx += s
+                        rw -= s
+                    }
+                    1 -> {
+                        drawLine(subColor, Offset(rx, ry + s), Offset(rx + s, ry + s), strokeWidth = thinStroke)
+                        drawArc(
+                            color = lineColor,
+                            startAngle = 270f,
+                            sweepAngle = 90f,
+                            useCenter = false,
+                            topLeft = Offset(rx - s, ry),
+                            size = Size(2f * s, 2f * s),
+                            style = Stroke(width = stroke)
+                        )
+                        ry += s
+                        rh -= s
+                    }
+                    2 -> {
+                        val sx = rx + rw - s
+                        drawLine(subColor, Offset(sx, ry), Offset(sx, ry + s), strokeWidth = thinStroke)
+                        drawArc(
+                            color = lineColor,
+                            startAngle = 0f,
+                            sweepAngle = 90f,
+                            useCenter = false,
+                            topLeft = Offset(rx + rw - 2f * s, ry),
+                            size = Size(2f * s, 2f * s),
+                            style = Stroke(width = stroke)
+                        )
+                        rw -= s
+                    }
+                    else -> {
+                        val sy = ry + rh - s
+                        drawLine(subColor, Offset(rx, sy), Offset(rx + s, sy), strokeWidth = thinStroke)
+                        drawArc(
+                            color = lineColor,
+                            startAngle = 90f,
+                            sweepAngle = 90f,
+                            useCenter = false,
+                            topLeft = Offset(rx, ry + rh - 2f * s),
+                            size = Size(2f * s, 2f * s),
+                            style = Stroke(width = stroke)
+                        )
+                        rh -= s
+                    }
+                }
+                step++
+            }
+        }
+        GridOverlayType.GRID_3X3 -> {
+            drawRect(lineColor, topLeft = Offset(left, top), size = Size(w, h), style = Stroke(width = stroke))
+            for (i in 1..2) {
+                val fx = left + (i / 3f) * w
+                val fy = top + (i / 3f) * h
+                drawLine(lineColor, Offset(fx, top), Offset(fx, bottom), strokeWidth = stroke)
+                drawLine(lineColor, Offset(left, fy), Offset(right, fy), strokeWidth = stroke)
+            }
+            val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()), 0f)
+            listOf(1f / 6f, 0.5f, 5f / 6f).forEach { f ->
+                drawLine(subColor, Offset(left + w * f, top), Offset(left + w * f, bottom), strokeWidth = thinStroke, pathEffect = dash)
+                drawLine(subColor, Offset(left, top + h * f), Offset(right, top + h * f), strokeWidth = thinStroke, pathEffect = dash)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactCanvasHistogramHud(
+    histogramData: HistogramData?,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = Color(0xD9121214),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(0.8.dp, Color(0xFF3A3A3F)),
+        modifier = modifier.size(width = 148.dp, height = 74.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+            val data = histogramData ?: HistogramData()
+            val hasShadowClip = (data.lumaBins.isNotEmpty() && data.lumaBins[0] > 0) ||
+                (data.redBins.isNotEmpty() && data.redBins[0] > 0)
+            val hasHighClip = (data.lumaBins.size > 255 && data.lumaBins[255] > 0) ||
+                (data.redBins.size > 255 && data.redBins[255] > 0)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (hasShadowClip) Color(0xFF0055FF) else Color(0xFF2D2D32))
+                )
+                Text(
+                    text = "HISTOGRAM",
+                    color = Color(0xFFB4B4BC),
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp
+                )
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (hasHighClip) Color(0xFFFF3B30) else Color(0xFF2D2D32))
+                )
+            }
+            Spacer(Modifier.height(3.dp))
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                var peak = 1
+                for (i in 2..253) {
+                    if (i < data.redBins.size) peak = max(peak, data.redBins[i])
+                    if (i < data.greenBins.size) peak = max(peak, data.greenBins[i])
+                    if (i < data.blueBins.size) peak = max(peak, data.blueBins[i])
+                    if (i < data.lumaBins.size) peak = max(peak, data.lumaBins[i])
+                }
+                val maxVal = peak.toFloat()
+
+                fun drawChannel(bins: IntArray, fill: Color, stroke: Color) {
+                    if (bins.isEmpty()) return
+                    val fp = androidx.compose.ui.graphics.Path()
+                    val sp = androidx.compose.ui.graphics.Path()
+                    fp.moveTo(0f, h)
+                    for (i in 0..255 step 4) {
+                        val x = (i / 255f) * w
+                        val y = h - ((bins[i].toFloat() / maxVal).coerceIn(0f, 1f) * h * 0.92f)
+                        if (i == 0) sp.moveTo(x, y) else sp.lineTo(x, y)
+                        fp.lineTo(x, y)
+                    }
+                    fp.lineTo(w, h)
+                    fp.close()
+                    drawPath(fp, color = fill)
+                    drawPath(sp, color = stroke, style = Stroke(width = 0.8.dp.toPx()))
+                }
+
+                drawChannel(data.redBins, Color(0x40E53935), Color(0xAAE53935))
+                drawChannel(data.greenBins, Color(0x4043A047), Color(0xAA43A047))
+                drawChannel(data.blueBins, Color(0x401E88E5), Color(0xAA1E88E5))
+                drawChannel(data.lumaBins, Color(0x30FFFFFF), Color(0x99FFFFFF))
             }
         }
     }

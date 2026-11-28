@@ -15,9 +15,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -38,9 +36,11 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cleanlr.R
 import com.cleanlr.engine.HistogramData
 import com.cleanlr.model.BasicAdjustments
 import com.cleanlr.ui.editor.PhotoExifInfo
@@ -348,11 +348,12 @@ fun InteractiveHistogram(
 
                 // Tip 131: Expand/Collapse button
                 Icon(
-                    imageVector = if (isCompact) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                    painter = painterResource(R.drawable.ic_lr_chevron_down),
                     contentDescription = "Toggle Histogram Size",
                     tint = SpectrumIconNormal,
                     modifier = Modifier
                         .size(16.dp)
+                        .rotate(if (isCompact) 0f else 180f)
                         .clickable { isCompact = !isCompact }
                 )
             }

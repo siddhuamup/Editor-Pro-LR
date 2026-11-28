@@ -1,7 +1,13 @@
 package com.cleanlr.ui.export
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -15,9 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cleanlr.R
@@ -26,11 +37,17 @@ import com.cleanlr.export.ExportConfig
 import com.cleanlr.export.ExportFormat
 import com.cleanlr.export.OutputSharpening
 import com.cleanlr.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Pro Export Config Bottom Sheet Dialog:
  * Supports JPEG, PNG, WebP, TIFF, AVIF, DNG/Original, sRGB/Display P3/Adobe RGB gamut,
- * Output Sharpening, Custom Pixel Dimensions, Watermark overlay, Filename Template, and 1-Tap Save Copy.
+ * Output Sharpening, Custom Pixel Dimensions, Text/Badge/PNG Logo Watermark overlay,
+ * 7-option Metadata Checklist, Filename Template, and 1-Tap Save Copy.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +57,8 @@ fun ExportConfigBottomSheet(
     onBatchExportRequested: ((ExportConfig) -> Unit)? = null,
     initialConfig: ExportConfig = ExportConfig()
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var format by remember { mutableStateOf(initialConfig.format) }
@@ -58,6 +77,22 @@ fun ExportConfigBottomSheet(
     var sharpening by remember { mutableStateOf(initialConfig.outputSharpening) }
     var includeExif by remember { mutableStateOf(initialConfig.includeExif) }
     var stripLocationInfo by remember { mutableStateOf(initialConfig.stripLocationInfo) }
+
+    // 7-Option Metadata Checklist + custom inputs
+    var metaAll by remember { mutableStateOf(initialConfig.metaAll) }
+    var metaCameraRaw by remember { mutableStateOf(initialConfig.metaCameraRaw) }
+    var metaCopyrightOnly by remember { mutableStateOf(initialConfig.metaCopyrightOnly) }
+    var metaTitleCaption by remember { mutableStateOf(initialConfig.metaTitleCaption) }
+    var metaKeywords by remember { mutableStateOf(initialConfig.metaKeywords) }
+    var metaPerson by remember { mutableStateOf(initialConfig.metaPerson) }
+    var metaLocation by remember { mutableStateOf(initialConfig.metaLocation && !initialConfig.stripLocationInfo) }
+    var customCopyright by remember { mutableStateOf(initialConfig.customCopyright) }
+    var customTitle by remember { mutableStateOf(initialConfig.customTitle) }
+    var customCaption by remember { mutableStateOf(initialConfig.customCaption) }
+    var customKeywords by remember { mutableStateOf(initialConfig.customKeywords) }
+    var customPersonInfo by remember { mutableStateOf(initialConfig.customPersonInfo) }
+
+    // Watermark State (Text, Badge, PNG Logo)
     var includeWatermark by remember { mutableStateOf(initialConfig.includeWatermark) }
     var watermarkText by remember { mutableStateOf(initialConfig.watermarkText) }
     var watermarkOpacity by remember { mutableFloatStateOf(initialConfig.watermarkOpacity) }
@@ -65,14 +100,74 @@ fun ExportConfigBottomSheet(
     var watermarkPosition by remember { mutableIntStateOf(initialConfig.watermarkPosition) }
     var watermarkFont by remember { mutableStateOf(initialConfig.watermarkFont) }
     var watermarkStyle by remember { mutableStateOf(initialConfig.watermarkStyle) }
+    var watermarkImagePath by remember { mutableStateOf(initialConfig.watermarkImagePath) }
+    var watermarkPreviewBmp by remember { mutableStateOf<Bitmap?>(null) }
+
     var filenameTemplate by remember { mutableStateOf(initialConfig.filenameTemplate) }
     var autoShare by remember { mutableStateOf(initialConfig.autoShare) }
+
+    LaunchedEffect(watermarkImagePath) {
+        watermarkPreviewBmp = withContext(Dispatchers.IO) {
+            val path = watermarkImagePath ?: return@withContext null
+            runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
+        }
+    }
+
+    val logoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                val savedPath = runCatching {
+                    val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                    } ?: return@runCatching null
+                    val maxEdge = maxOf(decoded.width, decoded.height)
+                    val scaled = if (maxEdge > 1024) {
+                        val s = 1024f / maxEdge
+                        Bitmap.createScaledBitmap(
+                            decoded,
+                            (decoded.width * s).toInt().coerceAtLeast(1),
+                            (decoded.height * s).toInt().coerceAtLeast(1),
+                            true
+                        ).also { if (it !== decoded) decoded.recycle() }
+                    } else {
+                        decoded
+                    }
+                    val dir = File(context.filesDir, "watermarks").apply { mkdirs() }
+                    val outFile = File(dir, "watermark_logo_${System.currentTimeMillis()}.png")
+                    FileOutputStream(outFile).use { fos ->
+                        scaled.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                    }
+                    scaled.recycle()
+                    outFile.absolutePath
+                }.getOrNull()
+
+                if (savedPath != null) {
+                    withContext(Dispatchers.Main) {
+                        watermarkImagePath = savedPath
+                        watermarkStyle = "PNG Logo"
+                        includeWatermark = true
+                        if (watermarkSizePercent < 6f) {
+                            watermarkSizePercent = 12f
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val supportsExifFormat = format == ExportFormat.JPEG || format == ExportFormat.PNG || format == ExportFormat.WEBP
+
+    fun syncAllMetaFlag() {
+        metaAll = !metaCopyrightOnly && metaCameraRaw && metaTitleCaption && metaKeywords && metaPerson && metaLocation
+    }
 
     fun buildConfig(shareOverride: Boolean? = null): ExportConfig = ExportConfig(
         format = format,
         quality = quality.toInt().coerceIn(1, 100),
         maxDimension = if (dimensionMode == 1) 2048 else null,
-        includeExif = includeExif && format == ExportFormat.JPEG,
+        includeExif = includeExif && supportsExifFormat,
         autoShare = shareOverride ?: autoShare,
         colorSpace = colorSpace,
         outputSharpening = sharpening,
@@ -80,12 +175,25 @@ fun ExportConfigBottomSheet(
         watermarkText = watermarkText,
         filenameTemplate = filenameTemplate,
         customWidthPx = if (dimensionMode == 2) customWidthStr.toIntOrNull()?.coerceIn(128, 12000) else null,
-        stripLocationInfo = stripLocationInfo,
+        stripLocationInfo = stripLocationInfo || !metaLocation || metaCopyrightOnly,
         watermarkOpacity = watermarkOpacity,
         watermarkSizePercent = watermarkSizePercent,
         watermarkPosition = watermarkPosition,
         watermarkFont = watermarkFont,
-        watermarkStyle = watermarkStyle
+        watermarkStyle = watermarkStyle,
+        watermarkImagePath = watermarkImagePath,
+        metaAll = metaAll,
+        metaCameraRaw = metaCameraRaw,
+        metaCopyrightOnly = metaCopyrightOnly,
+        metaTitleCaption = metaTitleCaption,
+        metaKeywords = metaKeywords,
+        metaPerson = metaPerson,
+        metaLocation = metaLocation && !stripLocationInfo,
+        customCopyright = customCopyright,
+        customTitle = customTitle,
+        customCaption = customCaption,
+        customKeywords = customKeywords,
+        customPersonInfo = customPersonInfo
     )
 
     ModalBottomSheet(
@@ -202,7 +310,7 @@ fun ExportConfigBottomSheet(
                         ExportFormat.WEBP -> "Modern high-efficiency web compression."
                         ExportFormat.TIFF -> "Uncompressed 32-bit TIFF master for print & Photoshop."
                         ExportFormat.AVIF -> "HDR / next-gen compact export."
-                        ExportFormat.DNG_ORIGINAL -> "Exports source DNG/RAW original master (or lossless TIFF)."
+                        ExportFormat.DNG_ORIGINAL -> "Exports source DNG/RAW original master (or Baseline DNG TIFF-EP)."
                     },
                     color = SpectrumTextSecondary,
                     fontSize = 11.sp
@@ -372,24 +480,174 @@ fun ExportConfigBottomSheet(
                 }
             }
 
-            // 6. Metadata, Watermark & Filename Template
+            // 6. Metadata Checklist, Watermark (Text / Badge / PNG Logo) & Filename Template
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExportToggleCard(
                     title = "Preserve Camera Exif & Edits",
-                    subtitle = if (format == ExportFormat.JPEG) "Embeds camera EXIF & non-destructive recipe" else "Supported for JPEG exports",
-                    checked = includeExif && format == ExportFormat.JPEG,
-                    enabled = format == ExportFormat.JPEG,
+                    subtitle = if (supportsExifFormat) "Embeds EXIF/IPTC/XMP & non-destructive recipe" else "Supported for JPEG, PNG, and WebP exports",
+                    checked = includeExif && supportsExifFormat,
+                    enabled = supportsExifFormat,
                     onCheckedChange = { includeExif = it }
                 )
 
                 ExportToggleCard(
                     title = "Remove Location Info (GPS)",
                     subtitle = "Strips GPS coordinates & altitude before sharing",
-                    checked = stripLocationInfo,
-                    enabled = includeExif && format == ExportFormat.JPEG,
-                    onCheckedChange = { stripLocationInfo = it }
+                    checked = stripLocationInfo || !metaLocation || metaCopyrightOnly,
+                    enabled = includeExif && supportsExifFormat && !metaCopyrightOnly,
+                    onCheckedChange = { strip ->
+                        stripLocationInfo = strip
+                        metaLocation = !strip
+                        syncAllMetaFlag()
+                    }
                 )
 
+                // 7-Option Metadata Checklist
+                if (includeExif && supportsExifFormat) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(SpectrumSurface)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "METADATA CHECKLIST",
+                            color = SpectrumTextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.sp
+                        )
+
+                        MetadataCheckRow(
+                            label = "All Metadata",
+                            checked = metaAll,
+                            onCheckedChange = { checked ->
+                                metaAll = checked
+                                if (checked) {
+                                    metaCopyrightOnly = false
+                                    metaCameraRaw = true
+                                    metaTitleCaption = true
+                                    metaKeywords = true
+                                    metaPerson = true
+                                    metaLocation = true
+                                    stripLocationInfo = false
+                                } else {
+                                    metaCameraRaw = false
+                                    metaTitleCaption = false
+                                    metaKeywords = false
+                                    metaPerson = false
+                                    metaLocation = false
+                                    stripLocationInfo = true
+                                }
+                            }
+                        )
+                        MetadataCheckRow(
+                            label = "Camera & Camera Raw Info",
+                            checked = !metaCopyrightOnly && metaCameraRaw,
+                            onCheckedChange = { checked ->
+                                metaCopyrightOnly = false
+                                metaCameraRaw = checked
+                                syncAllMetaFlag()
+                            }
+                        )
+                        MetadataCheckRow(
+                            label = "Copyright Only",
+                            checked = metaCopyrightOnly,
+                            onCheckedChange = { checked ->
+                                metaCopyrightOnly = checked
+                                if (checked) {
+                                    metaAll = false
+                                    metaCameraRaw = false
+                                    metaTitleCaption = false
+                                    metaKeywords = false
+                                    metaPerson = false
+                                    metaLocation = false
+                                    stripLocationInfo = true
+                                } else {
+                                    syncAllMetaFlag()
+                                }
+                            }
+                        )
+                        if (metaCopyrightOnly || metaAll) {
+                            ExportMetaTextField(
+                                value = customCopyright,
+                                onValueChange = { customCopyright = it },
+                                label = "Copyright / Artist (e.g. © 2026 Studio)"
+                            )
+                        }
+
+                        MetadataCheckRow(
+                            label = "Title & Caption",
+                            checked = !metaCopyrightOnly && metaTitleCaption,
+                            onCheckedChange = { checked ->
+                                metaCopyrightOnly = false
+                                metaTitleCaption = checked
+                                syncAllMetaFlag()
+                            }
+                        )
+                        if (!metaCopyrightOnly && metaTitleCaption) {
+                            ExportMetaTextField(
+                                value = customTitle,
+                                onValueChange = { customTitle = it },
+                                label = "Title (optional)"
+                            )
+                            ExportMetaTextField(
+                                value = customCaption,
+                                onValueChange = { customCaption = it },
+                                label = "Caption (optional)"
+                            )
+                        }
+
+                        MetadataCheckRow(
+                            label = "Keywords",
+                            checked = !metaCopyrightOnly && metaKeywords,
+                            onCheckedChange = { checked ->
+                                metaCopyrightOnly = false
+                                metaKeywords = checked
+                                syncAllMetaFlag()
+                            }
+                        )
+                        if (!metaCopyrightOnly && metaKeywords) {
+                            ExportMetaTextField(
+                                value = customKeywords,
+                                onValueChange = { customKeywords = it },
+                                label = "Keywords (comma-separated, optional)"
+                            )
+                        }
+
+                        MetadataCheckRow(
+                            label = "Person Info",
+                            checked = !metaCopyrightOnly && metaPerson,
+                            onCheckedChange = { checked ->
+                                metaCopyrightOnly = false
+                                metaPerson = checked
+                                syncAllMetaFlag()
+                            }
+                        )
+                        if (!metaCopyrightOnly && metaPerson) {
+                            ExportMetaTextField(
+                                value = customPersonInfo,
+                                onValueChange = { customPersonInfo = it },
+                                label = "Person in Image (optional)"
+                            )
+                        }
+
+                        MetadataCheckRow(
+                            label = "Location Info",
+                            checked = !metaCopyrightOnly && metaLocation && !stripLocationInfo,
+                            onCheckedChange = { checked ->
+                                metaCopyrightOnly = false
+                                metaLocation = checked
+                                stripLocationInfo = !checked
+                                syncAllMetaFlag()
+                            }
+                        )
+                    }
+                }
+
+                // Watermark Card (Text, Badge, Graphic PNG Logo)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -425,42 +683,139 @@ fun ExportConfigBottomSheet(
                         )
                     }
                     if (includeWatermark) {
-                        OutlinedTextField(
-                            value = watermarkText,
-                            onValueChange = { watermarkText = it },
-                            label = { Text("Watermark signature", fontSize = 11.sp) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = SpectrumBlue,
-                                unfocusedBorderColor = SpectrumBorder,
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
-                            )
-                        )
-                        // Style & Font pills
+                        // Style pills: Text | Badge | PNG Logo
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("Text", "Badge").forEach { st ->
+                            listOf("Text", "Badge", "PNG Logo").forEach { st ->
                                 val sel = watermarkStyle == st
                                 Surface(
                                     color = if (sel) SpectrumBlue else Color(0xFF28282C),
                                     shape = RoundedCornerShape(6.dp),
-                                    modifier = Modifier.weight(1f).clickable { watermarkStyle = st }
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            watermarkStyle = st
+                                            if (st == "PNG Logo" && watermarkSizePercent < 6f) {
+                                                watermarkSizePercent = 12f
+                                            } else if (st != "PNG Logo" && watermarkSizePercent > 5.5f) {
+                                                watermarkSizePercent = 2.6f
+                                            }
+                                        }
                                 ) {
-                                    Text(st, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                }
-                            }
-                            listOf("Sans", "Serif", "Mono").forEach { fn ->
-                                val sel = watermarkFont == fn
-                                Surface(
-                                    color = if (sel) SpectrumBlue else Color(0xFF28282C),
-                                    shape = RoundedCornerShape(6.dp),
-                                    modifier = Modifier.weight(1f).clickable { watermarkFont = fn }
-                                ) {
-                                    Text(fn, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Text(
+                                        text = st,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(vertical = 7.dp),
+                                        textAlign = TextAlign.Center
+                                    )
                                 }
                             }
                         }
+
+                        if (watermarkStyle == "PNG Logo") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF202024))
+                                    .border(1.dp, SpectrumBorder, RoundedCornerShape(8.dp))
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF2E2E34))
+                                        .border(1.dp, Color(0xFF45454C), RoundedCornerShape(6.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val bmp = watermarkPreviewBmp
+                                    if (bmp != null && !bmp.isRecycled) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = "PNG Watermark Preview",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(4.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_watermark),
+                                            contentDescription = null,
+                                            tint = SpectrumTextSecondary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (watermarkPreviewBmp != null) "PNG Logo Loaded" else "No PNG Logo Selected",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = watermarkPreviewBmp?.let { "${it.width}×${it.height}px" }
+                                            ?: "Pick a transparent PNG logo file",
+                                        color = SpectrumTextSecondary,
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { logoPickerLauncher.launch("image/png") },
+                                    border = BorderStroke(1.dp, SpectrumBlue),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (watermarkPreviewBmp != null) "Change" else "Upload PNG",
+                                        color = SpectrumBlue,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = watermarkText,
+                                onValueChange = { watermarkText = it },
+                                label = { Text("Watermark signature", fontSize = 11.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = SpectrumBlue,
+                                    unfocusedBorderColor = SpectrumBorder,
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White
+                                )
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Sans", "Serif", "Mono").forEach { fn ->
+                                    val sel = watermarkFont == fn
+                                    Surface(
+                                        color = if (sel) SpectrumBlue else Color(0xFF28282C),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier.weight(1f).clickable { watermarkFont = fn }
+                                    ) {
+                                        Text(
+                                            fn,
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(vertical = 6.dp),
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // 3x3 Watermark Anchor Grid
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -469,7 +824,11 @@ fun ExportConfigBottomSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Position Anchor", color = SpectrumTextSecondary, fontSize = 11.sp)
-                                Text("Opacity ${(watermarkOpacity * 100).toInt()}% • Size ${String.format(java.util.Locale.US, "%.1f", watermarkSizePercent)}%", color = Color(0xFF9A9AA0), fontSize = 10.sp)
+                                Text(
+                                    "Opacity ${(watermarkOpacity * 100).toInt()}% • Size ${String.format(java.util.Locale.US, "%.1f", watermarkSizePercent)}%",
+                                    color = Color(0xFF9A9AA0),
+                                    fontSize = 10.sp
+                                )
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 for (rowIdx in 0..2) {
@@ -495,10 +854,11 @@ fun ExportConfigBottomSheet(
                             valueRange = 0.15f..1.0f,
                             colors = SliderDefaults.colors(thumbColor = SpectrumBlue, activeTrackColor = SpectrumBlue, inactiveTrackColor = SpectrumBorder)
                         )
+                        val sizeRange = if (watermarkStyle == "PNG Logo") 4.0f..30.0f else 1.4f..5.5f
                         Slider(
-                            value = watermarkSizePercent,
+                            value = watermarkSizePercent.coerceIn(sizeRange.start, sizeRange.endInclusive),
                             onValueChange = { watermarkSizePercent = it },
-                            valueRange = 1.4f..5.5f,
+                            valueRange = sizeRange,
                             colors = SliderDefaults.colors(thumbColor = SpectrumBlue, activeTrackColor = SpectrumBlue, inactiveTrackColor = SpectrumBorder)
                         )
                     }
@@ -604,6 +964,62 @@ fun ExportConfigBottomSheet(
             }
         }
     }
+}
+
+@Composable
+private fun MetadataCheckRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = CheckboxDefaults.colors(
+                checkedColor = SpectrumBlue,
+                uncheckedColor = SpectrumTextSecondary,
+                checkmarkColor = Color.White
+            )
+        )
+        Text(
+            text = label,
+            color = if (checked) SpectrumTextPrimary else SpectrumTextSecondary,
+            fontSize = 12.5.sp,
+            fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal
+        )
+    }
+}
+
+@Composable
+private fun ExportMetaTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, fontSize = 11.sp) },
+        singleLine = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = SpectrumBlue,
+            unfocusedBorderColor = SpectrumBorder,
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White
+        )
+    )
 }
 
 @Composable

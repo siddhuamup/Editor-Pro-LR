@@ -110,14 +110,39 @@ fun EditorMaskingOverlayHost(
                 onBrushPoint = { nx, ny, isNew -> viewModel.appendMaskBrushPoint(nx, ny, isNew) },
                 onColorSample = { nx, ny -> viewModel.sampleColorRangeAt(nx, ny) },
                 onColorRegionSample = { x0, y0, x1, y1 -> viewModel.sampleColorRangeRegion(x0, y0, x1, y1) },
+                onObjectTap = { nx, ny ->
+                    viewModel.updateActiveSubMask { sub ->
+                        if (sub is SubMask.Objects) sub.copy(tapX = nx, tapY = ny, boxRect = null) else sub
+                    }
+                },
+                onObjectBox = { x0, y0, x1, y1 ->
+                    viewModel.updateActiveSubMask { sub ->
+                        if (sub is SubMask.Objects) {
+                            sub.copy(
+                                tapX = ((x0 + x1) * 0.5f).coerceIn(0f, 1f),
+                                tapY = ((y0 + y1) * 0.5f).coerceIn(0f, 1f),
+                                boxRect = listOf(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+                            )
+                        } else sub
+                    }
+                },
                 modifier = Modifier.fillMaxSize()
             )
         }
 
         // 2. Overlay toggle lives cleanly in Top Bar (matching Lightroom Screenshots 201028, 201040, 201104)
 
-        // 3. Top-Left Active Sub-Mask Quick Parameter Strip (Brush / Radial / ColorRange / LuminanceRange)
-        if (activeSubMask != null && (activeSubMask is SubMask.Brush || activeSubMask is SubMask.RadialGradient || activeSubMask is SubMask.ColorRange || activeSubMask is SubMask.LuminanceRange)) {
+        // 3. Top-Left Active Sub-Mask Quick Parameter Strip
+        if (activeSubMask != null && (
+                activeSubMask is SubMask.Brush ||
+                    activeSubMask is SubMask.RadialGradient ||
+                    activeSubMask is SubMask.ColorRange ||
+                    activeSubMask is SubMask.LuminanceRange ||
+                    activeSubMask is SubMask.DepthRange ||
+                    activeSubMask is SubMask.SelectPeople ||
+                    activeSubMask is SubMask.Objects
+                )
+        ) {
             ActiveSubMaskMiniControls(
                 subMask = activeSubMask,
                 brushSize = maskBrushSize,
@@ -143,6 +168,21 @@ fun EditorMaskingOverlayHost(
                 },
                 onLumaRefineChange = { refVal ->
                     viewModel.updateActiveSubMask { if (it is SubMask.LuminanceRange) it.copy(refine = refVal) else it }
+                },
+                onDepthRangeChange = { mn, mx ->
+                    viewModel.updateActiveSubMask { if (it is SubMask.DepthRange) it.copy(minDepth = mn, maxDepth = mx) else it }
+                },
+                onDepthFeatherChange = { f ->
+                    viewModel.updateActiveSubMask { if (it is SubMask.DepthRange) it.copy(feather = f) else it }
+                },
+                onDepthRefineChange = { r ->
+                    viewModel.updateActiveSubMask { if (it is SubMask.DepthRange) it.copy(refine = r) else it }
+                },
+                onSelectPersonPart = { part ->
+                    viewModel.updateActiveSubMask { if (it is SubMask.SelectPeople) it.copy(personPart = part) else it }
+                },
+                onClearObjectBox = {
+                    viewModel.updateActiveSubMask { if (it is SubMask.Objects) it.copy(boxRect = null) else it }
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -359,6 +399,8 @@ private fun InteractiveMaskOverlayCanvas(
     onBrushPoint: (Float, Float, Boolean) -> Unit,
     onColorSample: (Float, Float) -> Unit,
     onColorRegionSample: (Float, Float, Float, Float) -> Unit = { _, _, _, _ -> },
+    onObjectTap: (Float, Float) -> Unit = { _, _ -> },
+    onObjectBox: (Float, Float, Float, Float) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val curCrop by rememberUpdatedState(crop)
@@ -368,10 +410,13 @@ private fun InteractiveMaskOverlayCanvas(
     val curOnBrush by rememberUpdatedState(onBrushPoint)
     val curOnColor by rememberUpdatedState(onColorSample)
     val curOnColorRegion by rememberUpdatedState(onColorRegionSample)
+    val curOnObjectTap by rememberUpdatedState(onObjectTap)
+    val curOnObjectBox by rememberUpdatedState(onObjectBox)
 
     var activeBrushCursor by remember { mutableStateOf<Offset?>(null) }
     var colorPickerNorm by remember(mask.id) { mutableStateOf(Offset(0.5f, 0.5f)) }
     var colorRegionDragRect by remember(mask.id, activeSubMask?.id) { mutableStateOf<List<Float>?>(null) }
+    var objectDragRect by remember(mask.id, activeSubMask?.id) { mutableStateOf<List<Float>?>(null) }
     // Drag target for interactive gradient handles: 0=none, 1=center, 2=start/top, 3=end/bottom, 4=left, 5=right
     var dragTarget by remember { mutableIntStateOf(0) }
     var dragStartOffset by remember { mutableStateOf(Offset.Zero) }
@@ -399,6 +444,7 @@ private fun InteractiveMaskOverlayCanvas(
                             colorPickerNorm = Offset(nx, ny)
                             curOnColor(nx, ny)
                         }
+                        is SubMask.Objects -> curOnObjectTap(nx, ny)
                         else -> Unit
                     }
                 }
@@ -454,6 +500,9 @@ private fun InteractiveMaskOverlayCanvas(
                                 colorPickerNorm = Offset(nx, ny)
                                 colorRegionDragRect = listOf(nx, ny, nx, ny)
                             }
+                            is SubMask.Objects -> {
+                                objectDragRect = listOf(nx, ny, nx, ny)
+                            }
                             else -> Unit
                         }
                     },
@@ -506,6 +555,9 @@ private fun InteractiveMaskOverlayCanvas(
                                 colorPickerNorm = Offset(nx, ny)
                                 colorRegionDragRect = listOf(dragStartOffset.x, dragStartOffset.y, nx, ny)
                             }
+                            is SubMask.Objects -> {
+                                objectDragRect = listOf(dragStartOffset.x, dragStartOffset.y, nx, ny)
+                            }
                             else -> Unit
                         }
                     },
@@ -522,11 +574,25 @@ private fun InteractiveMaskOverlayCanvas(
                                 curOnColor(colorPickerNorm.x, colorPickerNorm.y)
                             }
                         }
+                        val objDrag = objectDragRect
+                        if (curSub is SubMask.Objects && objDrag != null && objDrag.size == 4) {
+                            val x0 = min(objDrag[0], objDrag[2])
+                            val y0 = min(objDrag[1], objDrag[3])
+                            val x1 = max(objDrag[0], objDrag[2])
+                            val y1 = max(objDrag[1], objDrag[3])
+                            if ((x1 - x0) > 0.025f || (y1 - y0) > 0.025f) {
+                                curOnObjectBox(x0, y0, x1, y1)
+                            } else {
+                                curOnObjectTap((x0 + x1) * 0.5f, (y0 + y1) * 0.5f)
+                            }
+                        }
+                        objectDragRect = null
                         colorRegionDragRect = null
                         activeBrushCursor = null
                         dragTarget = 0
                     },
                     onDragCancel = {
+                        objectDragRect = null
                         colorRegionDragRect = null
                         activeBrushCursor = null
                         dragTarget = 0
@@ -734,12 +800,48 @@ private fun InteractiveMaskOverlayCanvas(
                     drawLine(Color.White, Offset(c.x, c.y - 6.dp.toPx()), Offset(c.x, c.y + 6.dp.toPx()), 1.4.dp.toPx())
                 }
 
+                is SubMask.Objects -> {
+                    val box = objectDragRect ?: sub.boxRect
+                    if (box != null && box.size == 4) {
+                        val x0 = disp.left + min(box[0], box[2]) * disp.width
+                        val y0 = disp.top + min(box[1], box[3]) * disp.height
+                        val x1 = disp.left + max(box[0], box[2]) * disp.width
+                        val y1 = disp.top + max(box[1], box[3]) * disp.height
+                        if (x1 - x0 > 6f && y1 - y0 > 6f) {
+                            drawRect(
+                                color = Color.Black.copy(alpha = 0.45f),
+                                topLeft = Offset(x0, y0),
+                                size = Size(x1 - x0, y1 - y0),
+                                style = Stroke(width = 3.dp.toPx(), pathEffect = dashEffect)
+                            )
+                            drawRect(
+                                color = Color.White.copy(alpha = 0.95f),
+                                topLeft = Offset(x0, y0),
+                                size = Size(x1 - x0, y1 - y0),
+                                style = Stroke(width = 1.6.dp.toPx(), pathEffect = dashEffect)
+                            )
+                        }
+                    }
+                    val cx = disp.left + sub.tapX.coerceIn(0f, 1f) * disp.width
+                    val cy = disp.top + sub.tapY.coerceIn(0f, 1f) * disp.height
+                    drawCircle(Color.White, radius = 11.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(Color(0xFF1473E6), radius = 8.5.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(Color.White, radius = 2.8.dp.toPx(), center = Offset(cx, cy))
+                }
+
                 else -> Unit
             }
         }
 
-        // LAYER C: Glowing Blue/White Centroid Pin for AI Subject / Sky / Background / Luminance (Screenshots 201028 & 201104)
-        if (activeSubMask is SubMask.AISubject || activeSubMask is SubMask.AISky || activeSubMask is SubMask.AIBackground || activeSubMask is SubMask.LuminanceRange) {
+        // LAYER C: Glowing Blue/White Centroid Pin for AI Subject / Sky / Background / People / Luminance / Depth (Screenshots 201028 & 201104)
+        if (
+            activeSubMask is SubMask.AISubject ||
+            activeSubMask is SubMask.AISky ||
+            activeSubMask is SubMask.AIBackground ||
+            activeSubMask is SubMask.SelectPeople ||
+            activeSubMask is SubMask.LuminanceRange ||
+            activeSubMask is SubMask.DepthRange
+        ) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -781,6 +883,11 @@ private fun ActiveSubMaskMiniControls(
     onRemoveColorSwatch: (Int) -> Unit = {},
     onLumaRangeChange: (Float, Float) -> Unit,
     onLumaRefineChange: (Float) -> Unit = {},
+    onDepthRangeChange: (Float, Float) -> Unit = { _, _ -> },
+    onDepthFeatherChange: (Float) -> Unit = {},
+    onDepthRefineChange: (Float) -> Unit = {},
+    onSelectPersonPart: (String) -> Unit = {},
+    onClearObjectBox: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember(subMask.id) { mutableStateOf(false) }
@@ -792,6 +899,9 @@ private fun ActiveSubMaskMiniControls(
             is SubMask.RadialGradient -> "Feather ${subMask.feather.roundToInt()}"
             is SubMask.ColorRange -> "Refine ${subMask.hueTolerance.roundToInt()}"
             is SubMask.LuminanceRange -> "Range ${subMask.minLuminance.roundToInt()}–${subMask.maxLuminance.roundToInt()}"
+            is SubMask.DepthRange -> "Depth ${(subMask.minDepth * 100f).roundToInt()}–${(subMask.maxDepth * 100f).roundToInt()}"
+            is SubMask.SelectPeople -> "People • ${subMask.personPart}"
+            is SubMask.Objects -> if (subMask.boxRect != null) "Object • Box" else "Object • Tap"
             else -> return
         }
         Surface(
@@ -826,7 +936,7 @@ private fun ActiveSubMaskMiniControls(
         color = Color(0xEE1A1A1D),
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(0.8.dp, Color(0xFF3A3A3F)),
-        modifier = modifier.width(190.dp)
+        modifier = modifier.width(196.dp)
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (subMask) {
@@ -910,6 +1020,81 @@ private fun ActiveSubMaskMiniControls(
                         onLumaRangeChange(min(subMask.minLuminance, mx - 5f), mx)
                     }
                     MiniInlineSlider("Refine", subMask.refine, 0f..100f, onLumaRefineChange)
+                }
+                is SubMask.DepthRange -> {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Depth Range", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                        Text("Done", color = Color(0xFF38A9FF), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
+                    }
+                    MiniInlineSlider("Near", subMask.minDepth * 100f, 0f..95f) { mn ->
+                        val minD = (mn / 100f).coerceIn(0f, 0.95f)
+                        onDepthRangeChange(minD, max(minD + 0.05f, subMask.maxDepth).coerceIn(0.05f, 1f))
+                    }
+                    MiniInlineSlider("Far", subMask.maxDepth * 100f, 5f..100f) { mx ->
+                        val maxD = (mx / 100f).coerceIn(0.05f, 1f)
+                        onDepthRangeChange(min(subMask.minDepth, maxD - 0.05f).coerceIn(0f, 0.95f), maxD)
+                    }
+                    MiniInlineSlider("Feather", subMask.feather, 0f..100f, onDepthFeatherChange)
+                    MiniInlineSlider("Refine", subMask.refine, 0f..100f, onDepthRefineChange)
+                }
+                is SubMask.SelectPeople -> {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Select People", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                        Text("Done", color = Color(0xFF38A9FF), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
+                    }
+                    val parts = listOf(
+                        "Entire Person", "Face Skin", "Body Skin", "Eyebrows",
+                        "Eye Sclera", "Iris & Pupil", "Lips", "Teeth", "Hair", "Facial Hair", "Clothes"
+                    )
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 150.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        parts.forEach { part ->
+                            val selected = subMask.personPart == part
+                            Surface(
+                                color = if (selected) Color(0xFF1473E6) else Color(0xFF28282C),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectPersonPart(part) }
+                            ) {
+                                Text(
+                                    text = part,
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                is SubMask.Objects -> {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Objects (SAM)", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                        Text("Done", color = Color(0xFF38A9FF), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
+                    }
+                    Text(
+                        text = "Tap an object or drag a bounding box on the photo.",
+                        color = Color(0xFFB4B4BA),
+                        fontSize = 10.5.sp
+                    )
+                    if (subMask.boxRect != null) {
+                        Surface(
+                            color = Color(0xFF2B2B30),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.clickable { onClearObjectBox() }
+                        ) {
+                            Text(
+                                text = "Reset Box to Tap",
+                                color = Color(0xFF38A9FF),
+                                fontSize = 10.5.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 }
                 else -> Unit
             }

@@ -32,6 +32,7 @@ uniform int uPointColorCount;
 uniform vec4 uPointColorSrc[4];   // (hue [0..1], sat [0..1], lum [0..1], range [0..1])
 uniform vec3 uPointColorShift[4]; // (dHue [-100..100], dSat [-100..100], dLum [-100..100])
 uniform int uPointColorVisualize;
+uniform float uLocalHueShift;     // Local Hue shift in degrees (-180..+180 / 0..360)
 
 out vec4 fragColor;
 
@@ -230,6 +231,11 @@ void main() {
 
         if (abs(uSaturation) > 0.001) {
             s = clamp(s * (1.0 + uSaturation / 100.0), 0.0, 1.0);
+        }
+
+        // Local Mask Hue Shift (degrees)
+        if (abs(uLocalHueShift) > 0.001) {
+            h = fract(h + (uLocalHueShift / 360.0));
         }
     }
 

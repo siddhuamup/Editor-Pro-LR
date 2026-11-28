@@ -12,6 +12,8 @@ import java.io.InputStream
  * 1. Preserves original camera Exif metadata (ISO, ExposureTime, FNumber, FocalLength, Model, GPS).
  * 2. Injects non-destructive EditRecipe into XMP & UserComment so exported photos can be re-imported
  *    with develop settings and history restored.
+ * 3. Honors the 7-option Export Metadata Checklist (All, Camera & Camera Raw, Copyright Only,
+ *    Title & Caption, Keywords, Person Info, Location Info) across EXIF / IPTC / XMP fields.
  */
 object ExportMetadataWriter {
 
@@ -41,6 +43,43 @@ object ExportMetadataWriter {
         ExifInterface.TAG_GPS_ALTITUDE_REF
     )
 
+    private val EXTRA_GPS_TAGS = listOf(
+        ExifInterface.TAG_GPS_TIMESTAMP,
+        ExifInterface.TAG_GPS_DATESTAMP,
+        ExifInterface.TAG_GPS_PROCESSING_METHOD
+    )
+
+    private data class EffectiveMetadataPolicy(
+        val cameraRaw: Boolean,
+        val copyright: Boolean,
+        val titleCaption: Boolean,
+        val keywords: Boolean,
+        val personInfo: Boolean,
+        val locationInfo: Boolean
+    )
+
+    private fun resolvePolicy(config: ExportConfig, stripLocationOverride: Boolean = false): EffectiveMetadataPolicy {
+        val copyrightOnly = config.metaCopyrightOnly
+        val cameraRaw = !copyrightOnly && (config.metaAll || config.metaCameraRaw)
+        val copyright = config.metaAll || config.metaCopyrightOnly || config.customCopyright.isNotBlank()
+        val titleCaption = !copyrightOnly && (config.metaAll || config.metaTitleCaption)
+        val keywords = !copyrightOnly && (config.metaAll || config.metaKeywords)
+        val personInfo = !copyrightOnly && (config.metaAll || config.metaPerson)
+        val locationInfo = !copyrightOnly &&
+            !config.stripLocationInfo &&
+            !stripLocationOverride &&
+            config.metaLocation &&
+            (config.metaAll || config.metaLocation)
+        return EffectiveMetadataPolicy(
+            cameraRaw = cameraRaw,
+            copyright = copyright,
+            titleCaption = titleCaption,
+            keywords = keywords,
+            personInfo = personInfo,
+            locationInfo = locationInfo
+        )
+    }
+
     /**
      * Injects camera Exif metadata from source and embeds EditRecipe for non-destructive round-trip.
      */
@@ -56,51 +95,197 @@ object ExportMetadataWriter {
     }
 
     /**
-     * Copies all preserved Exif metadata tags from source to target.
-     * Supports stripping GPS location info and writing EXIF ColorSpace metadata.
+     * Applies full [ExportConfig] metadata policy (EXIF / IPTC / XMP) to [target].
+     */
+    fun applyConfigMetadata(
+        source: ExifInterface?,
+        target: ExifInterface,
+        recipe: EditRecipe?,
+        config: ExportConfig
+    ) {
+        copyExifTags(
+            source = source,
+            target = target,
+            stripLocationInfo = config.stripLocationInfo,
+            colorSpace = config.colorSpace,
+            config = config
+        )
+        if (recipe != null) {
+            embedRecipe(target, recipe, config)
+        } else {
+            val xmpPacket = buildMetadataOnlyXmpPacket(config)
+            if (xmpPacket.isNotBlank()) {
+                try {
+                    target.setAttribute(ExifInterface.TAG_XMP, xmpPacket)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    /**
+     * Copies preserved Exif metadata tags from source to target.
+     * Supports stripping GPS location info, writing EXIF ColorSpace metadata,
+     * and honoring the 7-option metadata checklist in [config].
      */
     fun copyExifTags(
         source: ExifInterface?,
         target: ExifInterface,
         stripLocationInfo: Boolean = false,
-        colorSpace: ExportColorSpace = ExportColorSpace.SRGB
+        colorSpace: ExportColorSpace = ExportColorSpace.SRGB,
+        config: ExportConfig? = null
     ) {
-        if (source != null) {
-            for (tag in PRESERVED_TAGS) {
-                if (stripLocationInfo && tag.startsWith("GPS")) continue
-                val value = source.getAttribute(tag)
+        if (config == null) {
+            if (source != null) {
+                for (tag in PRESERVED_TAGS) {
+                    if (stripLocationInfo && tag.startsWith("GPS")) continue
+                    val value = source.getAttribute(tag)
+                    if (value != null) {
+                        target.setAttribute(tag, value)
+                    }
+                }
+            }
+            if (stripLocationInfo) {
+                for (tag in PRESERVED_TAGS + EXTRA_GPS_TAGS) {
+                    if (tag.startsWith("GPS")) target.setAttribute(tag, null)
+                }
+            }
+            target.setAttribute(
+                ExifInterface.TAG_COLOR_SPACE,
+                if (colorSpace == ExportColorSpace.SRGB) "1" else "65535"
+            )
+            target.setAttribute(ExifInterface.TAG_SOFTWARE, SOFTWARE_TAG)
+            return
+        }
+
+        val policy = resolvePolicy(config, stripLocationInfo)
+
+        // 1. Camera & Camera Raw Info
+        for (tag in PRESERVED_TAGS) {
+            if (tag.startsWith("GPS")) continue
+            if (policy.cameraRaw) {
+                val value = source?.getAttribute(tag)
                 if (value != null) {
                     target.setAttribute(tag, value)
                 }
+            } else {
+                target.setAttribute(tag, null)
             }
         }
-        if (stripLocationInfo) {
-            for (tag in PRESERVED_TAGS) {
-                if (tag.startsWith("GPS")) target.setAttribute(tag, null)
+        if (policy.cameraRaw) {
+            target.setAttribute(
+                ExifInterface.TAG_COLOR_SPACE,
+                if (colorSpace == ExportColorSpace.SRGB) "1" else "65535"
+            )
+            target.setAttribute(ExifInterface.TAG_SOFTWARE, SOFTWARE_TAG)
+        } else {
+            target.setAttribute(ExifInterface.TAG_COLOR_SPACE, null)
+            target.setAttribute(ExifInterface.TAG_SOFTWARE, null)
+        }
+
+        // 2. Location Info (GPS)
+        val gpsTags = PRESERVED_TAGS.filter { it.startsWith("GPS") } + EXTRA_GPS_TAGS
+        if (policy.locationInfo) {
+            if (source != null) {
+                for (tag in gpsTags) {
+                    val value = source.getAttribute(tag)
+                    if (value != null) target.setAttribute(tag, value)
+                }
+            }
+        } else {
+            for (tag in gpsTags) {
+                target.setAttribute(tag, null)
             }
         }
-        target.setAttribute(
-            ExifInterface.TAG_COLOR_SPACE,
-            if (colorSpace == ExportColorSpace.SRGB) "1" else "65535"
-        )
-        target.setAttribute(ExifInterface.TAG_SOFTWARE, SOFTWARE_TAG)
+
+        // 3. Copyright & Artist
+        if (policy.copyright) {
+            val srcArtist = source?.getAttribute(ExifInterface.TAG_ARTIST)
+            val srcCopyright = source?.getAttribute(ExifInterface.TAG_COPYRIGHT)
+            if (config.customCopyright.isNotBlank()) {
+                target.setAttribute(ExifInterface.TAG_COPYRIGHT, config.customCopyright.trim())
+                target.setAttribute(
+                    ExifInterface.TAG_ARTIST,
+                    if (!srcArtist.isNullOrBlank()) srcArtist else config.customCopyright.trim()
+                )
+            } else {
+                if (!srcCopyright.isNullOrBlank()) target.setAttribute(ExifInterface.TAG_COPYRIGHT, srcCopyright)
+                if (!srcArtist.isNullOrBlank()) target.setAttribute(ExifInterface.TAG_ARTIST, srcArtist)
+            }
+        } else {
+            target.setAttribute(ExifInterface.TAG_COPYRIGHT, null)
+            target.setAttribute(ExifInterface.TAG_ARTIST, null)
+        }
+
+        // 4. Title & Caption -> TAG_IMAGE_DESCRIPTION
+        if (policy.titleCaption) {
+            val combinedDesc = listOf(config.customTitle.trim(), config.customCaption.trim())
+                .filter { it.isNotEmpty() }
+                .joinToString(" - ")
+            if (combinedDesc.isNotEmpty()) {
+                target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, combinedDesc)
+            } else {
+                val srcDesc = source?.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION)
+                if (!srcDesc.isNullOrBlank() && !srcDesc.startsWith(RECIPE_COMMENT_PREFIX)) {
+                    target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, srcDesc)
+                }
+            }
+        } else {
+            target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, null)
+        }
+
+        // 5. Keywords -> TAG_USER_COMMENT (when not overwritten by recipe JSON)
+        if (policy.keywords) {
+            if (config.customKeywords.isNotBlank()) {
+                target.setAttribute(ExifInterface.TAG_USER_COMMENT, "Keywords: ${config.customKeywords.trim()}")
+            } else {
+                val srcComment = source?.getAttribute(ExifInterface.TAG_USER_COMMENT)
+                if (!srcComment.isNullOrBlank() && !srcComment.startsWith(RECIPE_COMMENT_PREFIX)) {
+                    target.setAttribute(ExifInterface.TAG_USER_COMMENT, srcComment)
+                }
+            }
+        } else {
+            target.setAttribute(ExifInterface.TAG_USER_COMMENT, null)
+        }
     }
 
     /**
      * Embeds the EditRecipe into standard metadata fields.
      */
-    fun embedRecipe(target: ExifInterface, recipe: EditRecipe) {
-        val recipeJson = Json.encodeToString(recipe)
-        // 1. Universal UserComment tag
-        target.setAttribute(ExifInterface.TAG_USER_COMMENT, "$RECIPE_COMMENT_PREFIX$recipeJson")
-        // 2. Also populate ImageDescription for compatibility
-        target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "$RECIPE_COMMENT_PREFIX$recipeJson")
-        // 3. Adobe XMP packet
-        val xmpPacket = buildXmpPacket(recipe)
+    fun embedRecipe(
+        target: ExifInterface,
+        recipe: EditRecipe,
+        config: ExportConfig? = null
+    ) {
+        if (config == null) {
+            val recipeJson = Json.encodeToString(recipe)
+            target.setAttribute(ExifInterface.TAG_USER_COMMENT, "$RECIPE_COMMENT_PREFIX$recipeJson")
+            target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "$RECIPE_COMMENT_PREFIX$recipeJson")
+            val xmpPacket = buildXmpPacket(recipe)
+            try {
+                target.setAttribute(ExifInterface.TAG_XMP, xmpPacket)
+            } catch (_: Exception) {
+            }
+            return
+        }
+
+        val policy = resolvePolicy(config)
+        if (policy.cameraRaw) {
+            val recipeJson = Json.encodeToString(recipe)
+            target.setAttribute(ExifInterface.TAG_USER_COMMENT, "$RECIPE_COMMENT_PREFIX$recipeJson")
+            if (policy.titleCaption &&
+                config.customTitle.isBlank() &&
+                config.customCaption.isBlank() &&
+                target.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION).isNullOrBlank()
+            ) {
+                target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "$RECIPE_COMMENT_PREFIX$recipeJson")
+            }
+        }
+
+        val xmpPacket = buildXmpPacket(recipe, config)
         try {
-            target.setAttribute(ExifInterface.TAG_XMP, xmpPacket)
+            target.setAttribute(ExifInterface.TAG_XMP, xmpPacket.ifBlank { null })
         } catch (_: Exception) {
-            // Some older formats might not accept direct TAG_XMP, UserComment provides 100% fallback
         }
     }
 
@@ -146,9 +331,93 @@ object ExportMetadataWriter {
     }
 
     /**
-     * Builds an authentic Adobe Camera Raw Settings (CRS) XMP packet.
+     * Builds an authentic Adobe Camera Raw Settings (CRS) XMP packet,
+     * optionally enriched with Dublin Core / IPTC Extension metadata per [config].
      */
-    fun buildXmpPacket(recipe: EditRecipe): String {
-        return com.cleanlr.storage.AcrXmpConverter.toXmp(recipe)
+    fun buildXmpPacket(recipe: EditRecipe, config: ExportConfig? = null): String {
+        if (config == null) {
+            return com.cleanlr.storage.AcrXmpConverter.toXmp(recipe)
+        }
+        val policy = resolvePolicy(config)
+        val extraNodes = buildExtraXmpNodes(config, policy)
+
+        if (!policy.cameraRaw) {
+            return wrapXmpDescription(extraNodes)
+        }
+
+        val baseXmp = com.cleanlr.storage.AcrXmpConverter.toXmp(recipe)
+        if (extraNodes.isEmpty()) return baseXmp
+
+        val withNamespaces = baseXmp.replace(
+            "xmlns:crs=\"http://ns.adobe.com/camera-raw-settings/1.0/\"",
+            "xmlns:crs=\"http://ns.adobe.com/camera-raw-settings/1.0/\"\n          xmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n          xmlns:Iptc4xmpExt=\"http://iptc.org/std/Iptc4xmpExt/2008-02-29/\""
+        )
+        return withNamespaces.replace(
+            "</rdf:Description>",
+            "$extraNodes\n        </rdf:Description>"
+        )
     }
+
+    private fun buildMetadataOnlyXmpPacket(config: ExportConfig): String {
+        val policy = resolvePolicy(config)
+        val extraNodes = buildExtraXmpNodes(config, policy)
+        return if (extraNodes.isEmpty()) "" else wrapXmpDescription(extraNodes)
+    }
+
+    private fun buildExtraXmpNodes(config: ExportConfig, policy: EffectiveMetadataPolicy): String {
+        val sb = StringBuilder()
+        if (policy.copyright && config.customCopyright.isNotBlank()) {
+            sb.append("\n          <dc:rights><rdf:Alt><rdf:li xml:lang=\"x-default\">")
+                .append(escapeXml(config.customCopyright.trim()))
+                .append("</rdf:li></rdf:Alt></dc:rights>")
+        }
+        if (policy.titleCaption && config.customTitle.isNotBlank()) {
+            sb.append("\n          <dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">")
+                .append(escapeXml(config.customTitle.trim()))
+                .append("</rdf:li></rdf:Alt></dc:title>")
+        }
+        if (policy.titleCaption && config.customCaption.isNotBlank()) {
+            sb.append("\n          <dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">")
+                .append(escapeXml(config.customCaption.trim()))
+                .append("</rdf:li></rdf:Alt></dc:description>")
+        }
+        if (policy.keywords && config.customKeywords.isNotBlank()) {
+            val kwList = config.customKeywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            if (kwList.isNotEmpty()) {
+                sb.append("\n          <dc:subject><rdf:Bag>")
+                kwList.forEach { kw -> sb.append("<rdf:li>").append(escapeXml(kw)).append("</rdf:li>") }
+                sb.append("</rdf:Bag></dc:subject>")
+            }
+        }
+        if (policy.personInfo && config.customPersonInfo.isNotBlank()) {
+            val personList = config.customPersonInfo.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            if (personList.isNotEmpty()) {
+                sb.append("\n          <Iptc4xmpExt:PersonInImage><rdf:Bag>")
+                personList.forEach { person -> sb.append("<rdf:li>").append(escapeXml(person)).append("</rdf:li>") }
+                sb.append("</rdf:Bag></Iptc4xmpExt:PersonInImage>")
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun wrapXmpDescription(extraNodes: String): String {
+        if (extraNodes.isEmpty()) return ""
+        return """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000">
+              <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                <rdf:Description rdf:about=""
+                  xmlns:dc="http://purl.org/dc/elements/1.1/"
+                  xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/">$extraNodes
+                </rdf:Description>
+              </rdf:RDF>
+            </x:xmpmeta>
+        """.trimIndent()
+    }
+
+    private fun escapeXml(input: String): String = input
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
 }

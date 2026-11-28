@@ -46,6 +46,7 @@ class Stage6ColorScience(private val context: Context) {
     private var locIsBlackAndWhite = -1
     private var locPointColorCount = -1
     private var locPointColorVisualize = -1
+    private var locLocalHueShift = -1
     private val locPointColorSrc = IntArray(4) { -1 }
     private val locPointColorShift = IntArray(4) { -1 }
 
@@ -88,6 +89,7 @@ class Stage6ColorScience(private val context: Context) {
         locIsBlackAndWhite = GLES30.glGetUniformLocation(programId, "uIsBlackAndWhite")
         locPointColorCount = GLES30.glGetUniformLocation(programId, "uPointColorCount")
         locPointColorVisualize = GLES30.glGetUniformLocation(programId, "uPointColorVisualize")
+        locLocalHueShift = GLES30.glGetUniformLocation(programId, "uLocalHueShift")
         for (i in 0 until 4) {
             locPointColorSrc[i] = GLES30.glGetUniformLocation(programId, "uPointColorSrc[$i]")
             locPointColorShift[i] = GLES30.glGetUniformLocation(programId, "uPointColorShift[$i]")
@@ -106,9 +108,11 @@ class Stage6ColorScience(private val context: Context) {
         vibrance: Float,
         saturation: Float,
         isBlackAndWhite: Boolean = false,
-        pointColor: PointColorAdjustments = PointColorAdjustments.default()
+        pointColor: PointColorAdjustments = PointColorAdjustments.default(),
+        localHueShiftDeg: Float = 0f
     ): Boolean {
         if (isBlackAndWhite) return false
+        if (abs(localHueShiftDeg) > EPSILON) return false
         if (pointColor.swatches.any { abs(it.hueShift) > EPSILON || abs(it.saturationShift) > EPSILON || abs(it.luminanceShift) > EPSILON }) return false
         if (abs(vibrance) > EPSILON || abs(saturation) > EPSILON) return false
 
@@ -150,12 +154,13 @@ class Stage6ColorScience(private val context: Context) {
         isBlackAndWhite: Boolean = false,
         grayMixer: HslAdjustments = HslAdjustments.default(),
         pointColor: PointColorAdjustments = PointColorAdjustments.default(),
-        pointColorVisualize: Boolean = false
+        pointColorVisualize: Boolean = false,
+        localHueShiftDeg: Float = 0f
     ): Boolean {
         if (!isInitialized) return false
 
         val effectiveHsl = if (isBlackAndWhite) grayMixer else hsl
-        if (shouldSkip(effectiveHsl, grading, vibrance, saturation, isBlackAndWhite, pointColor)) {
+        if (shouldSkip(effectiveHsl, grading, vibrance, saturation, isBlackAndWhite, pointColor, localHueShiftDeg)) {
             // Skipped to maintain 120 FPS!
             return false
         }
@@ -209,13 +214,14 @@ class Stage6ColorScience(private val context: Context) {
         setChannelUniform(locHslPurple, effectiveHsl.purple)
         setChannelUniform(locHslMagenta, effectiveHsl.magenta)
 
-        // Vibrance & Saturation & B&W + Point Color
+        // Vibrance & Saturation & B&W + Point Color + Local Hue
         GLES30.glUniform1f(locVibrance, vibrance)
         GLES30.glUniform1f(locSaturation, saturation)
         if (locIsBlackAndWhite != -1) GLES30.glUniform1i(locIsBlackAndWhite, if (isBlackAndWhite) 1 else 0)
         val swatches = pointColor.swatches.take(4)
         if (locPointColorCount != -1) GLES30.glUniform1i(locPointColorCount, swatches.size)
         if (locPointColorVisualize != -1) GLES30.glUniform1i(locPointColorVisualize, if (pointColorVisualize) 1 else 0)
+        if (locLocalHueShift != -1) GLES30.glUniform1f(locLocalHueShift, localHueShiftDeg)
         for (i in swatches.indices) {
             val s = swatches[i]
             if (locPointColorSrc[i] != -1) {

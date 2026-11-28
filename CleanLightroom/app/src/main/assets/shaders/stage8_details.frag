@@ -24,6 +24,7 @@ uniform float uLuminanceContrast; // 0.0 to 1.0 (default 0.0)
 uniform float uColorNoise;        // 0.0 to 1.0
 uniform float uColorDetail;       // 0.0 to 1.0 (default 0.5)
 uniform float uColorSmoothness;   // 0.0 to 1.0 (default 0.5)
+uniform float uMoireAmount;       // 0.0 to 1.0 (chroma moire spatial smoothing)
 
 // Vignette parameters
 uniform float uVignetteAmount;    // -1.0 to +1.0 (-100 to +100)
@@ -31,6 +32,7 @@ uniform float uVignetteMidpoint;  // 0.0 to 1.0 (default 0.5)
 uniform float uVignetteFeather;   // 0.0 to 1.0 (default 0.5)
 uniform float uVignetteRoundness; // -1.0 to +1.0 (default 0.0)
 uniform float uVignetteHighlights;// 0.0 to 1.0 (default 0.0)
+uniform int uVignetteStyle;       // 0 = Highlight Priority, 1 = Color Priority, 2 = Paint Overlay
 
 // Film Grain parameters
 uniform float uGrainAmount;       // 0.0 to 1.0 (0 to 100)
@@ -108,6 +110,42 @@ void main() {
     }
 
     // -------------------------------------------------------------------------
+    // 0.5 Chroma Moire Spatial Smoothing (Preserves Luminance Structure)
+    // -------------------------------------------------------------------------
+    if (uMoireAmount > 0.001) {
+        float mCenterLuma = getProPhotoLuma(color);
+        vec3 mCenterChroma = color - vec3(mCenterLuma);
+        vec3 mChromaAccum = mCenterChroma;
+        float mWeightSum = 1.0;
+        float mEdgeSigma = mix(0.20, 0.08, clamp(uMoireAmount, 0.0, 1.0));
+        float mRadius = 1.5 + uMoireAmount * 2.5;
+
+        vec2 mOffsets[8] = vec2[8](
+            vec2(-1.0, -1.0), vec2(0.0, -1.0), vec2(1.0, -1.0),
+            vec2(-1.0,  0.0),                  vec2(1.0,  0.0),
+            vec2(-1.0,  1.0), vec2(0.0,  1.0), vec2(1.0,  1.0)
+        );
+        for (int i = 0; i < 8; i++) {
+            vec3 nb1 = texture(uInputTexture, vTexCoord + mOffsets[i] * uTexelSize * mRadius).rgb;
+            float nb1Luma = getProPhotoLuma(nb1);
+            float dL1 = abs(nb1Luma - mCenterLuma);
+            float w1 = exp(-(dL1 * dL1) / (2.0 * mEdgeSigma * mEdgeSigma));
+            mChromaAccum += (nb1 - vec3(nb1Luma)) * w1;
+            mWeightSum += w1;
+
+            vec3 nb2 = texture(uInputTexture, vTexCoord + mOffsets[i] * uTexelSize * (mRadius * 1.85)).rgb;
+            float nb2Luma = getProPhotoLuma(nb2);
+            float dL2 = abs(nb2Luma - mCenterLuma);
+            float w2 = 0.65 * exp(-(dL2 * dL2) / (2.0 * mEdgeSigma * mEdgeSigma));
+            mChromaAccum += (nb2 - vec3(nb2Luma)) * w2;
+            mWeightSum += w2;
+        }
+        vec3 smoothedChroma = mChromaAccum / max(mWeightSum, 0.0001);
+        vec3 finalChroma = mix(mCenterChroma, smoothedChroma, clamp(uMoireAmount, 0.0, 1.0));
+        color = max(vec3(mCenterLuma) + finalChroma, vec3(0.0));
+    }
+
+    // -------------------------------------------------------------------------
     // 1. Unsharp Mask Sharpening & 4-Mode Alt-Preview (works even at Amount == 0!)
     // -------------------------------------------------------------------------
     if (uSharpenAmount > 0.001 || (uAltClippingMode >= 3 && uAltClippingMode <= 6)) {
@@ -174,7 +212,7 @@ void main() {
         vec2 centeredCoord = (vTexCoord - vec2(0.5, 0.5));
         // Roundness [-1..+1]: -1 -> square-ish rectangle (L4/L6), 0 -> squircle (2.4), +1 -> pure circle (L2)
         float exponent = mix(4.2, 2.0, clamp((uVignetteRoundness + 1.0) * 0.5, 0.0, 1.0));
-        vec2 normP = abs(centeredCoord) * 2.0;
+        vec2 normP = max(abs(centeredCoord) * 2.0, vec2(1e-6));
         float r = pow(pow(normP.x, exponent) + pow(normP.y, exponent), 1.0 / exponent);
 
         float halfFeather = max(uVignetteFeather * 0.45, 0.05);
@@ -184,11 +222,33 @@ void main() {
         float falloff = smoothstep(inner, outer, r);
         float gain = 1.0 - uVignetteAmount * falloff;
 
-        // Highlight priority recovery slider (0..1) preserves specular highlights in darkened corners
-        float luma = getProPhotoLuma(color);
-        float hiWeight = 0.25 + clamp(uVignetteHighlights, 0.0, 1.0) * 0.75;
-        float highlightPreservation = 1.0 - smoothstep(0.55, 1.0, luma) * hiWeight;
-        color *= max(mix(1.0, gain, clamp(highlightPreservation, 0.0, 1.0)), 0.0);
+        if (uVignetteStyle == 2) {
+            // Style 2: Paint Overlay (alpha composite black/white overlay in perceptual gamma, no highlight preservation)
+            float overlayAlpha = clamp(abs(uVignetteAmount) * falloff, 0.0, 1.0);
+            vec3 targetColor = (uVignetteAmount >= 0.0) ? vec3(0.0) : vec3(1.0);
+            vec3 cClamped = clamp(color, 0.0, 1.0);
+            vec3 perc = pow(max(cClamped, vec3(1e-6)), vec3(1.0 / 2.2)) * step(vec3(1e-6), cClamped);
+            perc = mix(perc, targetColor, overlayAlpha);
+            color = pow(max(perc, vec3(1e-6)), vec3(2.2)) * step(vec3(1e-6), perc);
+        } else if (uVignetteStyle == 1) {
+            // Style 1: Color Priority (preserves corner chroma/saturation, minimal highlight protection)
+            float luma = getProPhotoLuma(color);
+            float hiWeight = clamp(uVignetteHighlights, 0.0, 1.0) * 0.30;
+            float highlightPreservation = 1.0 - smoothstep(0.75, 1.15, luma) * hiWeight;
+            float effGain = max(mix(1.0, gain, clamp(highlightPreservation, 0.0, 1.0)), 0.0);
+            vec3 scaled = color * effGain;
+            float scaledLuma = getProPhotoLuma(scaled);
+            float chromaBoost = (effGain < 1.0)
+                ? (1.0 + 0.35 * (1.0 - effGain))
+                : (1.0 + 0.15 * clamp(effGain - 1.0, 0.0, 1.0));
+            color = max(vec3(scaledLuma) + (scaled - vec3(scaledLuma)) * chromaBoost, vec3(0.0));
+        } else {
+            // Style 0: Highlight Priority (default) preserves specular highlights in darkened corners
+            float luma = getProPhotoLuma(color);
+            float hiWeight = 0.25 + clamp(uVignetteHighlights, 0.0, 1.0) * 0.75;
+            float highlightPreservation = 1.0 - smoothstep(0.55, 1.0, luma) * hiWeight;
+            color *= max(mix(1.0, gain, clamp(highlightPreservation, 0.0, 1.0)), 0.0);
+        }
     }
 
     // -------------------------------------------------------------------------

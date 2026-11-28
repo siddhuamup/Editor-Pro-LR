@@ -122,14 +122,18 @@ fun EditorScreenLandscape(
     var selectedProfileGroup by remember { mutableStateOf("Basic") }
     var selectedProfile by remember { mutableStateOf("Artistic 01") }
 
+    // Build optical depth whenever blur > 0 (including reopened persisted recipes) or Visualize Depth is active
     val opticalBlurPack by viewModel.opticalBlurPack.collectAsState()
-    LaunchedEffect(activeTab, recipe.blur.amount, isLensBlurVisualizeDepth) {
-        if (activeTab == EditorToolTab.BLUR) {
-            if ((recipe.blur.amount > 0f || isLensBlurVisualizeDepth) && opticalBlurPack == null && !isLensBlurDepthDetecting) {
+    LaunchedEffect(bitmap, activeTab, recipe.blur.amount, isLensBlurVisualizeDepth) {
+        val needsDepth = recipe.blur.amount > 0f || (activeTab == EditorToolTab.BLUR && isLensBlurVisualizeDepth)
+        if (needsDepth) {
+            if (opticalBlurPack == null && !isLensBlurDepthDetecting) {
                 viewModel.buildOpticalCleanPlateAndDepth()
             }
         } else {
             viewModel.cancelLensBlurDepthDetection()
+        }
+        if (activeTab != EditorToolTab.BLUR) {
             isLensBlurFocusRangeMode = false
             isBlurRefineBrushActive = false
         }
@@ -140,7 +144,6 @@ fun EditorScreenLandscape(
     var effectsSubTab by remember { mutableStateOf("Effects") }
     var detailSubTab by remember { mutableStateOf("Sharpening") }
     var cropPage by remember { mutableStateOf("Aspect") }
-    var isAspectLocked by remember { mutableStateOf(false) }
     var selectedAspectCategory by remember { mutableStateOf(if (aspectRatioGuide == null) "Original" else "Ratios") }
 
     var pendingBatchConfig by remember { mutableStateOf<com.cleanlr.export.ExportConfig?>(null) }
@@ -193,6 +196,7 @@ fun EditorScreenLandscape(
             viewModel = viewModel,
             selectedMobileTool = selectedMobileTool,
             selectedCurveChannel = selectedCurveChannel,
+            cropPage = cropPage,
             isHdrModeActive = isHdrModeActive,
             isCleanScreenMode = isCleanScreenMode,
             onBack = onBack,
@@ -206,8 +210,8 @@ fun EditorScreenLandscape(
             onShowExportConfigSheet = { showExportConfigSheet = true },
             onShowResetDialog = { showResetDialog = true },
             onShowCreateMaskSheet = { showCreateMaskSheet = true },
-            isAspectLocked = isAspectLocked,
-            onToggleAspectLocked = { isAspectLocked = !isAspectLocked },
+            isAspectLocked = recipe.crop.aspectLocked,
+            onToggleAspectLocked = { viewModel.toggleAspectLock() },
             isLensBlurDepthDetecting = isLensBlurDepthDetecting,
             onCancelLensBlurDetecting = { viewModel.cancelLensBlurDepthDetection() },
             isLensBlurVisualizeDepth = isLensBlurVisualizeDepth,
@@ -335,6 +339,7 @@ internal fun LandscapeCanvasWorkspace(
     viewModel: EditorViewModel,
     selectedMobileTool: String?,
     selectedCurveChannel: CurveChannel,
+    cropPage: String,
     isHdrModeActive: Boolean,
     isCleanScreenMode: Boolean,
     onBack: (() -> Unit)?,
@@ -404,8 +409,12 @@ internal fun LandscapeCanvasWorkspace(
     val splitPosition by viewModel.splitPosition.collectAsState()
     val isSplitHorizontal by viewModel.isSplitHorizontal.collectAsState()
     val isInfoOverlayVisible by viewModel.isInfoOverlayVisible.collectAsState()
+    val infoOverlayMode by viewModel.infoOverlayMode.collectAsState()
     val photoExif by viewModel.photoExif.collectAsState()
     val showGrid by viewModel.showGrid.collectAsState()
+    val gridOverlayType by viewModel.gridOverlayType.collectAsState()
+    val isHistogramVisible by viewModel.isHistogramVisible.collectAsState()
+    val isZoomLocked by viewModel.isZoomLocked.collectAsState()
     val aspectRatioGuide by viewModel.aspectRatioGuide.collectAsState()
 
     Box(
@@ -449,11 +458,22 @@ internal fun LandscapeCanvasWorkspace(
             isSplitHorizontal = isSplitHorizontal,
             onToggleSplitOrientation = { viewModel.toggleSplitOrientation() },
             isInfoOverlayVisible = isInfoOverlayVisible,
+            infoOverlayMode = infoOverlayMode,
+            onCycleInfoOverlayMode = {
+                val modes = InfoOverlayMode.entries
+                val next = modes[(modes.indexOf(infoOverlayMode) + 1) % modes.size]
+                viewModel.setInfoOverlayMode(next)
+            },
             photoExif = photoExif,
             showGrid = showGrid,
+            gridOverlayType = gridOverlayType,
+            isHistogramVisible = isHistogramVisible,
+            onHistogramHudClick = { viewModel.toggleInfoOverlay() },
+            isZoomLocked = isZoomLocked,
             aspectRatioGuide = aspectRatioGuide,
             isCropActive = (selectedMobileTool == "Crop" || isCropActive),
             isExpandEnabled = recipe.crop.isExpandEnabled,
+            isGuidedUprightActive = (cropPage == "Geometry" && recipe.crop.uprightMode == "Guided"),
             isRemoveBrushActive = (selectedMobileTool == "Remove"),
             removeBrushPoints = removeBrushPoints,
             removeStrokeBreakIndices = removeStrokeBreakIndices,
@@ -947,9 +967,11 @@ internal fun LandscapeCanvasWorkspace(
                         .padding(bottom = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    CurvedStraightenDialLandscape(
+                    CurvedStraightenDial(
                         angle = recipe.crop.straightenAngle,
-                        onAngleChange = { viewModel.setStraightenAngle(it) }
+                        onAngleChange = { viewModel.setStraightenAngle(it) },
+                        onTouchStart = { viewModel.onSliderTouchStart() },
+                        onTouchEnd = { viewModel.onSliderTouchEnd(it) }
                     )
 
                     Spacer(Modifier.height(8.dp))
@@ -990,7 +1012,7 @@ internal fun LandscapeCanvasWorkspace(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        painter = painterResource(if (isAspectLocked) R.drawable.ic_lr_lock else R.drawable.ic_lr_unlock),
+                                        painter = painterResource(if (isAspectLocked) R.drawable.ic_lr_crop_lock_closed else R.drawable.ic_lr_crop_lock_open),
                                         contentDescription = "Aspect lock",
                                         tint = if (isAspectLocked) Color(0xFF1686FF) else Color.White,
                                         modifier = Modifier.size(19.dp)
@@ -1041,46 +1063,6 @@ internal fun LandscapeCanvasWorkspace(
                         }
                     }
                 }
-            }
-
-            if (isInfoOverlayVisible) {
-                InteractiveHistogram(
-                    histogramData = histogramData,
-                    basicAdjustments = recipe.basic,
-                    exifInfo = photoExif,
-                    onAdjustBlacks = { delta ->
-                        viewModel.updateRecipe { it.copy(basic = it.basic.copy(blacks = (it.basic.blacks + delta).coerceIn(-100f, 100f))) }
-                    },
-                    onAdjustShadows = { delta ->
-                        viewModel.updateRecipe { it.copy(basic = it.basic.copy(shadows = (it.basic.shadows + delta).coerceIn(-100f, 100f))) }
-                    },
-                    onAdjustExposure = { delta ->
-                        viewModel.updateRecipe { it.copy(basic = it.basic.copy(exposure = (it.basic.exposure + delta).coerceIn(-5f, 5f))) }
-                    },
-                    onAdjustHighlights = { delta ->
-                        viewModel.updateRecipe { it.copy(basic = it.basic.copy(highlights = (it.basic.highlights + delta).coerceIn(-100f, 100f))) }
-                    },
-                    onAdjustWhites = { delta ->
-                        viewModel.updateRecipe { it.copy(basic = it.basic.copy(whites = (it.basic.whites + delta).coerceIn(-100f, 100f))) }
-                    },
-                    onResetZone = { zone ->
-                        when (zone) {
-                            HistogramZone.BLACKS -> viewModel.updateRecipe("Reset Blacks") { it.copy(basic = it.basic.copy(blacks = 0f)) }
-                            HistogramZone.SHADOWS -> viewModel.updateRecipe("Reset Shadows") { it.copy(basic = it.basic.copy(shadows = 0f)) }
-                            HistogramZone.EXPOSURE -> viewModel.updateRecipe("Reset Exposure") { it.copy(basic = it.basic.copy(exposure = 0f)) }
-                            HistogramZone.HIGHLIGHTS -> viewModel.updateRecipe("Reset Highlights") { it.copy(basic = it.basic.copy(highlights = 0f)) }
-                            HistogramZone.WHITES -> viewModel.updateRecipe("Reset Whites") { it.copy(basic = it.basic.copy(whites = 0f)) }
-                            else -> {}
-                        }
-                    },
-                    onJumpToZone = { viewModel.setActiveTab(EditorToolTab.LIGHT) },
-                    onDragStart = { viewModel.onSliderTouchStart() },
-                    onDragEnd = { zoneName -> viewModel.onSliderTouchEnd("Histogram $zoneName") },
-                    onToggleShadowClipping = { viewModel.setAltClippingMode(if (altClippingMode == 2) 0 else 2) },
-                    onToggleHighlightClipping = { viewModel.setAltClippingMode(if (altClippingMode == 1) 0 else 1) },
-                    isShadowClippingActive = altClippingMode == 2,
-                    isHighlightClippingActive = altClippingMode == 1
-                )
             }
 
             exportStatus?.let { status ->
@@ -1167,6 +1149,19 @@ internal fun LandscapeAdjustmentColumn(
     val activeMaskLayerIndex by viewModel.activeMaskLayerIndex.collectAsState()
     val aspectRatioGuide by viewModel.aspectRatioGuide.collectAsState()
     val depthHistogramBins by viewModel.depthHistogramBins.collectAsState()
+    val hiddenPresetGroups by viewModel.hiddenPresetGroups.collectAsState()
+    val favoriteProfileIds by viewModel.favoriteProfileIds.collectAsState()
+    val customProfiles by viewModel.customProfiles.collectAsState()
+    val presetArchiveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { viewModel.importPresetArchiveOrFile(it, context) }
+    }
+    val profileXmpLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { viewModel.importXmpProfile(it, context) }
+    }
     val adjustmentScrollState = rememberScrollState()
 
     val animatedPanelAlpha by animateFloatAsState(
@@ -1196,7 +1191,7 @@ internal fun LandscapeAdjustmentColumn(
                         selectedAspectCategory = selectedAspectCategory,
                         onAspectCategorySelected = onSelectAspectCategory,
                         aspectRatioGuide = aspectRatioGuide,
-                        onAspectRatioSelected = { viewModel.setAspectRatioGuide(it) },
+                        onAspectRatioSelected = { viewModel.applyAspectRatio(it) },
                         isExpandEnabled = recipe.crop.isExpandEnabled,
                         onExpandToggled = { viewModel.setExpandEnabled(it) },
                         constrainCrop = recipe.crop.constrainCrop,
@@ -1220,7 +1215,11 @@ internal fun LandscapeAdjustmentColumn(
                         yOffset = recipe.crop.geometryYOffset,
                         onYOffsetChanged = { viewModel.updateRecipe("Geometry Y") { r -> r.copy(crop = r.crop.copy(geometryYOffset = it)) } },
                         onTouchStart = { viewModel.onSliderTouchStart() },
-                        onTouchEnd = { name -> viewModel.onSliderTouchEnd(name) }
+                        onTouchEnd = { name -> viewModel.onSliderTouchEnd(name) },
+                        onToggleAspectLock = { viewModel.toggleAspectLock() },
+                        onSwapAspectOrientation = { viewModel.swapAspectRatioOrientation() },
+                        onAddGuidedLine = { viewModel.addGuidedLine() },
+                        onClearGuidedLines = { viewModel.clearGuidedLines() }
                     )
                 }
 
@@ -1249,7 +1248,9 @@ internal fun LandscapeAdjustmentColumn(
                         activePreset = activePreset,
                         presetAmount = presetAmount,
                         onSelectPreset = { viewModel.applyPreset(it) },
-                        onPresetAmountChange = { viewModel.adjustPresetAmount(it) }
+                        onPresetAmountChange = { viewModel.adjustPresetAmount(it) },
+                        hiddenGroups = hiddenPresetGroups,
+                        onImportArchiveOrFile = { presetArchiveLauncher.launch("*/*") }
                     )
                 }
 
@@ -1388,9 +1389,18 @@ internal fun LandscapeAdjustmentColumn(
                         EditorToolTab.PROFILES -> {
                             ProfilesLandscapeAdjustmentPanel(
                                 selectedGroup = selectedProfileGroup,
-                                selectedProfile = selectedProfile,
+                                selectedProfile = recipe.profile.ifBlank { selectedProfile },
                                 onGroupSelected = onSelectProfileGroup,
-                                onProfileSelected = onSelectProfile
+                                onProfileSelected = { prof ->
+                                    onSelectProfile(prof)
+                                    viewModel.updateRecipe("Profile: $prof") { current ->
+                                        ProfilePreviewEngine.applyProfileLookToRecipe(prof, current, customProfiles)
+                                    }
+                                },
+                                favoriteProfileIds = favoriteProfileIds,
+                                onToggleFavorite = { viewModel.toggleFavoriteProfile(it) },
+                                customProfiles = customProfiles,
+                                onImportXmpProfile = { profileXmpLauncher.launch("*/*") }
                             )
                         }
 
@@ -1424,8 +1434,9 @@ internal fun LandscapeSubToolRail(
 ) {
     val recipe by viewModel.recipe.collectAsState()
     val bypassedTabs by viewModel.bypassedTabs.collectAsState()
+    val showOnlyUsedTools by viewModel.showOnlyUsedTools.collectAsState()
 
-    val subTabs = listOf(
+    val allSubTabs = listOf(
         EditorToolTab.LIGHT,
         EditorToolTab.COLOR,
         EditorToolTab.BLUR,
@@ -1434,6 +1445,10 @@ internal fun LandscapeSubToolRail(
         EditorToolTab.OPTICS,
         EditorToolTab.PROFILES
     )
+    val subTabs = remember(showOnlyUsedTools, recipe, activeTab) {
+        if (!showOnlyUsedTools) allSubTabs
+        else allSubTabs.filter { it == activeTab || viewModel.isTabModified(it) }
+    }
 
     Column(
         modifier = modifier
@@ -1658,11 +1673,6 @@ internal fun LandscapeDialogsAndSheets(
     photoExif: PhotoExifInfo?,
     batchPickerLauncher: androidx.activity.result.ActivityResultLauncher<String>
 ) {
-    val isInfoOverlayVisible by viewModel.isInfoOverlayVisible.collectAsState()
-    val showGrid by viewModel.showGrid.collectAsState()
-    val isZoomLocked by viewModel.isZoomLocked.collectAsState()
-    val isSplitView by viewModel.isSplitView.collectAsState()
-    val isSplitHorizontal by viewModel.isSplitHorizontal.collectAsState()
     val clipboardSelection by viewModel.clipboardSelection.collectAsState()
 
     if (showCreateMaskSheet) {
@@ -1676,87 +1686,9 @@ internal fun LandscapeDialogsAndSheets(
     }
 
     if (showViewOptionsMenu) {
-        AlertDialog(
-            onDismissRequest = onDismissViewOptionsMenu,
-            title = {
-                Text("View Options", color = SpectrumTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Show Info Overlay", color = SpectrumTextPrimary, fontSize = 14.sp)
-                        Switch(
-                            checked = isInfoOverlayVisible,
-                            onCheckedChange = { viewModel.toggleInfoOverlay() },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Grid & Composition Guide", color = SpectrumTextPrimary, fontSize = 14.sp)
-                        Switch(
-                            checked = showGrid,
-                            onCheckedChange = { viewModel.toggleGrid() },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Lock 100% Zoom", color = SpectrumTextPrimary, fontSize = 14.sp)
-                        Switch(
-                            checked = isZoomLocked,
-                            onCheckedChange = { viewModel.toggleZoomLock() },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Split Screen Before/After", color = SpectrumTextPrimary, fontSize = 14.sp)
-                        Switch(
-                            checked = isSplitView,
-                            onCheckedChange = { viewModel.toggleSplitView() },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                        )
-                    }
-                    if (isSplitView) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.toggleSplitOrientation() }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Split Orientation", color = SpectrumTextPrimary, fontSize = 14.sp)
-                            Text(
-                                text = if (isSplitHorizontal) "Horizontal" else "Vertical",
-                                color = SpectrumBlue,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onDismissViewOptionsMenu) {
-                    Text("Done", color = SpectrumBlue)
-                }
-            },
-            containerColor = SpectrumElevated
+        EditorViewOptionsDialog(
+            viewModel = viewModel,
+            onDismiss = onDismissViewOptionsMenu
         )
     }
 

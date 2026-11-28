@@ -37,91 +37,6 @@ import com.cleanlr.ui.theme.*
 import java.util.UUID
 import kotlin.math.abs
 
-// CURVED STRAIGHTEN DIAL ARC FOR LANDSCAPE
-// =============================================================================
-@Composable
-internal fun CurvedStraightenDialLandscape(
-    angle: Float,
-    onAngleChange: (Float) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    val delta = dragAmount.x / 14f
-                    val newAngle = (angle + delta).coerceIn(-45f, 45f)
-                    onAngleChange(newAngle)
-                }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val width = size.width
-            val height = size.height
-            val centerX = width / 2f
-            val arcTopY = height * 0.15f
-            val arcDip = 20.dp.toPx()
-            val arcSpan = width * 0.35f
-
-            val tickCount = 45
-            for (i in 0 until tickCount) {
-                val tickFraction = (i - tickCount / 2f) / (tickCount / 2f)
-                val tickX = centerX + tickFraction * arcSpan
-                val curveNorm = tickFraction * tickFraction
-                val currentY = arcTopY + (1f - curveNorm) * arcDip
-
-                val isCenter = i == tickCount / 2
-                val isMajor = abs(i - tickCount / 2) % 6 == 0
-
-                if (isCenter) {
-                    drawLine(
-                        color = Color.White,
-                        start = Offset(tickX, currentY + 3.dp.toPx()),
-                        end = Offset(tickX, currentY + 12.dp.toPx()),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                } else if (isMajor) {
-                    drawLine(
-                        color = Color(0xFFDDDDDD),
-                        start = Offset(tickX, currentY),
-                        end = Offset(tickX, currentY + 5.dp.toPx()),
-                        strokeWidth = 1.2.dp.toPx()
-                    )
-                } else {
-                    drawCircle(
-                        color = Color(0xFF888888),
-                        radius = 1.2.dp.toPx(),
-                        center = Offset(tickX, currentY + 2.dp.toPx())
-                    )
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 8.dp)
-                .clickable { onAngleChange(0f) }
-        ) {
-            Text(
-                text = String.format(java.util.Locale.US, "%.2f°", angle),
-                color = if (angle != 0f) Color(0xFF38A9FF) else Color(0xFF8E8E8E),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                style = TextStyle(
-                    fontFeatureSettings = "tnum",
-                    textAlign = TextAlign.Center
-                )
-            )
-        }
-    }
-}
-
 // =============================================================================
 // CROP ADJUSTMENT PANEL (Column 2A)
 // =============================================================================
@@ -157,8 +72,15 @@ internal fun CropLandscapeAdjustmentPanel(
     yOffset: Float,
     onYOffsetChanged: (Float) -> Unit,
     onTouchStart: () -> Unit,
-    onTouchEnd: (String) -> Unit
+    onTouchEnd: (String) -> Unit,
+    onToggleAspectLock: () -> Unit = {},
+    onSwapAspectOrientation: () -> Unit = {},
+    onAddGuidedLine: () -> Unit = {},
+    onClearGuidedLines: () -> Unit = {}
 ) {
+    val view = LocalView.current
+    var showCustomRatioDialog by remember { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         // Tab Headers: Aspect vs Geometry
         Row(
@@ -228,23 +150,86 @@ internal fun CropLandscapeAdjustmentPanel(
                 }
             }
 
-            Text(
-                text = "ASPECT RATIO",
-                color = SpectrumTextSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-            )
+            // Pinned Aspect Header + Explicit Aspect Lock & Swap Orientation Controls
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "ASPECT RATIO",
+                    color = SpectrumTextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = Color(0xFF242426),
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(0.8.dp, SpectrumInnerBorder),
+                        modifier = Modifier.clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onSwapAspectOrientation()
+                        }
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_crop_swap_orient),
+                            contentDescription = "Swap aspect orientation",
+                            tint = Color.White,
+                            modifier = Modifier.padding(6.dp).size(16.dp)
+                        )
+                    }
+                    Surface(
+                        color = if (crop.aspectLocked) SpectrumBlue.copy(alpha = 0.22f) else Color(0xFF242426),
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(0.8.dp, if (crop.aspectLocked) SpectrumBlue else SpectrumInnerBorder),
+                        modifier = Modifier.clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onToggleAspectLock()
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (crop.aspectLocked) R.drawable.ic_lr_crop_lock_closed else R.drawable.ic_lr_crop_lock_open
+                                ),
+                                contentDescription = "Aspect Lock",
+                                tint = if (crop.aspectLocked) SpectrumBlue else Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (crop.aspectLocked) "Locked" else "Lock",
+                                color = if (crop.aspectLocked) SpectrumBlue else Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
 
             val ratios = listOf(
                 "Original" to "Original",
+                "Free" to "Free",
                 "1:1" to "1:1",
                 "4:5" to "4:5",
+                "4:6" to "4:6",
+                "5:4" to "5:4",
+                "11:14" to "11:14",
                 "16:9" to "16:9",
                 "9:16" to "9:16",
                 "3:2" to "3:2",
                 "4:3" to "4:3",
-                "Free" to null
+                "1.91:1" to "1.91:1"
             )
 
             ratios.chunked(2).forEach { pair ->
@@ -255,19 +240,23 @@ internal fun CropLandscapeAdjustmentPanel(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     pair.forEach { (label, ratioVal) ->
-                        val isSelected = aspectRatioGuide == ratioVal
+                        val isSelected = crop.aspectRatio.equals(ratioVal, ignoreCase = true) ||
+                            (aspectRatioGuide != null && aspectRatioGuide.equals(ratioVal, ignoreCase = true))
                         Surface(
                             color = if (isSelected) Color(0xFF2C2C2E) else Color(0xFF1E1E1E),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, if (isSelected) SpectrumBlue else SpectrumInnerBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
-                                .clickable { onAspectRatioSelected(ratioVal) }
+                                .height(42.dp)
+                                .clickable {
+                                    onAspectCategorySelected(if (ratioVal == "Original") "Original" else "Ratios")
+                                    onAspectRatioSelected(ratioVal)
+                                }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = label,
+                                    text = label.replace(":", "×"),
                                     color = if (isSelected) Color.White else SpectrumTextPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
@@ -275,6 +264,30 @@ internal fun CropLandscapeAdjustmentPanel(
                             }
                         }
                     }
+                }
+            }
+
+            // Custom Ratio... Button
+            Surface(
+                color = Color(0xFF1E1E1E),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, SpectrumBlue.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .height(42.dp)
+                    .clickable { showCustomRatioDialog = true }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (ratios.none { it.second.equals(crop.aspectRatio, ignoreCase = true) } &&
+                            crop.aspectRatio.contains(":")) {
+                            "Custom Ratio (${crop.aspectRatio})..."
+                        } else "Custom Ratio...",
+                        color = SpectrumBlue,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         } else {
@@ -322,6 +335,31 @@ internal fun CropLandscapeAdjustmentPanel(
                 }
             }
 
+            if (uprightMode.equals("Guided", ignoreCase = true)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onAddGuidedLine,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(vertical = 6.dp)
+                    ) {
+                        Text("+ Add Guide", color = Color.White, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = onClearGuidedLines,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(vertical = 6.dp)
+                    ) {
+                        Text("Clear Guides", color = Color(0xFFFF6B6B), fontSize = 12.sp)
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -352,6 +390,17 @@ internal fun CropLandscapeAdjustmentPanel(
             RampedSlider("Aspect", aspect, -100f, 100f, onValueChangeStart = onTouchStart, onValueChange = onAspectChanged, onValueChangeEnd = { onTouchEnd("Aspect") })
             RampedSlider("Scale", scale, 50f, 150f, defaultValue = 100f, isBipolar = false, onValueChangeStart = onTouchStart, onValueChange = onScaleChanged, onValueChangeEnd = { onTouchEnd("Scale") })
         }
+    }
+
+    if (showCustomRatioDialog) {
+        CustomAspectRatioDialog(
+            onDismiss = { showCustomRatioDialog = false },
+            onConfirm = { custom ->
+                onAspectCategorySelected("Ratios")
+                onAspectRatioSelected(custom)
+                showCustomRatioDialog = false
+            }
+        )
     }
 }
 
@@ -642,6 +691,21 @@ internal fun ColorLandscapeAdjustmentPanel(
                     }
                 }
 
+                WhiteBalancePresetHeaderRow(
+                    temperature = recipe.basic.temperature,
+                    tint = recipe.basic.tint,
+                    onSelectPreset = { label, temp, tint ->
+                        viewModel.updateRecipe("WB: $label") {
+                            it.copy(basic = it.basic.copy(temperature = temp, tint = tint)).syncLegacyFields()
+                        }
+                    },
+                    onEyedropperNeutral = {
+                        viewModel.updateRecipe("Auto Neutral WB") {
+                            it.copy(basic = it.basic.copy(temperature = 5500f, tint = 0f)).syncLegacyFields()
+                        }
+                    }
+                )
+
                 RampedSlider(
                     label = "Temp",
                     value = recipe.basic.temperature,
@@ -883,9 +947,17 @@ internal fun EffectsLandscapeAdjustmentPanel(
                 RampedSlider("Dehaze", recipe.presence.dehaze, -100f, 100f, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(presence = r.presence.copy(dehaze = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Dehaze") })
             }
             "Vignette" -> {
+                VignetteStyleDropdownRow(
+                    currentStyle = recipe.effects.vignetteStyle,
+                    onStyleSelected = { style ->
+                        viewModel.updateRecipe("Vignette Style: $style") { r ->
+                            r.copy(effects = r.effects.copy(vignetteStyle = style)).syncLegacyFields()
+                        }
+                    }
+                )
                 RampedSlider("Amount", recipe.effects.vignetteAmount, -100f, 100f, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteAmount = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Vignette") })
-                RampedSlider("Midpoint", recipe.effects.vignetteMidpoint, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteMidpoint = it)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Midpoint") })
-                RampedSlider("Feather", recipe.effects.vignetteFeather, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteFeather = it)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Feather") })
+                RampedSlider("Midpoint", recipe.effects.vignetteMidpoint, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteMidpoint = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Midpoint") })
+                RampedSlider("Feather", recipe.effects.vignetteFeather, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteFeather = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Feather") })
                 RampedSlider("Roundness", recipe.effects.vignetteRoundness, -100f, 100f, defaultValue = 0f, isBipolar = true, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteRoundness = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Vignette Roundness") })
                 RampedSlider("Highlights", recipe.effects.vignetteHighlights, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(effects = r.effects.copy(vignetteHighlights = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Vignette Highlights") })
             }
@@ -1031,16 +1103,21 @@ internal fun ProfilesLandscapeAdjustmentPanel(
     selectedGroup: String,
     selectedProfile: String,
     onGroupSelected: (String) -> Unit,
-    onProfileSelected: (String) -> Unit
+    onProfileSelected: (String) -> Unit,
+    favoriteProfileIds: Set<String> = emptySet(),
+    onToggleFavorite: ((String) -> Unit)? = null,
+    customProfiles: List<com.cleanlr.profile.ProfileItem> = emptyList(),
+    onImportXmpProfile: (() -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        val groups = ProfileManager.GROUPS
+        val groups = remember(customProfiles) { ProfileManager.getDisplayGroups(customProfiles) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             groups.forEach { group ->
                 val selected = selectedGroup == group
@@ -1050,11 +1127,40 @@ internal fun ProfilesLandscapeAdjustmentPanel(
                     border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
                     modifier = Modifier.clickable { onGroupSelected(group) }
                 ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (group == "Favorites") {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_star_filled),
+                                contentDescription = null,
+                                tint = Color(0xFFFFD54F),
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                        Text(
+                            text = group,
+                            color = if (selected) Color.White else SpectrumTextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+            if (onImportXmpProfile != null) {
+                Surface(
+                    color = Color(0xFF1E1E1E),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, SpectrumBlue.copy(alpha = 0.6f)),
+                    modifier = Modifier.clickable { onImportXmpProfile() }
+                ) {
                     Text(
-                        text = group,
-                        color = if (selected) Color.White else SpectrumTextSecondary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        text = "+ .XMP",
+                        color = SpectrumBlue,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -1062,33 +1168,52 @@ internal fun ProfilesLandscapeAdjustmentPanel(
 
         HorizontalDivider(color = SpectrumGroupDivider)
 
-        val profiles = remember(selectedGroup) {
-            ProfileManager.getProfilesByGroup(selectedGroup)
+        val profiles = remember(selectedGroup, customProfiles, favoriteProfileIds) {
+            ProfileManager.getProfilesByGroup(selectedGroup, customProfiles, favoriteProfileIds)
         }
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            profiles.forEach { profItem ->
-                val selected = selectedProfile == profItem.name
-                Surface(
-                    color = if (selected) Color(0xFF2680EB).copy(alpha = 0.2f) else Color(0xFF1E1E1E),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onProfileSelected(profItem.name) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            if (profiles.isEmpty()) {
+                Text(
+                    text = if (selectedGroup == "Favorites") "Tap ★ on any profile to favorite" else "No profiles in $selectedGroup",
+                    color = SpectrumTextSecondary,
+                    fontSize = 12.sp
+                )
+            } else {
+                profiles.forEach { profItem ->
+                    val selected = selectedProfile == profItem.name
+                    val isFav = profItem.id in favoriteProfileIds
+                    Surface(
+                        color = if (selected) Color(0xFF2680EB).copy(alpha = 0.2f) else Color(0xFF1E1E1E),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onProfileSelected(profItem.name) }
                     ) {
-                        Text(
-                            text = profItem.name,
-                            color = if (selected) SpectrumBlue else Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = profItem.name,
+                                color = if (selected) SpectrumBlue else Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_star_filled),
+                                contentDescription = if (isFav) "Remove favorite" else "Favorite",
+                                tint = if (isFav) Color(0xFFFFD54F) else Color(0xFF6A6A70),
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { onToggleFavorite?.invoke(profItem.id) }
+                            )
+                        }
                     }
                 }
             }
@@ -1105,8 +1230,14 @@ internal fun PresetsLandscapeAdjustmentPanel(
     activePreset: Preset?,
     presetAmount: Float,
     onSelectPreset: (Preset) -> Unit,
-    onPresetAmountChange: (Float) -> Unit
+    onPresetAmountChange: (Float) -> Unit,
+    hiddenGroups: Set<String> = emptySet(),
+    onImportArchiveOrFile: (() -> Unit)? = null
 ) {
+    val visiblePresets = remember(allPresets, hiddenGroups) {
+        if (hiddenGroups.isEmpty()) allPresets
+        else allPresets.filter { p -> hiddenGroups.none { it.equals(p.group, ignoreCase = true) } }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1132,19 +1263,35 @@ internal fun PresetsLandscapeAdjustmentPanel(
             Spacer(Modifier.height(14.dp))
         }
 
-        Text(
-            text = "AVAILABLE PRESETS",
-            color = SpectrumTextSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "AVAILABLE PRESETS",
+                color = SpectrumTextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (onImportArchiveOrFile != null) {
+                Text(
+                    text = "+ Import .ZIP/.DNG/.XMP",
+                    color = SpectrumBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { onImportArchiveOrFile() }
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
 
-        if (allPresets.isEmpty()) {
+        if (visiblePresets.isEmpty()) {
             Text("No presets found", color = SpectrumTextSecondary, fontSize = 12.sp)
         } else {
-            for (preset in allPresets) {
+            for (preset in visiblePresets) {
                 val isSelected = activePreset?.id == preset.id
+                val isAdaptive = preset.group.startsWith("Adaptive:", ignoreCase = true)
                 Surface(
                     color = if (isSelected) SpectrumBlue.copy(alpha = 0.2f) else Color(0xFF1E1E1E),
                     shape = RoundedCornerShape(8.dp),
@@ -1156,14 +1303,20 @@ internal fun PresetsLandscapeAdjustmentPanel(
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = preset.name,
                             color = if (isSelected) SpectrumBlue else Color.White,
                             fontSize = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (isAdaptive) {
+                            Spacer(Modifier.width(6.dp))
+                            AdaptivePresetBadge()
+                        }
                     }
                 }
             }

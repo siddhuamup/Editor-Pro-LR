@@ -20,6 +20,23 @@ import kotlinx.serialization.json.jsonPrimitive
  * Compliant with Adobe Camera Raw Process Version 2012 (PV2012) and Document 5 specifications.
  */
 @Serializable
+enum class GridOverlayType(val displayName: String) {
+    RULE_OF_THIRDS("Rule of Thirds"),
+    GOLDEN_RATIO("Golden Ratio"),
+    DIAGONAL("Diagonal"),
+    TRIANGLE("Triangle"),
+    GOLDEN_SPIRAL("Golden Spiral"),
+    GRID_3X3("3\u00D73")
+}
+
+@Serializable
+enum class InfoOverlayMode(val displayName: String) {
+    NONE("None"),
+    INFO_1("Info 1 (File & Size)"),
+    INFO_2("Info 2 (Camera EXIF)")
+}
+
+@Serializable
 data class EditRecipe(
     val version: Int = 1,
     val assetId: String = "sample_image",
@@ -66,10 +83,14 @@ data class EditRecipe(
         val syncedVignetteFeather = effects.vignetteFeather
         val syncedVignetteRoundness = effects.vignetteRoundness
         val syncedVignetteHighlights = effects.vignetteHighlights
+        val syncedVignetteStyle = effects.vignetteStyle
 
         val syncedGrainAmount = effects.grainAmount
         val syncedGrainSize = effects.grainSize
         val syncedGrainRoughness = effects.grainRoughness
+
+        val syncedMoire = detail.moire
+        val syncedDefringe = detail.defringe
 
         val newBasic = basic.copy(vibrance = syncedVibrance, saturation = syncedSaturation)
         val newPresence = PresenceAdjustments(
@@ -90,7 +111,8 @@ data class EditRecipe(
             vignetteHighlights = syncedVignetteHighlights,
             grainAmount = syncedGrainAmount,
             grainSize = syncedGrainSize,
-            grainRoughness = syncedGrainRoughness
+            grainRoughness = syncedGrainRoughness,
+            vignetteStyle = syncedVignetteStyle
         )
         val newDetail = detail.copy(
             vignetteAmount = syncedVignetteAmount,
@@ -100,7 +122,10 @@ data class EditRecipe(
             vignetteHighlights = syncedVignetteHighlights,
             grainAmount = syncedGrainAmount,
             grainSize = syncedGrainSize,
-            grainRoughness = syncedGrainRoughness
+            grainRoughness = syncedGrainRoughness,
+            moire = syncedMoire,
+            defringe = syncedDefringe,
+            vignetteStyle = syncedVignetteStyle
         )
         return copy(
             basic = newBasic,
@@ -214,7 +239,8 @@ data class EffectsAdjustments(
     val vignetteHighlights: Float = 0.0f,// 0f to 100f (0 default)
     val grainAmount: Float = 0.0f,      // 0f to 100f
     val grainSize: Float = 25.0f,       // 0f to 100f (25 default)
-    val grainRoughness: Float = 50.0f   // 0f to 100f (50 default)
+    val grainRoughness: Float = 50.0f,  // 0f to 100f (50 default)
+    val vignetteStyle: String = "Highlight Priority"
 )
 
 @Serializable
@@ -245,7 +271,10 @@ data class DetailAdjustments(
     val grainSize: Float = 25.0f,
     val grainRoughness: Float = 50.0f,
     val vignetteRoundness: Float = 0.0f,
-    val vignetteHighlights: Float = 0.0f
+    val vignetteHighlights: Float = 0.0f,
+    val moire: Float = 0.0f,
+    val defringe: Float = 0.0f,
+    val vignetteStyle: String = "Highlight Priority"
 ) {
     // Backward compatibility aliases synced to primary fields
     val masking: Float get() = sharpenMasking
@@ -379,7 +408,11 @@ data class MaskLayer(
     val hslAdjustments: HslAdjustments = HslAdjustments(),
     val pointColorAdjustments: PointColorAdjustments = PointColorAdjustments(),
     val colorGrading: ColorGrading = ColorGrading(),
-    val curves: ToneCurves = ToneCurves()
+    val curves: ToneCurves = ToneCurves(),
+    val localHue: Float = 0.0f,
+    val localHueFine: Boolean = false,
+    val moire: Float = 0.0f,
+    val defringe: Float = 0.0f
 )
 
 @Serializable
@@ -464,6 +497,35 @@ sealed class SubMask {
         override val combineMode: MaskCombineMode = MaskCombineMode.ADD,
         val minLuminance: Float = 0f,
         val maxLuminance: Float = 100f,
+        val feather: Float = 25f,
+        val refine: Float = 50f
+    ) : SubMask()
+
+    @Serializable
+    data class SelectPeople(
+        override val id: String,
+        override val isInverted: Boolean = false,
+        override val combineMode: MaskCombineMode = MaskCombineMode.ADD,
+        val personPart: String = "Entire Person"
+    ) : SubMask()
+
+    @Serializable
+    data class Objects(
+        override val id: String,
+        override val isInverted: Boolean = false,
+        override val combineMode: MaskCombineMode = MaskCombineMode.ADD,
+        val tapX: Float = 0.5f,
+        val tapY: Float = 0.5f,
+        val boxRect: List<Float>? = null
+    ) : SubMask()
+
+    @Serializable
+    data class DepthRange(
+        override val id: String,
+        override val isInverted: Boolean = false,
+        override val combineMode: MaskCombineMode = MaskCombineMode.ADD,
+        val minDepth: Float = 0.25f,
+        val maxDepth: Float = 0.85f,
         val feather: Float = 25f,
         val refine: Float = 50f
     ) : SubMask()

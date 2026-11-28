@@ -1,14 +1,17 @@
 package com.cleanlr.export
 
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.util.Log
+import com.cleanlr.catalog.MediaAsset
 import com.cleanlr.model.EditRecipe
 import java.io.OutputStream
 
@@ -16,7 +19,9 @@ import java.io.OutputStream
  * Task T9: MediaStore Scoped Storage Writer & Native Share Sheet Helper
  *
  * Enforces atomic IS_PENDING write transactions into Pictures/CleanLightroom,
- * zero partial-file leaks on error, Exif preservation, and compliant ACTION_SEND sharing.
+ * zero partial-file leaks on error, Exif/XMP metadata checklist adherence,
+ * graphic PNG logo & text watermark rendering, Baseline DNG TIFF-EP tags,
+ * and compliant ACTION_SEND sharing.
  */
 object MediaStoreWriter {
 
@@ -141,12 +146,50 @@ object MediaStoreWriter {
             if (working !== source && !working.isRecycled) working.recycle()
             working = sharpened
         }
-        if (config.includeWatermark && config.watermarkText.isNotBlank()) {
-            val out = if (working === source || !working.isMutable) {
-                working.copy(Bitmap.Config.ARGB_8888, true).also {
-                    if (working !== source && !working.isRecycled) working.recycle()
+
+        val isLogoWatermark = config.includeWatermark &&
+            config.watermarkStyle == "PNG Logo" &&
+            !config.watermarkImagePath.isNullOrBlank()
+        val isTextWatermark = config.includeWatermark &&
+            !isLogoWatermark &&
+            config.watermarkText.isNotBlank()
+
+        if (isLogoWatermark) {
+            val logoBmp = runCatching { BitmapFactory.decodeFile(config.watermarkImagePath) }.getOrNull()
+            if (logoBmp != null && !logoBmp.isRecycled && logoBmp.width > 0 && logoBmp.height > 0) {
+                val out = ensureMutableArgb8888(working, source)
+                val canvas = android.graphics.Canvas(out)
+                val alphaInt = (config.watermarkOpacity.coerceIn(0.1f, 1.0f) * 255).toInt()
+                val margin = (out.width * 0.03f).coerceAtLeast(16f)
+                val requestedW = (out.width * (config.watermarkSizePercent.coerceIn(1.0f, 40.0f) / 100f))
+                    .coerceIn(24f, out.width * 0.6f)
+                val logoAspect = logoBmp.height.toFloat() / logoBmp.width.coerceAtLeast(1)
+                val targetH = (requestedW * logoAspect).coerceIn(16f, out.height * 0.6f)
+                val targetW = targetH / logoAspect
+
+                val pos = config.watermarkPosition.coerceIn(0, 8)
+                val col = pos % 3
+                val row = pos / 3
+                val left = when (col) {
+                    0 -> margin
+                    1 -> (out.width - targetW) * 0.5f
+                    else -> out.width - margin - targetW
                 }
-            } else working
+                val top = when (row) {
+                    0 -> margin
+                    1 -> (out.height - targetH) * 0.5f
+                    else -> out.height - margin - targetH
+                }
+                val dstRect = android.graphics.RectF(left, top, left + targetW, top + targetH)
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = alphaInt
+                }
+                canvas.drawBitmap(logoBmp, null, dstRect, paint)
+                logoBmp.recycle()
+                working = out
+            }
+        } else if (isTextWatermark) {
+            val out = ensureMutableArgb8888(working, source)
             val c = android.graphics.Canvas(out)
             val alphaInt = (config.watermarkOpacity.coerceIn(0.1f, 1.0f) * 255).toInt()
             val tf = when (config.watermarkFont) {
@@ -221,6 +264,16 @@ object MediaStoreWriter {
         return working
     }
 
+    private fun ensureMutableArgb8888(working: Bitmap, originalSource: Bitmap): Bitmap {
+        return if (working === originalSource || !working.isMutable || working.config != Bitmap.Config.ARGB_8888) {
+            working.copy(Bitmap.Config.ARGB_8888, true).also {
+                if (working !== originalSource && !working.isRecycled) working.recycle()
+            }
+        } else {
+            working
+        }
+    }
+
     private fun applyUnsharpMaskPass(bmp: Bitmap, strength: Float): Bitmap {
         val w = bmp.width
         val h = bmp.height
@@ -254,17 +307,38 @@ object MediaStoreWriter {
 
     /**
      * Baseline Little-Endian Uncompressed 32-bit RGBA TIFF Encoder.
+     * When [includeDngTags] is true, embeds Baseline DNG TIFF-EP IFD0 tags:
+     * - 254 NewSubfileType = 0
+     * - 50706 DNGVersion = [1, 4, 0, 0]
+     * - 50707 DNGBackwardVersion = [1, 4, 0, 0]
+     * - 50708 UniqueCameraModel = NUL-terminated ASCII model name
      */
-    private fun writeUncompressedTiff(bitmap: Bitmap, outStream: OutputStream) {
+    private fun writeUncompressedTiff(
+        bitmap: Bitmap,
+        outStream: OutputStream,
+        includeDngTags: Boolean = false,
+        cameraModel: String = "CleanLightroom Mobile"
+    ) {
         val w = bitmap.width
         val h = bitmap.height
         val rowBytes = w * 4
         val stripByteCount = rowBytes * h
         val ifdOffset = 8
-        val entryCount = 11
+        val entryCount = if (includeDngTags) 15 else 11
         val nextIfdOffsetPos = ifdOffset + 2 + entryCount * 12
         val bitsPerSampleOffset = nextIfdOffsetPos + 4
-        val pixelDataOffset = bitsPerSampleOffset + 8
+
+        val cleanModel = cameraModel.trim().let { raw ->
+            when {
+                raw.isBlank() -> "CleanLightroom Mobile"
+                raw.length < 4 -> "CleanLightroom $raw"
+                else -> raw
+            }
+        }
+        val modelBytes = (cleanModel + "\u0000").toByteArray(Charsets.US_ASCII)
+        val paddedModelBytes = if (modelBytes.size % 2 == 0) modelBytes else modelBytes + byteArrayOf(0)
+        val uniqueCameraModelOffset = bitsPerSampleOffset + 8
+        val pixelDataOffset = uniqueCameraModelOffset + if (includeDngTags) paddedModelBytes.size else 0
 
         val header = java.nio.ByteBuffer.allocate(pixelDataOffset).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         header.put(0x49.toByte()); header.put(0x49.toByte()) // "II" little endian
@@ -278,6 +352,21 @@ object MediaStoreWriter {
             header.putInt(count)
             header.putInt(valueOrOffset)
         }
+
+        fun putByte4InlineTag(tag: Int, b0: Int, b1: Int, b2: Int, b3: Int) {
+            header.putShort(tag.toShort())
+            header.putShort(1.toShort()) // BYTE
+            header.putInt(4)
+            header.put(b0.toByte())
+            header.put(b1.toByte())
+            header.put(b2.toByte())
+            header.put(b3.toByte())
+        }
+
+        // IFD0 tags MUST be in strictly ascending numerical tag order
+        if (includeDngTags) {
+            putTag(254, 4, 1, 0)                // NewSubfileType = Full-resolution image
+        }
         putTag(256, 4, 1, w)                    // ImageWidth
         putTag(257, 4, 1, h)                    // ImageLength
         putTag(258, 3, 4, bitsPerSampleOffset)  // BitsPerSample [8,8,8,8]
@@ -289,8 +378,16 @@ object MediaStoreWriter {
         putTag(279, 4, 1, stripByteCount)       // StripByteCounts
         putTag(284, 3, 1, 1)                    // PlanarConfiguration = Chunky
         putTag(338, 3, 1, 2)                    // ExtraSamples = Unassociated Alpha
+        if (includeDngTags) {
+            putByte4InlineTag(50706, 1, 4, 0, 0)                // DNGVersion = [1, 4, 0, 0]
+            putByte4InlineTag(50707, 1, 4, 0, 0)                // DNGBackwardVersion = [1, 4, 0, 0]
+            putTag(50708, 2, modelBytes.size, uniqueCameraModelOffset) // UniqueCameraModel
+        }
         header.putInt(0)                        // Next IFD = 0
         repeat(4) { header.putShort(8) }
+        if (includeDngTags) {
+            header.put(paddedModelBytes)
+        }
         outStream.write(header.array())
 
         val pixels = IntArray(w)
@@ -310,17 +407,23 @@ object MediaStoreWriter {
         outStream.flush()
     }
 
+    private fun isRawSource(resolver: ContentResolver, sourceUri: Uri?): Boolean {
+        if (sourceUri == null) return false
+        val mime = runCatching { resolver.getType(sourceUri) }.getOrNull()
+        if (mime != null && mime.lowercase() in MediaAsset.RAW_MIME_TYPES) return true
+
+        val displayName = runCatching {
+            resolver.query(sourceUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: sourceUri.lastPathSegment.orEmpty()
+
+        return MediaAsset.isRawFile(displayName, mime)
+    }
+
     /**
      * Saves a rendered [bitmap] to Android MediaStore in Pictures/CleanLightroom
      * using atomic [MediaStore.Images.Media.IS_PENDING] protection.
-     *
-     * @param context Application or UI context
-     * @param bitmap Master rendered bitmap to encode and write
-     * @param config Export configuration (format, quality, Exif toggle)
-     * @param recipe Non-destructive EditRecipe for XMP embedding
-     * @param sourceUri Original source photo Uri for Exif tag copying
-     * @param customFilename Optional custom name without extension
-     * @return Content Uri of the published photo in MediaStore
      */
     fun saveImage(
         context: Context,
@@ -331,11 +434,17 @@ object MediaStoreWriter {
         customFilename: String? = null
     ): Uri {
         val resolver = context.contentResolver
-        val ext = getExtension(config.format)
         val mimeType = getMimeType(config.format)
         val compressFormat = getCompressFormat(config.format)
         val filename = resolveFilename(config, customFilename)
         val processedBitmap = postProcessExportBitmap(bitmap, config)
+        val sourceExif = sourceUri?.let { sUri ->
+            runCatching {
+                resolver.openInputStream(sUri)?.use { inStream ->
+                    androidx.exifinterface.media.ExifInterface(inStream)
+                }
+            }.getOrNull()
+        }
 
         val contentValues = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, filename)
@@ -356,16 +465,28 @@ object MediaStoreWriter {
             ?: throw IllegalStateException("MediaStore insert returned null for $filename")
 
         try {
-            // 1. Stream bitmap encoding or DNG/Original copy
+            // 1. Stream bitmap encoding or RAW/DNG copy or Baseline DNG TIFF-EP synthesis
             resolver.openOutputStream(targetUri)?.use { outStream: OutputStream ->
                 when (config.format) {
-                    ExportFormat.TIFF -> writeUncompressedTiff(processedBitmap, outStream)
+                    ExportFormat.TIFF -> writeUncompressedTiff(processedBitmap, outStream, includeDngTags = false)
                     ExportFormat.DNG_ORIGINAL -> {
-                        val copied = sourceUri?.let { sUri ->
-                            resolver.openInputStream(sUri)?.use { inp -> inp.copyTo(outStream) > 0L }
-                        } ?: false
+                        val rawSource = isRawSource(resolver, sourceUri)
+                        val copied = if (rawSource && sourceUri != null) {
+                            resolver.openInputStream(sourceUri)?.use { inp -> inp.copyTo(outStream) > 0L } ?: false
+                        } else {
+                            false
+                        }
                         if (!copied) {
-                            writeUncompressedTiff(processedBitmap, outStream)
+                            val make = sourceExif?.getAttribute(androidx.exifinterface.media.ExifInterface.TAG_MAKE).orEmpty()
+                            val model = sourceExif?.getAttribute(androidx.exifinterface.media.ExifInterface.TAG_MODEL).orEmpty()
+                            val uniqueModel = listOf(make, model).filter { it.isNotBlank() }.joinToString(" ")
+                                .ifBlank { "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "CleanLightroom Mobile" } }
+                            writeUncompressedTiff(
+                                bitmap = processedBitmap,
+                                outStream = outStream,
+                                includeDngTags = true,
+                                cameraModel = uniqueModel
+                            )
                         }
                     }
                     else -> {
@@ -380,23 +501,20 @@ object MediaStoreWriter {
                 processedBitmap.recycle()
             }
 
-            // 2. Exif preservation & non-destructive recipe embedding (JPEG only)
-            if (config.includeExif && config.format == ExportFormat.JPEG && recipe != null) {
+            // 2. Exif / IPTC / XMP metadata checklist & non-destructive recipe embedding
+            val supportsExifWrite = config.format == ExportFormat.JPEG ||
+                config.format == ExportFormat.WEBP ||
+                config.format == ExportFormat.PNG
+            if (config.includeExif && supportsExifWrite) {
                 try {
                     resolver.openFileDescriptor(targetUri, "rw")?.use { pfd ->
                         val targetExif = androidx.exifinterface.media.ExifInterface(pfd.fileDescriptor)
-                        val sourceExif = sourceUri?.let { sUri ->
-                            resolver.openInputStream(sUri)?.use { inStream ->
-                                runCatching { androidx.exifinterface.media.ExifInterface(inStream) }.getOrNull()
-                            }
-                        }
-                        ExportMetadataWriter.copyExifTags(
+                        ExportMetadataWriter.applyConfigMetadata(
                             source = sourceExif,
                             target = targetExif,
-                            stripLocationInfo = config.stripLocationInfo,
-                            colorSpace = config.colorSpace
+                            recipe = recipe,
+                            config = config
                         )
-                        ExportMetadataWriter.embedRecipe(targetExif, recipe)
                         targetExif.saveAttributes()
                     }
                 } catch (e: Exception) {

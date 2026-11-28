@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.ui.res.painterResource
 import com.cleanlr.R
 import androidx.compose.material3.*
@@ -25,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
@@ -710,7 +708,7 @@ fun ToneCurveWidget(
                         },
                         modifier = Modifier.size(28.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Nudge Left", tint = SpectrumTextPrimary, modifier = Modifier.size(16.dp))
+                        Icon(painter = painterResource(R.drawable.ic_lr_back_chevron), contentDescription = "Nudge Left", tint = SpectrumTextPrimary, modifier = Modifier.size(16.dp))
                     }
                     // Nudge Right
                     IconButton(
@@ -723,7 +721,7 @@ fun ToneCurveWidget(
                         },
                         modifier = Modifier.size(28.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Nudge Right", tint = SpectrumTextPrimary, modifier = Modifier.size(16.dp))
+                        Icon(painter = painterResource(R.drawable.ic_lr_chevron_right), contentDescription = "Nudge Right", tint = SpectrumTextPrimary, modifier = Modifier.size(16.dp))
                     }
                     // Nudge Down
                     IconButton(
@@ -736,7 +734,7 @@ fun ToneCurveWidget(
                         },
                         modifier = Modifier.size(28.dp)
                     ) {
-                        Icon(Icons.Default.ArrowDownward, contentDescription = "Nudge Down", tint = SpectrumTextPrimary, modifier = Modifier.size(16.dp))
+                        Icon(painter = painterResource(R.drawable.ic_lr_chevron_down), contentDescription = "Nudge Down", tint = SpectrumTextPrimary, modifier = Modifier.size(16.dp))
                     }
                     // Nudge Up
                     IconButton(
@@ -749,7 +747,7 @@ fun ToneCurveWidget(
                         },
                         modifier = Modifier.size(28.dp)
                     ) {
-                        Icon(Icons.Default.ArrowUpward, contentDescription = "Nudge Up", tint = SpectrumTextPrimary, modifier = Modifier.size(16.dp))
+                        Icon(painter = painterResource(R.drawable.ic_lr_chevron_down), contentDescription = "Nudge Up", tint = SpectrumTextPrimary, modifier = Modifier.size(16.dp).rotate(180f))
                     }
                 }
             }

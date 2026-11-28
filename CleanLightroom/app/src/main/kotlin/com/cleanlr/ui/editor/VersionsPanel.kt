@@ -8,11 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.History
 import androidx.compose.ui.res.painterResource
 import com.cleanlr.R
 import androidx.compose.material3.*
@@ -147,7 +142,7 @@ fun VersionsPanel(
 
                             if (!version.isBase) {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    painter = painterResource(R.drawable.ic_lr_close),
                                     contentDescription = "Delete Version",
                                     tint = SpectrumTextSecondary.copy(alpha = 0.6f),
                                     modifier = Modifier

@@ -3,6 +3,12 @@ package com.cleanlr.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
 import android.util.Size
@@ -13,11 +19,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,6 +44,8 @@ import com.cleanlr.R
 import com.cleanlr.catalog.MediaAsset
 import com.cleanlr.preset.Preset
 import com.cleanlr.preset.PresetManager
+import com.cleanlr.storage.LibraryAlbum
+import com.cleanlr.storage.LibraryFolder
 import com.cleanlr.storage.LocalDocumentStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -239,6 +246,318 @@ private fun PreferenceToggleRow(label: String, checked: Boolean, onCheckedChange
 }
 
 @Composable
+fun CreateFolderDialog(
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var folderName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1E1E20),
+        title = { Text("Create Folder", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            OutlinedTextField(
+                value = folderName,
+                onValueChange = { folderName = it },
+                label = { Text("Folder Name", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color(0xFF1686FF),
+                    unfocusedBorderColor = Color(0xFF3E3E44),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                )
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (folderName.isNotBlank()) {
+                        onConfirm(folderName.trim())
+                        onDismiss()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1686FF))
+            ) {
+                Text("Create", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = Color(0xFFAAAAAA)) }
+        }
+    )
+}
+
+@Composable
+fun CreateAlbumDialog(
+    folders: List<LibraryFolder>,
+    onConfirm: (name: String, folderId: String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var albumName by remember { mutableStateOf("") }
+    var selectedFolderId by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1E1E20),
+        title = { Text("Create Album", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = albumName,
+                    onValueChange = { albumName = it },
+                    label = { Text("Album Name", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF1686FF),
+                        unfocusedBorderColor = Color(0xFF3E3E44),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    )
+                )
+                if (folders.isNotEmpty()) {
+                    Text("Place in Folder (optional)", color = Color(0xFFA2A2A8), fontSize = 11.5.sp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = if (selectedFolderId == null) Color(0xFF1686FF) else Color(0xFF2B2B30),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.clickable { selectedFolderId = null }
+                        ) {
+                            Text("Top Level", color = Color.White, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                        }
+                        folders.forEach { folder ->
+                            val sel = selectedFolderId == folder.id
+                            Surface(
+                                color = if (sel) Color(0xFF1686FF) else Color(0xFF2B2B30),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.clickable { selectedFolderId = folder.id }
+                            ) {
+                                Text(folder.name, color = Color.White, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (albumName.isNotBlank()) {
+                        onConfirm(albumName.trim(), selectedFolderId)
+                        onDismiss()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1686FF))
+            ) {
+                Text("Create", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = Color(0xFFAAAAAA)) }
+        }
+    )
+}
+
+@Composable
+fun MoveToAlbumDialog(
+    albums: List<LibraryAlbum>,
+    folders: List<LibraryFolder>,
+    selectedCount: Int,
+    onMoveToAlbum: (String) -> Unit,
+    onCreateAndMove: (name: String, folderId: String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var newAlbumName by remember { mutableStateOf("") }
+    var showCreateInline by remember { mutableStateOf(albums.isEmpty()) }
+    var chosenFolderId by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1E1E20),
+        title = {
+            Text(
+                text = "Move $selectedCount ${if (selectedCount == 1) "Photo" else "Photos"} to Album",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (albums.isNotEmpty()) {
+                    albums.forEach { album ->
+                        val folderName = album.folderId?.let { fid -> folders.firstOrNull { it.id == fid }?.name }
+                        Surface(
+                            color = Color(0xFF28282D),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.8.dp, Color(0xFF3A3A40)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onMoveToAlbum(album.id)
+                                    onDismiss()
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lr_move_to_album),
+                                        contentDescription = null,
+                                        tint = Color(0xFF1686FF),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column {
+                                        Text(album.name, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                        if (folderName != null) {
+                                            Text("in $folderName", color = Color(0xFF9C9CA4), fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                                Text("${album.photoUriStrings.size}", color = Color(0xFF9C9CA4), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                if (!showCreateInline) {
+                    TextButton(onClick = { showCreateInline = true }) {
+                        Text("+ Create New Album", color = Color(0xFF1686FF), fontSize = 13.sp)
+                    }
+                } else {
+                    HorizontalDivider(color = Color(0xFF333338))
+                    OutlinedTextField(
+                        value = newAlbumName,
+                        onValueChange = { newAlbumName = it },
+                        label = { Text("New Album Name", fontSize = 11.5.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF1686FF),
+                            unfocusedBorderColor = Color(0xFF3E3E44),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        )
+                    )
+                    if (folders.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            folders.forEach { folder ->
+                                val sel = chosenFolderId == folder.id
+                                Surface(
+                                    color = if (sel) Color(0xFF1686FF) else Color(0xFF2B2B30),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.clickable {
+                                        chosenFolderId = if (sel) null else folder.id
+                                    }
+                                ) {
+                                    Text(folder.name, color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                }
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            if (newAlbumName.isNotBlank()) {
+                                onCreateAndMove(newAlbumName.trim(), chosenFolderId)
+                                onDismiss()
+                            }
+                        },
+                        enabled = newAlbumName.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1686FF)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Create Album & Move", color = Color.White)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = Color(0xFFAAAAAA)) }
+        }
+    )
+}
+
+@Composable
+fun ConfirmPermanentDeleteDialog(
+    devicePhotoCount: Int,
+    virtualCopyCount: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val msg = buildString {
+        if (devicePhotoCount > 0) {
+            append("Permanently delete $devicePhotoCount ")
+            append(if (devicePhotoCount == 1) "photo" else "photos")
+            append(" from your device? This action cannot be undone.")
+        }
+        if (virtualCopyCount > 0) {
+            if (isNotEmpty()) append("\n\n")
+            append("Also removes $virtualCopyCount virtual ")
+            append(if (virtualCopyCount == 1) "copy" else "copies")
+            append(" (original device photos for virtual-copy-only selections remain untouched).")
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1E1E20),
+        title = {
+            Text(
+                text = if (devicePhotoCount > 0) "Permanent Delete from Device" else "Delete Virtual Copy",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(text = msg, color = Color(0xFFD0D0D6), fontSize = 13.sp)
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm()
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+            ) {
+                Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = Color(0xFFAAAAAA))
+            }
+        }
+    )
+}
+
+@Composable
 fun LibrarySlideshowDialog(
     photos: List<MediaAsset>,
     onClose: () -> Unit
@@ -287,7 +606,6 @@ fun LibrarySlideshowDialog(
                 )
             }
 
-            // Top Close & Index Counter
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -311,7 +629,6 @@ fun LibrarySlideshowDialog(
                 }
             }
 
-            // Bottom Prev / Play-Pause / Next Bar
             Surface(
                 color = Color(0xBB161618),
                 shape = RoundedCornerShape(24.dp),
@@ -360,8 +677,8 @@ private data class CommunityShowcasePost(
     val author: String,
     val category: String,
     val gear: String,
-    val gradientColors: List<Color>,
-    val preset: Preset
+    val preset: Preset,
+    val defaultFollowed: Boolean = false
 )
 
 @Composable
@@ -370,8 +687,16 @@ fun InteractiveCommunityWorkspace(
     onOpenWithPreset: (MediaAsset, Preset) -> Unit,
     onPickPhoto: () -> Unit
 ) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("cleanlr_community_prefs", Context.MODE_PRIVATE) }
+    var searchQuery by remember { mutableStateOf("") }
+    var activeFeedTab by remember { mutableStateOf("For You") }
     var selectedCategory by remember { mutableStateOf("Featured") }
     var remixedStatus by remember { mutableStateOf<String?>(null) }
+    var followedAuthors by remember {
+        val saved = prefs.getStringSet("followed_authors", setOf("@arjun_raw", "@siddhu_lens")) ?: setOf("@arjun_raw", "@siddhu_lens")
+        mutableStateOf(saved.toSet())
+    }
     val categories = listOf("Featured", "Portraits", "Cinematic", "Landscapes", "Vintage")
 
     val allPresets = remember { PresetManager.ALL_PRESETS }
@@ -386,8 +711,8 @@ fun InteractiveCommunityWorkspace(
                 author = "@arjun_raw",
                 category = "Cinematic",
                 gear = "35mm f/1.4 • ISO 100 • 1/1000s",
-                gradientColors = listOf(Color(0xFF1A2A3A), Color(0xFFD47B3E), Color(0xFF281812)),
-                preset = find("Teal")
+                preset = find("Teal"),
+                defaultFollowed = true
             ),
             CommunityShowcasePost(
                 id = "c2",
@@ -395,7 +720,6 @@ fun InteractiveCommunityWorkspace(
                 author = "@meera.frames",
                 category = "Portraits",
                 gear = "85mm f/1.2 • ISO 160 • 1/400s",
-                gradientColors = listOf(Color(0xFF3A2D28), Color(0xFFE0B49B), Color(0xFF1D1816)),
                 preset = find("Portrait")
             ),
             CommunityShowcasePost(
@@ -404,8 +728,8 @@ fun InteractiveCommunityWorkspace(
                 author = "@siddhu_lens",
                 category = "Landscapes",
                 gear = "24mm f/4 • ISO 64 • 1/250s",
-                gradientColors = listOf(Color(0xFF0E294B), Color(0xFF4B89AC), Color(0xFF152028)),
-                preset = find("Landscape")
+                preset = find("Landscape"),
+                defaultFollowed = true
             ),
             CommunityShowcasePost(
                 id = "c4",
@@ -413,14 +737,50 @@ fun InteractiveCommunityWorkspace(
                 author = "@filmgrain.lab",
                 category = "Vintage",
                 gear = "50mm f/1.8 • ISO 400 • 1/500s",
-                gradientColors = listOf(Color(0xFF2B241E), Color(0xFFB59268), Color(0xFF1B1917)),
                 preset = find("Vintage")
+            ),
+            CommunityShowcasePost(
+                id = "c5",
+                title = "Velvia Twilight Ridge",
+                author = "@siddhu_lens",
+                category = "Landscapes",
+                gear = "16-35mm f/2.8 • ISO 100 • 1/125s",
+                preset = find("Velvia"),
+                defaultFollowed = true
+            ),
+            CommunityShowcasePost(
+                id = "c6",
+                title = "Studio Silver Monochrome",
+                author = "@noir_atelier",
+                category = "Portraits",
+                gear = "50mm f/1.2 • ISO 200 • 1/320s",
+                preset = find("B&W")
+            ),
+            CommunityShowcasePost(
+                id = "c7",
+                title = "Neon Rain Midnight",
+                author = "@arjun_raw",
+                category = "Cinematic",
+                gear = "28mm f/1.4 • ISO 800 • 1/120s",
+                preset = find("Cyberpunk"),
+                defaultFollowed = true
             )
         )
     }
 
-    val filteredPosts = remember(selectedCategory, posts) {
-        if (selectedCategory == "Featured") posts else posts.filter { it.category == selectedCategory }
+    val filteredPosts = remember(selectedCategory, activeFeedTab, searchQuery, followedAuthors, posts) {
+        posts.filter { post ->
+            val feedOk = activeFeedTab != "Following" || post.author in followedAuthors
+            val catOk = selectedCategory == "Featured" || post.category == selectedCategory
+            val q = searchQuery.trim()
+            val queryOk = q.isEmpty() ||
+                post.title.contains(q, ignoreCase = true) ||
+                post.author.contains(q, ignoreCase = true) ||
+                post.category.contains(q, ignoreCase = true) ||
+                post.gear.contains(q, ignoreCase = true) ||
+                post.preset.name.contains(q, ignoreCase = true)
+            feedOk && catOk && queryOk
+        }
     }
 
     Column(
@@ -428,11 +788,84 @@ fun InteractiveCommunityWorkspace(
             .fillMaxSize()
             .background(Color(0xFF0F0F11))
     ) {
+        // Community Search Bar
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search community edits, presets, gear...", color = Color(0xFF888890), fontSize = 13.sp) },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lr_search_bar),
+                    contentDescription = "Search",
+                    tint = Color(0xFF9A9AA2),
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_close),
+                            contentDescription = "Clear search",
+                            tint = Color(0xFF9A9AA2),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Color(0xFF1A1A1E),
+                unfocusedContainerColor = Color(0xFF1A1A1E),
+                focusedBorderColor = Color(0xFF1686FF),
+                unfocusedBorderColor = Color(0xFF2B2B32),
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White
+            )
+        )
+
+        // Following / For You Feed Filter Tabs
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            listOf("For You", "Following").forEach { tab ->
+                val isTabActive = activeFeedTab == tab
+                Column(
+                    modifier = Modifier
+                        .clickable { activeFeedTab = tab }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (tab == "Following") "Following (${followedAuthors.size})" else tab,
+                        color = if (isTabActive) Color.White else Color(0xFF8C8C94),
+                        fontSize = 13.5.sp,
+                        fontWeight = if (isTabActive) FontWeight.Bold else FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(2.dp)
+                            .background(if (isTabActive) Color(0xFF1686FF) else Color.Transparent)
+                    )
+                }
+            }
+        }
+
+        // Category Filter Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             categories.forEach { cat ->
@@ -465,142 +898,187 @@ fun InteractiveCommunityWorkspace(
             }
         }
 
-        val context = LocalContext.current
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            itemsIndexed(filteredPosts, key = { _, p -> p.id }) { idx, post ->
-                var showAfterPreview by remember { mutableStateOf(true) }
-                val samplePhoto = if (photos.isNotEmpty()) photos[idx % photos.size] else null
-                var sampleBitmap by remember(samplePhoto?.uri) { mutableStateOf<Bitmap?>(null) }
-                LaunchedEffect(samplePhoto?.uri) {
-                    if (samplePhoto != null) {
-                        sampleBitmap = withContext(Dispatchers.IO) {
-                            loadCommunityThumbnail(context, samplePhoto.uri)
+        if (filteredPosts.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("No matching community edits", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (activeFeedTab == "Following") "Follow photographers in 'For You' or clear search filters."
+                        else "Try clearing your search filter or picking another category.",
+                        color = Color(0xFF9A9AA2),
+                        fontSize = 12.5.sp
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                itemsIndexed(filteredPosts, key = { _, p -> p.id }) { idx, post ->
+                    var showAfterPreview by remember { mutableStateOf(true) }
+                    val samplePhoto = if (photos.isNotEmpty()) photos[idx % photos.size] else null
+                    val sampleBitmap by produceState<Bitmap?>(
+                        initialValue = null,
+                        key1 = samplePhoto?.uriString,
+                        key2 = post.id
+                    ) {
+                        value = withContext(Dispatchers.IO) {
+                            loadCommunityThumbnail(
+                                context = context,
+                                uri = samplePhoto?.uri,
+                                postIndex = idx,
+                                category = post.category
+                            )
                         }
                     }
-                }
-                val presetMatrixFilter = remember(post.preset.recipe) {
-                    val b = post.preset.recipe.basic
-                    val p = post.preset.recipe.presence
-                    val contrastScale = 1f + (b.contrast / 220f)
-                    val expGain = Math.pow(2.0, b.exposure.toDouble()).toFloat().coerceIn(0.55f, 1.85f)
-                    val totalScale = contrastScale * expGain
-                    val contrastTranslate = 128f * (1f - contrastScale) + (b.blacks * 0.25f)
-                    val sat = (1f + (p.saturation + p.vibrance * 0.5f) / 100f).coerceIn(0.0f, 1.8f)
-                    val tempWarm = ((b.temperature - 5500f) / 4500f).coerceIn(-0.25f, 0.25f)
-                    val satMat = android.graphics.ColorMatrix().apply { setSaturation(sat) }
-                    val toneMat = android.graphics.ColorMatrix(
-                        floatArrayOf(
-                            totalScale * (1f + tempWarm * 0.35f), 0f, 0f, 0f, contrastTranslate,
-                            0f, totalScale, 0f, 0f, contrastTranslate,
-                            0f, 0f, totalScale * (1f - tempWarm * 0.35f), 0f, contrastTranslate,
-                            0f, 0f, 0f, 1f, 0f
+                    val presetMatrixFilter = remember(post.preset.recipe) {
+                        val b = post.preset.recipe.basic
+                        val p = post.preset.recipe.presence
+                        val contrastScale = 1f + (b.contrast / 220f)
+                        val expGain = Math.pow(2.0, b.exposure.toDouble()).toFloat().coerceIn(0.55f, 1.85f)
+                        val totalScale = contrastScale * expGain
+                        val contrastTranslate = 128f * (1f - contrastScale) + (b.blacks * 0.25f)
+                        val sat = (1f + (p.saturation + p.vibrance * 0.5f) / 100f).coerceIn(0.0f, 1.8f)
+                        val tempWarm = ((b.temperature - 5500f) / 4500f).coerceIn(-0.25f, 0.25f)
+                        val satMat = android.graphics.ColorMatrix().apply { setSaturation(sat) }
+                        val toneMat = android.graphics.ColorMatrix(
+                            floatArrayOf(
+                                totalScale * (1f + tempWarm * 0.35f), 0f, 0f, 0f, contrastTranslate,
+                                0f, totalScale, 0f, 0f, contrastTranslate,
+                                0f, 0f, totalScale * (1f - tempWarm * 0.35f), 0f, contrastTranslate,
+                                0f, 0f, 0f, 1f, 0f
+                            )
                         )
-                    )
-                    satMat.postConcat(toneMat)
-                    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-                        androidx.compose.ui.graphics.ColorMatrix(satMat.array)
-                    )
-                }
-                Surface(
-                    color = Color(0xFF1B1B1E),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(0.8.dp, Color(0xFF2E2E34)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(210.dp)
-                                .background(
-                                    if (showAfterPreview) Brush.verticalGradient(post.gradientColors)
-                                    else Brush.verticalGradient(listOf(Color(0xFF2B2B2D), Color(0xFF4A4A4E), Color(0xFF1C1C1E)))
-                                )
-                                .clickable { showAfterPreview = !showAfterPreview }
-                        ) {
-                            sampleBitmap?.let { bmp ->
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = post.title,
-                                    contentScale = ContentScale.Crop,
-                                    colorFilter = if (showAfterPreview) presetMatrixFilter else null,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(Color.Transparent, Color(0x33000000), Color(0xCC000000))
-                                            )
-                                        )
-                                )
-                            }
-                            Surface(
-                                color = Color(0xAA000000),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(12.dp)
-                            ) {
-                                Text(
-                                    text = if (showAfterPreview) "AFTER • Tap for Before" else "ORIGINAL • Tap for After",
-                                    color = Color.White,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(14.dp)
-                            ) {
-                                Text(post.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                Text("${post.author} • ${post.gear}", color = Color(0xFFD6D6DC), fontSize = 11.sp)
-                            }
-                        }
+                        satMat.postConcat(toneMat)
+                        androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                            androidx.compose.ui.graphics.ColorMatrix(satMat.array)
+                        )
+                    }
+                    val isAuthorFollowed = post.author in followedAuthors
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Preset: ${post.preset.name}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                Text(post.preset.description, color = Color(0xFF8E8E94), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Surface(
-                                color = Color(0xFF1686FF),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.clickable {
-                                    val firstPhoto = photos.firstOrNull()
-                                    if (firstPhoto != null) {
-                                        onOpenWithPreset(firstPhoto, post.preset)
-                                    } else {
-                                        remixedStatus = "Loaded preset '${post.preset.name}' — import a photo to apply"
-                                        onPickPhoto()
+                    Surface(
+                        color = Color(0xFF1B1B1E),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.8.dp, Color(0xFF2E2E34)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(210.dp)
+                                    .background(Color(0xFF141418))
+                                    .clickable { showAfterPreview = !showAfterPreview }
+                            ) {
+                                sampleBitmap?.let { bmp ->
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = post.title,
+                                        contentScale = ContentScale.Crop,
+                                        colorFilter = if (showAfterPreview) presetMatrixFilter else null,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(Color.Transparent, Color(0x28000000), Color(0xCC000000))
+                                                )
+                                            )
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .align(Alignment.TopStart)
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        color = Color(0xAA000000),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text(
+                                            text = if (showAfterPreview) "AFTER • Tap for Before" else "ORIGINAL • Tap for After",
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        color = if (isAuthorFollowed) Color(0xCC1686FF) else Color(0xAA000000),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(0.8.dp, if (isAuthorFollowed) Color(0xFF1686FF) else Color(0x66FFFFFF)),
+                                        modifier = Modifier.clickable {
+                                            val updated = if (isAuthorFollowed) followedAuthors - post.author else followedAuthors + post.author
+                                            followedAuthors = updated
+                                            prefs.edit().putStringSet("followed_authors", updated).apply()
+                                        }
+                                    ) {
+                                        Text(
+                                            text = if (isAuthorFollowed) "Following" else "+ Follow",
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
                                     }
                                 }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(14.dp)
                                 ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_lr_community_remix_arrows),
-                                        contentDescription = "Remix",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text("Remix Edit", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(post.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Text("${post.author} • ${post.gear}", color = Color(0xFFD6D6DC), fontSize = 11.sp)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Preset: ${post.preset.name}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text(post.preset.description, color = Color(0xFF8E8E94), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Surface(
+                                    color = Color(0xFF1686FF),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.clickable {
+                                        val firstPhoto = photos.firstOrNull()
+                                        if (firstPhoto != null) {
+                                            onOpenWithPreset(firstPhoto, post.preset)
+                                        } else {
+                                            remixedStatus = "Loaded preset '${post.preset.name}' — import a photo to apply"
+                                            onPickPhoto()
+                                        }
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_community_remix_arrows),
+                                            contentDescription = "Remix",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text("Remix Edit", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
                         }
@@ -611,17 +1089,252 @@ fun InteractiveCommunityWorkspace(
     }
 }
 
-private suspend fun loadCommunityThumbnail(context: Context, uri: Uri): Bitmap? {
-    return try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            context.contentResolver.loadThumbnail(uri, Size(480, 480), null)
-        } else {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, opts)
+private suspend fun loadCommunityThumbnail(
+    context: Context,
+    uri: Uri?,
+    postIndex: Int = 0,
+    category: String = "Featured"
+): Bitmap {
+    if (uri != null) {
+        val loaded = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                context.contentResolver.loadThumbnail(uri, Size(480, 480), null)
+            } else {
+                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, opts)
+                }
+            }
+        }.getOrNull()
+        if (loaded != null) return loaded
+    }
+    return renderCommunitySampleBitmap(category = category, variantIndex = postIndex)
+}
+
+/**
+ * Generates an authentic, detailed procedural photographic scene bitmap fallback
+ * when device gallery has no photos, ensuring Community thumbnails always render rich scenes.
+ */
+private fun renderCommunitySampleBitmap(category: String, variantIndex: Int): Bitmap {
+    val w = 640
+    val h = 420
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    when (category) {
+        "Portraits" -> {
+            // Warm studio backdrop with soft directional key light & bokeh orbs
+            paint.shader = RadialGradient(
+                w * 0.52f, h * 0.36f, w * 0.65f,
+                intArrayOf(0xFFE5B392.toInt(), 0xFF7B4E3C.toInt(), 0xFF1F1614.toInt()),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+            paint.shader = null
+
+            // Soft bokeh light circles
+            val bokehColors = intArrayOf(0x44FFD4A3, 0x33FF9E6D, 0x38FFF1DC)
+            for (i in 0 until 12) {
+                paint.color = bokehColors[i % bokehColors.size]
+                val bx = ((i * 137 + variantIndex * 53) % (w - 80)) + 40f
+                val by = ((i * 89 + 29) % (h - 80)) + 40f
+                val br = 18f + (i % 4) * 14f
+                canvas.drawCircle(bx, by, br, paint)
+            }
+
+            // Stylized portrait silhouette with warm rim highlight
+            val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xAAFFE2C2.toInt()
+            }
+            val silPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    w * 0.35f, h * 0.2f, w * 0.65f, h.toFloat(),
+                    0xFF4A3128.toInt(), 0xFF1A1210.toInt(), Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawCircle(w * 0.506f, h * 0.37f, 64f, rimPaint)
+            canvas.drawCircle(w * 0.50f, h * 0.37f, 62f, silPaint)
+            val shoulders = Path().apply {
+                moveTo(w * 0.24f, h.toFloat())
+                quadTo(w * 0.33f, h * 0.56f, w * 0.50f, h * 0.55f)
+                quadTo(w * 0.67f, h * 0.56f, w * 0.76f, h.toFloat())
+                close()
+            }
+            canvas.drawPath(shoulders, silPaint)
+        }
+        "Landscapes" -> {
+            // Alpine mountain sunset sky
+            paint.shader = LinearGradient(
+                0f, 0f, 0f, h * 0.62f,
+                intArrayOf(0xFF183A63.toInt(), 0xFF487EB0.toInt(), 0xFFF3B37A.toInt()),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w.toFloat(), h * 0.62f, paint)
+            paint.shader = null
+
+            // Sun glow & clouds
+            paint.shader = RadialGradient(
+                w * 0.68f, h * 0.42f, 110f,
+                intArrayOf(0xFFFFF4D2.toInt(), 0x88F5B461.toInt(), 0x00F5B461),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(w * 0.68f, h * 0.42f, 110f, paint)
+            paint.shader = null
+
+            // Far snowy ridge
+            val farRidge = Path().apply {
+                moveTo(0f, h * 0.62f)
+                lineTo(w * 0.14f, h * 0.41f)
+                lineTo(w * 0.29f, h * 0.50f)
+                lineTo(w * 0.46f, h * 0.31f)
+                lineTo(w * 0.62f, h * 0.48f)
+                lineTo(w * 0.80f, h * 0.34f)
+                lineTo(w.toFloat(), h * 0.54f)
+                lineTo(w.toFloat(), h * 0.68f)
+                lineTo(0f, h * 0.68f)
+                close()
+            }
+            paint.color = 0xFF3E5673.toInt()
+            canvas.drawPath(farRidge, paint)
+
+            // Mid ridge & snow caps
+            val midRidge = Path().apply {
+                moveTo(0f, h * 0.68f)
+                lineTo(w * 0.22f, h * 0.48f)
+                lineTo(w * 0.42f, h * 0.59f)
+                lineTo(w * 0.66f, h * 0.44f)
+                lineTo(w.toFloat(), h * 0.63f)
+                lineTo(w.toFloat(), h * 0.70f)
+                lineTo(0f, h * 0.70f)
+                close()
+            }
+            paint.color = 0xFF23374D.toInt()
+            canvas.drawPath(midRidge, paint)
+
+            // Reflective alpine lake
+            paint.shader = LinearGradient(
+                0f, h * 0.66f, 0f, h.toFloat(),
+                0xFF2C4D6E.toInt(), 0xFF101D2B.toInt(), Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, h * 0.66f, w.toFloat(), h.toFloat(), paint)
+            paint.shader = null
+            paint.color = 0x55FFD699
+            for (r in 0 until 9) {
+                val ry = h * 0.70f + r * 12f
+                val halfW = (70f - r * 5f).coerceAtLeast(14f)
+                canvas.drawLine(w * 0.68f - halfW, ry, w * 0.68f + halfW, ry, paint)
+            }
+
+            // Foreground pine trees
+            paint.color = 0xFF0E1821.toInt()
+            for (t in 0 until 7) {
+                val tx = 28f + t * 28f
+                val th = 55f + (t % 3) * 22f
+                val tree = Path().apply {
+                    moveTo(tx, h.toFloat() - th)
+                    lineTo(tx - 16f, h.toFloat())
+                    lineTo(tx + 16f, h.toFloat())
+                    close()
+                }
+                canvas.drawPath(tree, paint)
             }
         }
-    } catch (_: Exception) {
-        null
+        "Vintage" -> {
+            // Retro streetlamp dusk alley scene with analog tone
+            paint.shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                intArrayOf(0xFF232533.toInt(), 0xFF6B5344.toInt(), 0xFF211C18.toInt()),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+            paint.shader = null
+
+            // Perspective buildings
+            paint.color = 0xFF1C1917.toInt()
+            canvas.drawRect(0f, h * 0.14f, w * 0.28f, h * 0.85f, paint)
+            canvas.drawRect(w * 0.72f, h * 0.18f, w.toFloat(), h * 0.85f, paint)
+
+            // Warm lit windows
+            paint.color = 0xCCF5BD75.toInt()
+            for (wy in 0 until 4) {
+                canvas.drawRect(36f, 84f + wy * 56f, 72f, 114f + wy * 56f, paint)
+                canvas.drawRect(102f, 84f + wy * 56f, 138f, 114f + wy * 56f, paint)
+                canvas.drawRect(w - 130f, 100f + wy * 56f, w - 94f, 130f + wy * 56f, paint)
+            }
+
+            // Street surface & warm lamp glow
+            val road = Path().apply {
+                moveTo(w * 0.28f, h * 0.62f)
+                lineTo(w * 0.72f, h * 0.62f)
+                lineTo(w.toFloat(), h.toFloat())
+                lineTo(0f, h.toFloat())
+                close()
+            }
+            paint.color = 0xFF2A2622.toInt()
+            canvas.drawPath(road, paint)
+
+            paint.shader = RadialGradient(
+                w * 0.42f, h * 0.42f, 95f,
+                intArrayOf(0xFFFFE4A8.toInt(), 0x77E89E52.toInt(), 0x00E89E52),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(w * 0.42f, h * 0.42f, 95f, paint)
+            paint.shader = null
+        }
+        else -> {
+            // Cinematic Sunset Horizon & Coastal Silhouette
+            paint.shader = LinearGradient(
+                0f, 0f, 0f, h * 0.65f,
+                intArrayOf(0xFF0E2439.toInt(), 0xFF2E6171.toInt(), 0xFFE58A4E.toInt()),
+                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w.toFloat(), h * 0.65f, paint)
+            paint.shader = null
+
+            // Sun disc & glow
+            paint.shader = RadialGradient(
+                w * 0.50f, h * 0.52f, 130f,
+                intArrayOf(0xFFFFF7DC.toInt(), 0xAAFFAE5C.toInt(), 0x00FFAE5C),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(w * 0.50f, h * 0.52f, 130f, paint)
+            paint.shader = null
+            paint.color = 0xFFFFF2C6.toInt()
+            canvas.drawCircle(w * 0.50f, h * 0.52f, 28f, paint)
+
+            // Clouds
+            paint.color = 0x44FFFFFF
+            canvas.drawOval(w * 0.14f, h * 0.22f, w * 0.42f, h * 0.30f, paint)
+            canvas.drawOval(w * 0.58f, h * 0.18f, w * 0.86f, h * 0.26f, paint)
+
+            // Ocean + shimmering sun path
+            paint.shader = LinearGradient(
+                0f, h * 0.63f, 0f, h.toFloat(),
+                0xFF1E3B4D.toInt(), 0xFF0B151E.toInt(), Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, h * 0.63f, w.toFloat(), h.toFloat(), paint)
+            paint.shader = null
+            paint.color = 0x66FFCE82
+            for (i in 0 until 10) {
+                val y = h * 0.66f + i * 13f
+                val span = 88f - i * 6f
+                canvas.drawLine(w * 0.5f - span, y, w * 0.5f + span, y, paint)
+            }
+
+            // Headland cliff silhouette
+            val headland = Path().apply {
+                moveTo(0f, h * 0.55f)
+                lineTo(w * 0.26f, h * 0.60f)
+                lineTo(w * 0.38f, h * 0.66f)
+                lineTo(0f, h * 0.69f)
+                close()
+            }
+            paint.color = 0xFF111820.toInt()
+            canvas.drawPath(headland, paint)
+        }
     }
+    return bmp
 }

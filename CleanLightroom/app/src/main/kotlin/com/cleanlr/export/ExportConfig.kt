@@ -52,5 +52,20 @@ data class ExportConfig(
     val watermarkSizePercent: Float = 2.6f,
     val watermarkPosition: Int = 8,
     val watermarkFont: String = "Sans",
-    val watermarkStyle: String = "Text"
-)
+    val watermarkStyle: String = "Text",
+    val watermarkImagePath: String? = null,
+    val metaAll: Boolean = true,
+    val metaCameraRaw: Boolean = true,
+    val metaCopyrightOnly: Boolean = false,
+    val metaTitleCaption: Boolean = true,
+    val metaKeywords: Boolean = true,
+    val metaPerson: Boolean = false,
+    val metaLocation: Boolean = true,
+    val customCopyright: String = "",
+    val customTitle: String = "",
+    val customCaption: String = "",
+    val customKeywords: String = "",
+    val customPersonInfo: String = ""
+) {
+    val preserveExif: Boolean get() = includeExif
+}

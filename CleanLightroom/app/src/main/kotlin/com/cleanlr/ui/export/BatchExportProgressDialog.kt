@@ -1,6 +1,5 @@
 package com.cleanlr.ui.export
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,11 +8,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material3.*
 import androidx.compose.ui.res.painterResource
 import com.cleanlr.R
@@ -106,9 +100,10 @@ fun BatchExportProgressDialog(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                painter = painterResource(R.drawable.ic_lr_close),
                                 contentDescription = "Close",
-                                tint = SpectrumTextSecondary
+                                tint = SpectrumTextSecondary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -252,13 +247,13 @@ private fun BatchItemRow(
                     color = Color.White
                 )
                 BatchItemStatus.FAILED -> Icon(
-                    imageVector = Icons.Default.ErrorOutline,
+                    painter = painterResource(R.drawable.ic_lr_alert),
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(14.dp)
                 )
                 BatchItemStatus.CANCELLED -> Icon(
-                    imageVector = Icons.Default.Close,
+                    painter = painterResource(R.drawable.ic_lr_close),
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(14.dp)

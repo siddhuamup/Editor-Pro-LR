@@ -45,6 +45,7 @@ import com.cleanlr.R
 import com.cleanlr.model.*
 import com.cleanlr.ui.components.RampedSlider
 import com.cleanlr.ui.theme.*
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -63,6 +64,20 @@ enum class LocalAdjustmentCategory(val title: String) {
 
 typealias MaskAdjustmentCategory = LocalAdjustmentCategory
 
+private val SELECT_PEOPLE_PARTS = listOf(
+    "Entire Person",
+    "Face Skin",
+    "Body Skin",
+    "Eyebrows",
+    "Eye Sclera",
+    "Iris & Pupil",
+    "Lips",
+    "Teeth",
+    "Hair",
+    "Facial Hair",
+    "Clothes"
+)
+
 /**
  * Helper to get the authentic drawable icon for any SubMask type
  */
@@ -70,11 +85,14 @@ fun getSubMaskIconRes(subMask: SubMask): Int = when (subMask) {
     is SubMask.AISubject -> R.drawable.ic_lr_mask_subject
     is SubMask.AISky -> R.drawable.ic_lr_mask_sky
     is SubMask.AIBackground -> R.drawable.ic_lr_mask_background
+    is SubMask.SelectPeople -> R.drawable.ic_lr_mask_people
+    is SubMask.Objects -> R.drawable.ic_lr_mask_objects
     is SubMask.Brush -> R.drawable.ic_lr_mask_brush
     is SubMask.LinearGradient -> R.drawable.ic_lr_mask_linear_gradient
     is SubMask.RadialGradient -> R.drawable.ic_lr_mask_radial_gradient
     is SubMask.ColorRange -> R.drawable.ic_lr_mask_color_range
     is SubMask.LuminanceRange -> R.drawable.ic_lr_mask_luminance_range
+    is SubMask.DepthRange -> R.drawable.ic_lr_mask_depth_range
 }
 
 /**
@@ -84,11 +102,14 @@ fun getSubMaskDisplayName(subMask: SubMask): String = when (subMask) {
     is SubMask.AISubject -> "Subject"
     is SubMask.AISky -> "Sky"
     is SubMask.AIBackground -> "Background"
+    is SubMask.SelectPeople -> if (subMask.personPart == "Entire Person") "People" else subMask.personPart
+    is SubMask.Objects -> "Objects"
     is SubMask.Brush -> "Brush"
     is SubMask.LinearGradient -> "Linear Gradient"
     is SubMask.RadialGradient -> "Radial Gradient"
     is SubMask.ColorRange -> "Color Range"
     is SubMask.LuminanceRange -> "Luminance Range"
+    is SubMask.DepthRange -> "Depth Range"
 }
 
 // -----------------------------------------------------------------------------
@@ -128,7 +149,7 @@ fun MaskRubyRedOverlay(
 
         for (sub in mask.subMasks) {
             when (sub) {
-                is SubMask.AISubject, is SubMask.AISky, is SubMask.AIBackground -> {
+                is SubMask.AISubject, is SubMask.AISky, is SubMask.AIBackground, is SubMask.SelectPeople -> {
                     // Authentic Lightroom Mobile AI Segmentation indicator:
                     // When maskBitmap is computing, render a clean center reticle / status outline rather than fake mock shapes.
                     val cx = canvasWidth * 0.5f
@@ -139,6 +160,31 @@ fun MaskRubyRedOverlay(
                         center = Offset(cx, cy),
                         style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f))
                     )
+                }
+
+                is SubMask.Objects -> {
+                    val box = sub.boxRect
+                    if (box != null && box.size == 4) {
+                        val x0 = minOf(box[0], box[2]) * canvasWidth
+                        val y0 = minOf(box[1], box[3]) * canvasHeight
+                        val x1 = maxOf(box[0], box[2]) * canvasWidth
+                        val y1 = maxOf(box[1], box[3]) * canvasHeight
+                        drawRect(
+                            color = tint.copy(alpha = 0.85f),
+                            topLeft = Offset(x0, y0),
+                            size = Size((x1 - x0).coerceAtLeast(8f), (y1 - y0).coerceAtLeast(8f)),
+                            style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f))
+                        )
+                    } else {
+                        val cx = sub.tapX * canvasWidth
+                        val cy = sub.tapY * canvasHeight
+                        drawCircle(
+                            color = tint.copy(alpha = 0.85f),
+                            radius = 20.dp.toPx(),
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                    }
                 }
 
                 is SubMask.Brush -> {
@@ -205,8 +251,8 @@ fun MaskRubyRedOverlay(
                     drawLine(tint, Offset(cx, cy - 24.dp.toPx()), Offset(cx, cy + 24.dp.toPx()), strokeWidth = 1.5.dp.toPx())
                 }
 
-                is SubMask.LuminanceRange -> {
-                    // Luminance Range: Precision targeting indicator
+                is SubMask.LuminanceRange, is SubMask.DepthRange -> {
+                    // Luminance / Depth Range: Precision targeting indicator
                     val cx = canvasWidth * 0.5f
                     val cy = canvasHeight * 0.5f
                     drawCircle(
@@ -676,7 +722,8 @@ fun MaskingSlidersPanel(
     onDeleteActiveLayer: () -> Unit,
     onAddSubMaskToActive: (SubMask) -> Unit,
     showCategoryTabs: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activeSubMaskIndex: Int = 0
 ) {
     MaskingSlidersPanel(
         layers = layers,
@@ -689,7 +736,8 @@ fun MaskingSlidersPanel(
         onSubtractSubMaskFromActive = onAddSubMaskToActive,
         onIntersectSubMaskWithActive = onAddSubMaskToActive,
         showCategoryTabs = showCategoryTabs,
-        modifier = modifier
+        modifier = modifier,
+        activeSubMaskIndex = activeSubMaskIndex
     )
 }
 
@@ -710,21 +758,19 @@ fun MaskingSlidersPanel(
     onSubtractSubMaskFromActive: (SubMask) -> Unit = onAddSubMaskToActive,
     onIntersectSubMaskWithActive: (SubMask) -> Unit = onAddSubMaskToActive,
     showCategoryTabs: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activeSubMaskIndex: Int = 0
 ) {
     val activeLayer = layers.getOrNull(activeLayerIndex) ?: return
+    val currentLayer by rememberUpdatedState(activeLayer)
     var showCombineSheet by remember { mutableStateOf(false) }
 
     // Internal category state allows direct category switching in panel header
     var currentCategory by remember(selectedCategory) { mutableStateOf(selectedCategory) }
 
-    // Color fine adjustment switch & Hue state (Screenshot 201109)
-    var useFineAdjustment by remember { mutableStateOf(false) }
-    var currentHue by remember(activeLayer.id) { mutableStateOf(0f) }
-
-    // Local Optics state: Moiré and Defringe (Screenshot 201117)
-    var moireValue by remember(activeLayer.id) { mutableStateOf(activeLayer.detailAdjustments.colorSmoothness) }
-    var defringeValue by remember(activeLayer.id) { mutableStateOf(activeLayer.detailAdjustments.luminanceDetail) }
+    // Drag anchor for local Hue fine adjustment
+    var hueDragAnchor by remember(activeLayer.id) { mutableFloatStateOf(activeLayer.localHue) }
+    var hueDragStartNs by remember(activeLayer.id) { mutableLongStateOf(0L) }
 
     Column(
         modifier = modifier
@@ -734,9 +780,236 @@ fun MaskingSlidersPanel(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // Authentic Lightroom Masking Sliders Header: clean uppercase category label + divider (Screenshots 201104 & 201109)
-        val primarySub = activeLayer.subMasks.firstOrNull()
+        val targetSubIdx = activeSubMaskIndex.coerceIn(0, (activeLayer.subMasks.lastIndex).coerceAtLeast(0))
+        val primarySub = activeLayer.subMasks.getOrNull(targetSubIdx)
         if (primarySub != null) {
             when (primarySub) {
+                is SubMask.SelectPeople -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "SELECT PEOPLE",
+                                color = Color(0xFF38A9FF),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
+                                Spacer(Modifier.width(6.dp))
+                                Switch(
+                                    checked = primarySub.isInverted,
+                                    onCheckedChange = { inv ->
+                                        val updatedSub = primarySub.copy(isInverted = inv)
+                                        val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                        onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                                    },
+                                    modifier = Modifier.scale(0.8f)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SELECT_PEOPLE_PARTS.forEach { part ->
+                                val isPartSelected = primarySub.personPart == part
+                                Surface(
+                                    color = if (isPartSelected) Color(0xFF1473E6) else Color(0xFF252529),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isPartSelected) Color(0xFF38A9FF) else Color(0xFF3A3A40)
+                                    ),
+                                    modifier = Modifier.clickable {
+                                        val updatedSub = primarySub.copy(personPart = part)
+                                        val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                        onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                                    }
+                                ) {
+                                    Text(
+                                        text = part,
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isPartSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp, modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
+                is SubMask.Objects -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "OBJECTS",
+                                color = Color(0xFF38A9FF),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
+                                Spacer(Modifier.width(6.dp))
+                                Switch(
+                                    checked = primarySub.isInverted,
+                                    onCheckedChange = { inv ->
+                                        val updatedSub = primarySub.copy(isInverted = inv)
+                                        val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                        onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                                    },
+                                    modifier = Modifier.scale(0.8f)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val modeLabel = if (primarySub.boxRect != null) {
+                                "Box selection active — drag or tap photo"
+                            } else {
+                                "Tap or drag box on photo (${(primarySub.tapX * 100f).roundToInt()}%, ${(primarySub.tapY * 100f).roundToInt()}%)"
+                            }
+                            Text(
+                                text = modeLabel,
+                                color = Color(0xFFB4B4BA),
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (primarySub.boxRect != null) {
+                                Text(
+                                    text = "Clear Box",
+                                    color = Color(0xFF38A9FF),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clickable {
+                                            val updatedSub = primarySub.copy(boxRect = null)
+                                            val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                            onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                                        }
+                                        .padding(start = 8.dp)
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp, modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
+                is SubMask.DepthRange -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "DEPTH RANGE",
+                                color = Color(0xFF38A9FF),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
+                                Spacer(Modifier.width(6.dp))
+                                Switch(
+                                    checked = primarySub.isInverted,
+                                    onCheckedChange = { inv ->
+                                        val updatedSub = primarySub.copy(isInverted = inv)
+                                        val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                        onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                                    },
+                                    modifier = Modifier.scale(0.8f)
+                                )
+                            }
+                        }
+                        RampedSlider(
+                            label = "Near / Min Depth",
+                            value = primarySub.minDepth * 100f,
+                            minVal = 0f,
+                            maxVal = 98f,
+                            defaultValue = 25f,
+                            isBipolar = false,
+                            onValueChange = { minPct ->
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.DepthRange ?: primarySub
+                                val nextMin = (minPct / 100f).coerceIn(0f, (cur.maxDepth - 0.02f).coerceAtLeast(0f))
+                                val updatedSub = cur.copy(minDepth = nextMin)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                            }
+                        )
+                        RampedSlider(
+                            label = "Far / Max Depth",
+                            value = primarySub.maxDepth * 100f,
+                            minVal = 2f,
+                            maxVal = 100f,
+                            defaultValue = 85f,
+                            isBipolar = false,
+                            onValueChange = { maxPct ->
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.DepthRange ?: primarySub
+                                val nextMax = (maxPct / 100f).coerceIn((cur.minDepth + 0.02f).coerceAtMost(1f), 1f)
+                                val updatedSub = cur.copy(maxDepth = nextMax)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                            }
+                        )
+                        RampedSlider(
+                            label = "Feather",
+                            value = primarySub.feather,
+                            minVal = 0f,
+                            maxVal = 100f,
+                            defaultValue = 25f,
+                            isBipolar = false,
+                            onValueChange = { f ->
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.DepthRange ?: primarySub
+                                val updatedSub = cur.copy(feather = f)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                            }
+                        )
+                        RampedSlider(
+                            label = "Refine",
+                            value = primarySub.refine,
+                            minVal = 0f,
+                            maxVal = 100f,
+                            defaultValue = 50f,
+                            isBipolar = false,
+                            onValueChange = { refVal ->
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.DepthRange ?: primarySub
+                                val updatedSub = cur.copy(refine = refVal)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                            }
+                        )
+                        HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp, modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
                 is SubMask.LuminanceRange -> {
                     Column(
                         modifier = Modifier
@@ -762,8 +1035,8 @@ fun MaskingSlidersPanel(
                                     checked = primarySub.isInverted,
                                     onCheckedChange = { inv ->
                                         val updatedSub = primarySub.copy(isInverted = inv)
-                                        val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                        onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                        val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                        onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                                     },
                                     modifier = Modifier.scale(0.8f)
                                 )
@@ -777,9 +1050,10 @@ fun MaskingSlidersPanel(
                             defaultValue = 60f,
                             isBipolar = false,
                             onValueChange = { minL ->
-                                val updatedSub = primarySub.copy(minLuminance = minL)
-                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.LuminanceRange ?: primarySub
+                                val updatedSub = cur.copy(minLuminance = minL)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                             }
                         )
                         RampedSlider(
@@ -790,9 +1064,10 @@ fun MaskingSlidersPanel(
                             defaultValue = 100f,
                             isBipolar = false,
                             onValueChange = { maxL ->
-                                val updatedSub = primarySub.copy(maxLuminance = maxL)
-                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.LuminanceRange ?: primarySub
+                                val updatedSub = cur.copy(maxLuminance = maxL)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                             }
                         )
                         RampedSlider(
@@ -803,9 +1078,10 @@ fun MaskingSlidersPanel(
                             defaultValue = 25f,
                             isBipolar = false,
                             onValueChange = { f ->
-                                val updatedSub = primarySub.copy(feather = f)
-                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.LuminanceRange ?: primarySub
+                                val updatedSub = cur.copy(feather = f)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                             }
                         )
                         RampedSlider(
@@ -816,9 +1092,10 @@ fun MaskingSlidersPanel(
                             defaultValue = 50f,
                             isBipolar = false,
                             onValueChange = { refVal ->
-                                val updatedSub = primarySub.copy(refine = refVal)
-                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.LuminanceRange ?: primarySub
+                                val updatedSub = cur.copy(refine = refVal)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                             }
                         )
                         HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp, modifier = Modifier.padding(vertical = 4.dp))
@@ -849,8 +1126,8 @@ fun MaskingSlidersPanel(
                                     checked = primarySub.isInverted,
                                     onCheckedChange = { inv ->
                                         val updatedSub = primarySub.copy(isInverted = inv)
-                                        val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                        onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                        val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                        onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                                     },
                                     modifier = Modifier.scale(0.8f)
                                 )
@@ -874,8 +1151,8 @@ fun MaskingSlidersPanel(
                                             if (hues.size > 1) {
                                                 val updated = hues.toMutableList().apply { removeAt(idx) }
                                                 val updatedSub = primarySub.copy(sampledHues = updated, targetHue = updated.last())
-                                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                                             }
                                         }
                                 )
@@ -889,12 +1166,13 @@ fun MaskingSlidersPanel(
                             defaultValue = 210f,
                             isBipolar = false,
                             onValueChange = { hue ->
-                                val updatedSub = primarySub.copy(
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.ColorRange ?: primarySub
+                                val updatedSub = cur.copy(
                                     targetHue = hue,
-                                    sampledHues = if (primarySub.sampledHues.size <= 1) listOf(hue) else primarySub.sampledHues.dropLast(1) + hue
+                                    sampledHues = if (cur.sampledHues.size <= 1) listOf(hue) else cur.sampledHues.dropLast(1) + hue
                                 )
-                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                             }
                         )
                         RampedSlider(
@@ -905,9 +1183,10 @@ fun MaskingSlidersPanel(
                             defaultValue = 30f,
                             isBipolar = false,
                             onValueChange = { tol ->
-                                val updatedSub = primarySub.copy(hueTolerance = tol)
-                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.ColorRange ?: primarySub
+                                val updatedSub = cur.copy(hueTolerance = tol)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                             }
                         )
                         RampedSlider(
@@ -918,9 +1197,10 @@ fun MaskingSlidersPanel(
                             defaultValue = 50f,
                             isBipolar = false,
                             onValueChange = { refVal ->
-                                val updatedSub = primarySub.copy(refine = refVal)
-                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.ColorRange ?: primarySub
+                                val updatedSub = cur.copy(refine = refVal)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                             }
                         )
                         RampedSlider(
@@ -931,9 +1211,10 @@ fun MaskingSlidersPanel(
                             defaultValue = 25f,
                             isBipolar = false,
                             onValueChange = { f ->
-                                val updatedSub = primarySub.copy(feather = f)
-                                val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                val cur = currentLayer.subMasks.getOrNull(targetSubIdx) as? SubMask.ColorRange ?: primarySub
+                                val updatedSub = cur.copy(feather = f)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                             }
                         )
                         HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp, modifier = Modifier.padding(vertical = 4.dp))
@@ -967,8 +1248,8 @@ fun MaskingSlidersPanel(
                                         is SubMask.AIBackground -> primarySub.copy(isInverted = inv)
                                         else -> primarySub
                                     }
-                                    val updatedSubs = activeLayer.subMasks.toMutableList().apply { set(0, updatedSub) }
-                                    onUpdateLayerAdjustments(activeLayer.copy(subMasks = updatedSubs))
+                                    val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                    onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                                 },
                                 modifier = Modifier.scale(0.8f)
                             )
@@ -1224,7 +1505,7 @@ fun MaskingSlidersPanel(
                 // Hue (rainbow gradient track, Screenshot 201109)
                 RampedSlider(
                     label = "Hue",
-                    value = currentHue,
+                    value = activeLayer.localHue,
                     minVal = 0.0f,
                     maxVal = 360.0f,
                     defaultValue = 0.0f,
@@ -1236,9 +1517,22 @@ fun MaskingSlidersPanel(
                             Color.Blue, Color.Magenta, Color.Red
                         )
                     ),
+                    onValueChangeStart = {
+                        hueDragAnchor = currentLayer.localHue
+                        hueDragStartNs = System.nanoTime()
+                    },
                     onValueChange = { v ->
-                        val step = if (useFineAdjustment) 0.1f else 1.0f
-                        currentHue = (v / step).roundToInt() * step
+                        val layer = currentLayer
+                        val isInstantJump = (System.nanoTime() - hueDragStartNs) < 2_000_000L &&
+                            kotlin.math.abs(v - hueDragAnchor) > 2.0f
+                        val effective = if (layer.localHueFine && !isInstantJump) {
+                            hueDragAnchor + (v - hueDragAnchor) * 0.5f
+                        } else {
+                            v
+                        }
+                        val step = if (layer.localHueFine) 0.1f else 1.0f
+                        val snapped = (((effective / step).roundToInt()) * step).coerceIn(0.0f, 360.0f)
+                        onUpdateLayerAdjustments(layer.copy(localHue = snapped))
                     }
                 )
 
@@ -1257,8 +1551,10 @@ fun MaskingSlidersPanel(
                         fontWeight = FontWeight.Normal
                     )
                     Switch(
-                        checked = useFineAdjustment,
-                        onCheckedChange = { useFineAdjustment = it },
+                        checked = activeLayer.localHueFine,
+                        onCheckedChange = { fine ->
+                            onUpdateLayerAdjustments(currentLayer.copy(localHueFine = fine))
+                        },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = Color(0xFF1473E6),
@@ -1271,6 +1567,7 @@ fun MaskingSlidersPanel(
 
                 // Color Swatch indicator: Color H:- S:0 (Screenshot 201109)
                 val currentSat = activeLayer.localAdjustments.saturation.coerceAtLeast(0f)
+                val currentHueVal = activeLayer.localHue.coerceIn(0f, 360f)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1278,7 +1575,9 @@ fun MaskingSlidersPanel(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val hText = if (currentSat > 0f) "${currentHue.roundToInt()}" else "-"
+                    val hText = if (currentSat > 0f || currentHueVal > 0.05f) {
+                        if (activeLayer.localHueFine) String.format(Locale.US, "%.1f", currentHueVal) else "${currentHueVal.roundToInt()}"
+                    } else "-"
                     val sText = "${currentSat.roundToInt()}"
                     Text(
                         text = "Color   H:$hText   S:$sText",
@@ -1291,8 +1590,9 @@ fun MaskingSlidersPanel(
                             .size(20.dp)
                             .clip(CircleShape)
                             .background(
-                                if (currentSat > 0f) {
-                                    val hsv = floatArrayOf(currentHue, (currentSat / 100f).coerceIn(0f, 1f), 1.0f)
+                                if (currentSat > 0f || currentHueVal > 0.05f) {
+                                    val satFrac = if (currentSat > 0f) (currentSat / 100f).coerceIn(0f, 1f) else 0.85f
+                                    val hsv = floatArrayOf(currentHueVal % 360f, satFrac, 1.0f)
                                     Color(android.graphics.Color.HSVToColor(hsv))
                                 } else {
                                     Color.White
@@ -1449,35 +1749,25 @@ fun MaskingSlidersPanel(
                 // Moiré (0 to 100, unipolar, Screenshot 201117)
                 RampedSlider(
                     label = "Moiré",
-                    value = moireValue,
+                    value = activeLayer.moire,
                     minVal = 0f,
                     maxVal = 100f,
                     defaultValue = 0f,
                     isBipolar = false,
                     onValueChange = { v ->
-                        moireValue = v
-                        onUpdateLayerAdjustments(
-                            activeLayer.copy(
-                                detailAdjustments = activeLayer.detailAdjustments.copy(colorSmoothness = v)
-                            )
-                        )
+                        onUpdateLayerAdjustments(currentLayer.copy(moire = v))
                     }
                 )
                 // Defringe (0 to 100, unipolar, Screenshot 201117)
                 RampedSlider(
                     label = "Defringe",
-                    value = defringeValue,
+                    value = activeLayer.defringe,
                     minVal = 0f,
                     maxVal = 100f,
                     defaultValue = 0f,
                     isBipolar = false,
                     onValueChange = { v ->
-                        defringeValue = v
-                        onUpdateLayerAdjustments(
-                            activeLayer.copy(
-                                detailAdjustments = activeLayer.detailAdjustments.copy(luminanceDetail = v)
-                            )
-                        )
+                        onUpdateLayerAdjustments(currentLayer.copy(defringe = v))
                     }
                 )
             }
@@ -1619,6 +1909,22 @@ fun CombineSubMaskBottomSheet(
                         onSelectSubMask(SubMask.AIBackground(id = UUID.randomUUID().toString(), combineMode = combineMode))
                     }
                 )
+                MaskSheetItem(
+                    title = "Select People",
+                    iconRes = R.drawable.ic_lr_mask_people,
+                    showCloud = true,
+                    onClick = {
+                        onSelectSubMask(SubMask.SelectPeople(id = UUID.randomUUID().toString(), combineMode = combineMode))
+                    }
+                )
+                MaskSheetItem(
+                    title = "Objects",
+                    iconRes = R.drawable.ic_lr_mask_objects,
+                    showCloud = true,
+                    onClick = {
+                        onSelectSubMask(SubMask.Objects(id = UUID.randomUUID().toString(), combineMode = combineMode))
+                    }
+                )
 
                 // Divider
                 Box(
@@ -1702,6 +2008,14 @@ fun CombineSubMaskBottomSheet(
                         onSelectSubMask(SubMask.LuminanceRange(id = UUID.randomUUID().toString(), minLuminance = 60f, maxLuminance = 100f, feather = 25f, combineMode = combineMode))
                     }
                 )
+                MaskSheetItem(
+                    title = "Depth Range",
+                    iconRes = R.drawable.ic_lr_mask_depth_range,
+                    showCloud = true,
+                    onClick = {
+                        onSelectSubMask(SubMask.DepthRange(id = UUID.randomUUID().toString(), combineMode = combineMode))
+                    }
+                )
             }
         }
     }
@@ -1715,9 +2029,9 @@ fun CombineSubMaskBottomSheet(
  * Create New Mask Bottom Sheet exactly matching Reference Screenshot 083730:
  * - Top header with title and help icon (?)
  * - 3 distinct tool categories with rounded dark buttons (#222222):
- *   - Group 1 (AI Cloud): Select Subject, Select Sky, Select Background (displaying Cloud AI badge on right).
+ *   - Group 1 (AI Cloud): Select Subject, Select Sky, Select Background, Select People, Objects.
  *   - Group 2 (Manual): Brush, Linear Gradient, Radial Gradient.
- *   - Group 3 (Range): Color Range, Luminance Range.
+ *   - Group 3 (Range): Color Range, Luminance Range, Depth Range.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1771,7 +2085,7 @@ fun CreateNewMaskBottomSheet(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Group 1: AI (Select Subject, Select Sky, Select Background) with cloud icon badge
+                // Group 1: AI (Select Subject, Select Sky, Select Background, Select People, Objects) with cloud icon badge
                 MaskSheetItem(
                     title = "Select Subject",
                     iconRes = R.drawable.ic_lr_mask_subject,
@@ -1789,6 +2103,18 @@ fun CreateNewMaskBottomSheet(
                     iconRes = R.drawable.ic_lr_mask_background,
                     showCloud = true,
                     onClick = { onSelectSubMask(SubMask.AIBackground(id = UUID.randomUUID().toString())) }
+                )
+                MaskSheetItem(
+                    title = "Select People",
+                    iconRes = R.drawable.ic_lr_mask_people,
+                    showCloud = true,
+                    onClick = { onSelectSubMask(SubMask.SelectPeople(id = UUID.randomUUID().toString())) }
+                )
+                MaskSheetItem(
+                    title = "Objects",
+                    iconRes = R.drawable.ic_lr_mask_objects,
+                    showCloud = true,
+                    onClick = { onSelectSubMask(SubMask.Objects(id = UUID.randomUUID().toString())) }
                 )
 
                 // Centered subtle divider line (Screenshot 083730)
@@ -1851,7 +2177,7 @@ fun CreateNewMaskBottomSheet(
                     )
                 }
 
-                // Group 3: Range (Color Range, Luminance Range)
+                // Group 3: Range (Color Range, Luminance Range, Depth Range)
                 MaskSheetItem(
                     title = "Color Range",
                     iconRes = R.drawable.ic_lr_mask_color_range,
@@ -1863,6 +2189,12 @@ fun CreateNewMaskBottomSheet(
                     iconRes = R.drawable.ic_lr_mask_luminance_range,
                     showCloud = false,
                     onClick = { onSelectSubMask(SubMask.LuminanceRange(id = UUID.randomUUID().toString(), minLuminance = 60f, maxLuminance = 100f, feather = 25f)) }
+                )
+                MaskSheetItem(
+                    title = "Depth Range",
+                    iconRes = R.drawable.ic_lr_mask_depth_range,
+                    showCloud = true,
+                    onClick = { onSelectSubMask(SubMask.DepthRange(id = UUID.randomUUID().toString())) }
                 )
             }
         }

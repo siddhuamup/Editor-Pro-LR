@@ -449,9 +449,37 @@ object ProfileManager {
         return ALL_PROFILES.filter { it.group.equals(target, ignoreCase = true) }
     }
 
+    fun getProfilesByGroup(
+        group: String,
+        customProfiles: List<ProfileItem>,
+        favoriteIds: Set<String>
+    ): List<ProfileItem> {
+        val combined = ALL_PROFILES + customProfiles
+        return when {
+            group.equals("Favorites", ignoreCase = true) ->
+                combined.filter { it.id in favoriteIds }
+            group.equals("Custom", ignoreCase = true) ->
+                customProfiles
+            group.equals("Adobe Raw", ignoreCase = true) || group.equals("Basic", ignoreCase = true) ->
+                ALL_PROFILES.filter { it.group.equals("Basic", ignoreCase = true) }
+            else ->
+                combined.filter { it.group.equals(group, ignoreCase = true) }
+        }
+    }
+
+    fun getDisplayGroups(customProfiles: List<ProfileItem>): List<String> =
+        listOf("Favorites") + GROUPS + if (customProfiles.isNotEmpty()) listOf("Custom") else emptyList()
+
     fun findProfileByName(name: String): ProfileItem? =
         ALL_PROFILES.find { it.name.equals(name, ignoreCase = true) }
 
+    fun findProfileByName(name: String, customProfiles: List<ProfileItem>): ProfileItem? =
+        (ALL_PROFILES + customProfiles).find { it.name.equals(name, ignoreCase = true) }
+
     fun isProfileMonochrome(name: String): Boolean =
         findProfileByName(name)?.isMonochrome ?: name.contains("Monochrome", ignoreCase = true) || name.startsWith("B&W", ignoreCase = true)
+
+    fun isProfileMonochrome(name: String, customProfiles: List<ProfileItem>): Boolean =
+        findProfileByName(name, customProfiles)?.isMonochrome
+            ?: (name.contains("Monochrome", ignoreCase = true) || name.startsWith("B&W", ignoreCase = true))
 }
