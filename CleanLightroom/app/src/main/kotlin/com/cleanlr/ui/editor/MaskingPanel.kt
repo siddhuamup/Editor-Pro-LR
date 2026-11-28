@@ -805,14 +805,14 @@ fun MaskingSlidersPanel(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
                                 Spacer(Modifier.width(6.dp))
-                                Switch(
+                                SpectrumSwitch(
                                     checked = primarySub.isInverted,
                                     onCheckedChange = { inv ->
                                         val updatedSub = primarySub.copy(isInverted = inv)
                                         val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
                                         onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                                     },
-                                    modifier = Modifier.scale(0.8f)
+                                    modifier = Modifier.scale(0.85f)
                                 )
                             }
                         }
@@ -871,19 +871,20 @@ fun MaskingSlidersPanel(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
                                 Spacer(Modifier.width(6.dp))
-                                Switch(
+                                SpectrumSwitch(
                                     checked = primarySub.isInverted,
                                     onCheckedChange = { inv ->
                                         val updatedSub = primarySub.copy(isInverted = inv)
                                         val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
                                         onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
                                     },
-                                    modifier = Modifier.scale(0.8f)
+                                    modifier = Modifier.scale(0.85f)
                                 )
                             }
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
