@@ -36,6 +36,7 @@ import com.cleanlr.export.ExportColorSpace
 import com.cleanlr.export.ExportConfig
 import com.cleanlr.export.ExportFormat
 import com.cleanlr.export.OutputSharpening
+import com.cleanlr.ui.components.*
 import com.cleanlr.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -199,18 +200,10 @@ fun ExportConfigBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SpectrumElevated,
+        containerColor = LrSheetBg,
         contentColor = SpectrumTextPrimary,
-        dragHandle = {
-            Surface(
-                modifier = Modifier
-                    .padding(vertical = 10.dp)
-                    .width(36.dp)
-                    .height(4.dp),
-                color = SpectrumBorder,
-                shape = RoundedCornerShape(2.dp)
-            ) {}
-        }
+        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+        dragHandle = { SpectrumSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -676,10 +669,9 @@ fun ExportConfigBottomSheet(
                             )
                             Text("Include Watermark", color = SpectrumTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        Switch(
+                        SpectrumSwitch(
                             checked = includeWatermark,
-                            onCheckedChange = { includeWatermark = it },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+                            onCheckedChange = { includeWatermark = it }
                         )
                     }
                     if (includeWatermark) {
@@ -1034,7 +1026,8 @@ private fun ExportToggleCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(SpectrumSurface)
+            .background(LrRecessedBg)
+            .border(0.8.dp, LrDividerColor, RoundedCornerShape(8.dp))
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1049,16 +1042,10 @@ private fun ExportToggleCard(
             )
             Text(text = subtitle, color = SpectrumTextSecondary, fontSize = 11.sp)
         }
-        Switch(
+        SpectrumSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = SpectrumBlue,
-                uncheckedThumbColor = SpectrumTextSecondary,
-                uncheckedTrackColor = SpectrumBorder
-            )
+            enabled = enabled
         )
     }
 }

@@ -397,6 +397,7 @@ fun LoupeCanvas(
     infoOverlayMode: InfoOverlayMode = if (isInfoOverlayVisible) InfoOverlayMode.INFO_2 else InfoOverlayMode.NONE,
     isHistogramVisible: Boolean = false,
     isZoomLocked: Boolean = false,
+    doubleTapZoomMode: String = "100%",
     onCycleInfoOverlayMode: (() -> Unit)? = null,
     onHistogramHudClick: (() -> Unit)? = null
 ) {
@@ -738,6 +739,9 @@ fun LoupeCanvas(
                                 val newScale = if (isZoomLocked) {
                                     zoomStage = 1
                                     pixelScale100
+                                } else if (doubleTapZoomMode.equals("Fit", ignoreCase = true)) {
+                                    zoomStage = if (zoomStage == 0) 1 else 0
+                                    if (zoomStage == 1) 1.85f else 1.0f
                                 } else {
                                     zoomStage = (zoomStage + 1) % 3
                                     when (zoomStage) {

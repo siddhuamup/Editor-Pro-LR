@@ -105,7 +105,7 @@ import com.cleanlr.model.EditRecipe
 import com.cleanlr.model.EffectsAdjustments
 import com.cleanlr.storage.LibraryAlbum
 import com.cleanlr.storage.LocalDocumentStore
-import com.cleanlr.ui.components.RampedSlider
+import com.cleanlr.ui.components.*
 import com.cleanlr.ui.theme.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -1472,10 +1472,10 @@ fun CameraScreen(
                                             fontSize = 11.sp
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Switch(
+                                        SpectrumSwitch(
                                             checked = isFocusPeakingEnabled,
                                             onCheckedChange = { isFocusPeakingEnabled = it },
-                                            modifier = Modifier.scale(0.8f)
+                                            modifier = Modifier.scale(0.85f)
                                         )
                                     }
                                 }
@@ -1947,9 +1947,10 @@ private fun CameraSettingsModalDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            color = Color(0xFF1E1E22),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, SpectrumBorder),
+            color = LrModalBg,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(0.8.dp, LrHairlineBorder),
+            tonalElevation = 0.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1995,12 +1996,7 @@ private fun CameraSettingsModalDialog(
                         label = { Text("Copyright notice (e.g. © 2026 Studio)", fontSize = 11.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = SpectrumBlue,
-                            unfocusedBorderColor = SpectrumBorder,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        )
+                        colors = spectrumTextFieldColors()
                     )
                 }
 
@@ -2062,7 +2058,8 @@ private fun CameraSettingsModalDialog(
                         }
                         DropdownMenu(
                             expanded = albumMenuExpanded,
-                            onDismissRequest = { albumMenuExpanded = false }
+                            onDismissRequest = { albumMenuExpanded = false },
+                            modifier = Modifier.spectrumMenuSurface()
                         ) {
                             DropdownMenuItem(
                                 text = { Text("None") },
@@ -2176,10 +2173,9 @@ private fun CameraSettingsSwitchRow(
             Text(title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = SpectrumTextSecondary, fontSize = 11.sp)
         }
-        Switch(
+        SpectrumSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
+            onCheckedChange = onCheckedChange
         )
     }
 }

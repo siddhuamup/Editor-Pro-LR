@@ -47,6 +47,7 @@ import com.cleanlr.R
 import com.cleanlr.model.EditRecipe
 import com.cleanlr.profile.ProfileItem
 import com.cleanlr.profile.ProfileManager
+import com.cleanlr.ui.components.*
 import com.cleanlr.ui.components.CurveChannel
 import com.cleanlr.ui.components.RampedSlider
 import com.cleanlr.ui.theme.SpectrumBlue
@@ -83,8 +84,7 @@ fun AuthenticUndoRedoPopup(
         onDismissRequest = onDismiss,
         modifier = Modifier
             .width(210.dp)
-            .background(Color(0xFF242426), RoundedCornerShape(8.dp))
-            .border(0.8.dp, Color(0xFF3E3E42), RoundedCornerShape(8.dp))
+            .spectrumMenuSurface()
     ) {
         // Row 1: Side-by-side [ Undo ] | [ Redo ] (exact layout from undo_redo_menu res/ixC.xml)
         Row(
@@ -1074,88 +1074,8 @@ object ProfilePreviewEngine {
      * so profile thumbnails (and live photo preview) accurately display the user's photo!
      */
     fun colorMatrixForProfile(profile: ProfileItem): ColorMatrix {
-        val name = profile.name
-        val cm = ColorMatrix()
-        when {
-            profile.isMonochrome || name.contains("Monochrome", true) || name.startsWith("B&W", true) -> {
-                val (wr, wg, wb, contrast, lift) = when {
-                    name.contains("Red Filter", true) -> floatArrayOf(0.75f, 0.20f, 0.05f, 1.25f, -14f)
-                    name.contains("Orange Filter", true) -> floatArrayOf(0.62f, 0.32f, 0.06f, 1.18f, -10f)
-                    name.contains("Yellow Filter", true) -> floatArrayOf(0.45f, 0.48f, 0.07f, 1.12f, -6f)
-                    name.contains("Green Filter", true) -> floatArrayOf(0.15f, 0.72f, 0.13f, 1.15f, -8f)
-                    name.contains("Blue Filter", true) -> floatArrayOf(0.12f, 0.25f, 0.63f, 1.20f, -12f)
-                    name.endsWith("02") || name.endsWith("06") -> floatArrayOf(0.30f, 0.59f, 0.11f, 1.32f, -20f)
-                    name.endsWith("03") || name.endsWith("07") -> floatArrayOf(0.34f, 0.56f, 0.10f, 0.90f, 14f)
-                    else -> floatArrayOf(0.299f, 0.587f, 0.114f, 1.10f, -4f)
-                }
-                cm.set(
-                    floatArrayOf(
-                        wr * contrast, wg * contrast, wb * contrast, 0f, lift,
-                        wr * contrast, wg * contrast, wb * contrast, 0f, lift,
-                        wr * contrast, wg * contrast, wb * contrast, 0f, lift,
-                        0f, 0f, 0f, 1f, 0f
-                    )
-                )
-            }
-            name.equals("Adobe Vivid", true) -> {
-                cm.setSaturation(1.38f)
-                val c = ColorMatrix(floatArrayOf(1.12f,0f,0f,0f,-10f, 0f,1.12f,0f,0f,-10f, 0f,0f,1.12f,0f,-10f, 0f,0f,0f,1f,0f))
-                cm.postConcat(c)
-            }
-            name.equals("Adobe Landscape", true) -> {
-                cm.setSaturation(1.24f)
-                val c = ColorMatrix(floatArrayOf(1.04f,0f,0f,0f,-4f, 0f,1.10f,0f,0f,-4f, 0f,0f,1.14f,0f,-2f, 0f,0f,0f,1f,0f))
-                cm.postConcat(c)
-            }
-            name.equals("Adobe Portrait", true) -> {
-                cm.setSaturation(0.95f)
-                val c = ColorMatrix(floatArrayOf(1.05f,0f,0f,0f,6f, 0f,1.01f,0f,0f,2f, 0f,0f,0.96f,0f,-2f, 0f,0f,0f,1f,0f))
-                cm.postConcat(c)
-            }
-            name.equals("Adobe Neutral", true) -> {
-                cm.setSaturation(0.86f)
-                val c = ColorMatrix(floatArrayOf(0.90f,0f,0f,0f,12f, 0f,0.90f,0f,0f,12f, 0f,0f,0.90f,0f,12f, 0f,0f,0f,1f,0f))
-                cm.postConcat(c)
-            }
-            name.startsWith("Artistic", true) -> {
-                val idx = name.filter { it.isDigit() }.toIntOrNull() ?: 1
-                val m = when (idx % 8) {
-                    1 -> floatArrayOf(1.18f,0.06f,0.04f,0f,8f,  0.02f,0.84f,0.08f,0f,-6f, 0.08f,0.02f,1.18f,0f,14f, 0f,0f,0f,1f,0f) // Magenta-violet (Screenshot 083723)
-                    2 -> floatArrayOf(1.12f,0.04f,0f,0f,10f,    0f,0.96f,0f,0f,4f,        0f,0.04f,0.84f,0f,8f,    0f,0f,0f,1f,0f) // Warm muted sunset
-                    3 -> floatArrayOf(1.18f,0f,0f,0f,-8f,       0f,1.06f,0.06f,0f,-4f,    0f,0.10f,1.14f,0f,10f,   0f,0f,0f,1f,0f) // Teal-orange cinema
-                    4 -> floatArrayOf(0.88f,0f,0.06f,0f,4f,     0f,1.12f,0.06f,0f,6f,     0.04f,0.06f,1.18f,0f,12f,0f,0f,0f,1f,0f) // Cool cyan
-                    5 -> floatArrayOf(1.06f,0.08f,0f,0f,14f,    0.02f,1.10f,0f,0f,8f,     0f,0.05f,0.82f,0f,4f,    0f,0f,0f,1f,0f) // Golden emerald
-                    6 -> floatArrayOf(1.22f,0.02f,0.02f,0f,10f, 0.04f,0.94f,0.04f,0f,4f,  0.06f,0f,1.06f,0f,8f,    0f,0f,0f,1f,0f) // Rose gold
-                    7 -> floatArrayOf(0.92f,0f,0.08f,0f,-6f,    0f,0.98f,0.04f,0f,-4f,    0.04f,0.04f,1.26f,0f,16f,0f,0f,0f,1f,0f) // Cobalt shadows
-                    else -> floatArrayOf(1.16f,0.05f,0f,0f,6f,  0.04f,1.04f,0f,0f,0f,     0f,0f,0.78f,0f,-4f,      0f,0f,0f,1f,0f) // Warm amber
-                }
-                cm.set(m)
-            }
-            name.startsWith("Modern", true) -> {
-                val idx = name.filter { it.isDigit() }.toIntOrNull() ?: 1
-                cm.setSaturation(if (idx % 2 == 0) 0.85f else 1.18f)
-                val shift = ((idx % 5) - 2) * 8f
-                val c = ColorMatrix(floatArrayOf(1.10f,0f,0f,0f,shift, 0f,1.06f,0f,0f,0f, 0f,0f,1.14f,0f,-shift, 0f,0f,0f,1f,0f))
-                cm.postConcat(c)
-            }
-            name.startsWith("Vintage", true) -> {
-                val idx = name.filter { it.isDigit() }.toIntOrNull() ?: 1
-                cm.setSaturation(0.76f)
-                val warm = 10f + (idx % 4) * 4f
-                val c = ColorMatrix(floatArrayOf(0.96f,0.04f,0f,0f,warm, 0f,0.94f,0.02f,0f,warm*0.6f, 0f,0.04f,0.82f,0f,12f, 0f,0f,0f,1f,0f))
-                cm.postConcat(c)
-            }
-            name.startsWith("Film", true) -> {
-                val idx = name.filter { it.isDigit() }.toIntOrNull() ?: 1
-                cm.setSaturation(0.92f)
-                val lift = 10f + (idx % 3) * 4f
-                val gShift = if (idx % 2 == 0) 6f else -4f
-                val c = ColorMatrix(floatArrayOf(1.06f,0f,0f,0f,lift, 0f,1.02f,0f,0f,lift+gShift, 0f,0f,0.92f,0f,lift, 0f,0f,0f,1f,0f))
-                cm.postConcat(c)
-            }
-            else -> { /* Adobe Color: identity */ }
-        }
-        return cm
+        val spec = ProfileManager.computeProfileMatrixSpec(profile.name, profile.isMonochrome)
+        return ColorMatrix(spec.matrix4x5)
     }
 
     fun renderThumbnail(baseThumb: Bitmap, profile: ProfileItem): Bitmap {
@@ -1168,25 +1088,19 @@ object ProfilePreviewEngine {
     }
 
     /**
-     * Also applies a subtle real recipe color transform when user picks a creative profile
-     * so selecting a profile immediately updates the main photo canvas!
+     * Applies the chosen creative profile look non-destructively via [EditRecipe.profile]
+     * and [EditRecipe.profileAmount], rendered directly inside OpenGL Stage 6 & thumbnail previews.
      */
     fun applyProfileLookToRecipe(
         profileName: String,
         recipe: EditRecipe,
         customProfiles: List<ProfileItem> = emptyList()
     ): EditRecipe {
-        val prof = ProfileManager.findProfileByName(profileName, customProfiles)
-        val isMono = prof?.isMonochrome == true || ProfileManager.isProfileMonochrome(profileName, customProfiles)
-        return if (isMono) {
-            recipe.copy(
-                profile = profileName,
-                basic = recipe.basic.copy(saturation = -100f),
-                presence = recipe.presence.copy(saturation = -100f)
-            ).syncLegacyFields()
-        } else {
-            recipe.copy(profile = profileName).syncLegacyFields()
-        }
+        val resetAmount = if (recipe.profile.equals(profileName, ignoreCase = true)) recipe.profileAmount else 100f
+        return recipe.copy(
+            profile = profileName,
+            profileAmount = resetAmount
+        ).syncLegacyFields()
     }
 }
 
@@ -1197,6 +1111,10 @@ fun AuthenticProfilesPanel(
     onGroupSelected: (String) -> Unit,
     selectedProfile: String,
     onProfileSelected: (String) -> Unit,
+    profileAmount: Float = 100f,
+    onProfileAmountChange: (Float) -> Unit = {},
+    onProfileAmountStart: () -> Unit = {},
+    onProfileAmountEnd: () -> Unit = {},
     favoriteProfileIds: Set<String> = emptySet(),
     onToggleFavorite: ((String) -> Unit)? = null,
     customProfiles: List<ProfileItem> = emptyList(),
@@ -1282,7 +1200,7 @@ fun AuthenticProfilesPanel(
                 DropdownMenu(
                     expanded = showGroupMenu,
                     onDismissRequest = { showGroupMenu = false },
-                    modifier = Modifier.background(Color(0xFF242426))
+                    modifier = Modifier.spectrumMenuSurface()
                 ) {
                     displayGroups.forEach { group ->
                         DropdownMenuItem(
@@ -1394,7 +1312,7 @@ fun AuthenticProfilesPanel(
                     DropdownMenu(
                         expanded = showOptionsMenu,
                         onDismissRequest = { showOptionsMenu = false },
-                        modifier = Modifier.background(Color(0xFF242426))
+                        modifier = Modifier.spectrumMenuSurface()
                     ) {
                         DropdownMenuItem(
                             text = { Text("Show Favorites", color = Color.White, fontSize = 13.sp) },
@@ -1424,8 +1342,7 @@ fun AuthenticProfilesPanel(
             }
         }
 
-        // Amount slider (0..200, default 100)
-        var profileAmount by remember(selectedProfile) { mutableFloatStateOf(100f) }
+        // Amount slider (0..200, default 100) — directly wired to EditRecipe.profileAmount & Stage 6 GPU pipeline
         RampedSlider(
             label = "Amount",
             value = profileAmount,
@@ -1435,7 +1352,9 @@ fun AuthenticProfilesPanel(
             isBipolar = false,
             unitSuffix = "",
             formatPattern = "%.0f",
-            onValueChange = { profileAmount = it }
+            onValueChangeStart = onProfileAmountStart,
+            onValueChange = onProfileAmountChange,
+            onValueChangeEnd = onProfileAmountEnd
         )
 
         Spacer(Modifier.height(6.dp))

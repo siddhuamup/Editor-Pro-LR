@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.cleanlr.R
 import com.cleanlr.preset.Preset
 import com.cleanlr.preset.PresetPreviewEngine
-import com.cleanlr.ui.components.RampedSlider
+import com.cleanlr.ui.components.*
 import com.cleanlr.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -286,9 +286,7 @@ fun PresetsPanel(
                     DropdownMenu(
                         expanded = showOverflowMenu,
                         onDismissRequest = { showOverflowMenu = false },
-                        modifier = Modifier
-                            .background(Color(0xFF242426))
-                            .border(0.8.dp, Color(0xFF3E3E42), RoundedCornerShape(8.dp))
+                        modifier = Modifier.spectrumMenuSurface()
                     ) {
                         DropdownMenuItem(
                             text = { Text("Create Preset Group", color = Color.White, fontSize = 13.sp) },
@@ -806,9 +804,7 @@ fun PresetsPanel(
                                         DropdownMenu(
                                             expanded = userGroupMenuTarget == title,
                                             onDismissRequest = { userGroupMenuTarget = null },
-                                            modifier = Modifier
-                                                .background(Color(0xFF242426))
-                                                .border(0.8.dp, Color(0xFF3E3E42), RoundedCornerShape(8.dp))
+                                            modifier = Modifier.spectrumMenuSurface()
                                         ) {
                                             DropdownMenuItem(
                                                 text = { Text("Rename Group", color = Color.White, fontSize = 13.sp) },
@@ -930,41 +926,22 @@ private fun PresetGroupNameDialog(
     onConfirm: (String) -> Unit
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E20),
-        title = {
-            Text(text = title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                placeholder = { Text("Group name", color = Color(0xFF8E8E93)) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = SpectrumBlue,
-                    unfocusedBorderColor = Color(0xFF3E3E42)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = { if (name.isNotBlank()) onConfirm(name.trim()) },
-                colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue)
-            ) {
-                Text(confirmLabel, color = Color.White)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color(0xFFA2A2A2))
-            }
-        }
-    )
+    SpectrumModalDialog(
+        title = title,
+        onDismiss = onDismiss,
+        confirmLabel = confirmLabel,
+        confirmEnabled = name.isNotBlank(),
+        onConfirm = { if (name.isNotBlank()) onConfirm(name.trim()) }
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            singleLine = true,
+            placeholder = { Text("Group name", color = Color(0xFF8E8E93)) },
+            colors = spectrumTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 @Composable
@@ -974,65 +951,59 @@ private fun ManagePresetPacksDialog(
     onTogglePackVisibility: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E20),
-        title = {
-            Text("Manage Preset Packs", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 340.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(allPacks, key = { it }) { packName ->
-                    val isVisible = hiddenGroups.none { it.equals(packName, ignoreCase = true) }
+    SpectrumModalDialog(
+        title = "Manage Preset Packs",
+        onDismiss = onDismiss,
+        dismissLabel = null,
+        confirmLabel = "Done",
+        onConfirm = onDismiss
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 340.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            items(allPacks, key = { it }) { packName ->
+                val isVisible = hiddenGroups.none { it.equals(packName, ignoreCase = true) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onTogglePackVisibility(packName) }
+                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onTogglePackVisibility(packName) }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = packName,
-                                color = if (isVisible) Color.White else Color(0xFF7A7A80),
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (packName.startsWith("Adaptive:", ignoreCase = true)) {
-                                AdaptivePresetBadge()
-                            }
-                        }
-                        Icon(
-                            painter = painterResource(
-                                if (isVisible) R.drawable.ic_lr_mask_eye_on else R.drawable.ic_lr_mask_eye_off
-                            ),
-                            contentDescription = if (isVisible) "Visible" else "Hidden",
-                            tint = if (isVisible) SpectrumBlue else Color(0xFF6A6A70),
-                            modifier = Modifier.size(18.dp)
+                        Text(
+                            text = packName,
+                            color = if (isVisible) Color.White else Color(0xFF7A7A80),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (packName.startsWith("Adaptive:", ignoreCase = true)) {
+                            AdaptivePresetBadge()
+                        }
                     }
+                    Icon(
+                        painter = painterResource(
+                            if (isVisible) R.drawable.ic_lr_mask_eye_on else R.drawable.ic_lr_mask_eye_off
+                        ),
+                        contentDescription = if (isVisible) "Visible" else "Hidden",
+                        tint = if (isVisible) SpectrumBlue else Color(0xFF6A6A70),
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done", color = SpectrumBlue, fontWeight = FontWeight.SemiBold)
-            }
         }
-    )
+    }
 }
 
 /**

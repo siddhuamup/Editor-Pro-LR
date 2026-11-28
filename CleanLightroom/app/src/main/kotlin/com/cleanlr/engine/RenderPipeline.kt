@@ -581,7 +581,9 @@ class RenderPipeline(private val context: Context) {
                 isBlackAndWhite = activeRecipe.isBlackAndWhite,
                 grayMixer = activeRecipe.grayMixer,
                 pointColor = activeRecipe.pointColor,
-                pointColorVisualize = isPointColorVisualizeActive
+                pointColorVisualize = isPointColorVisualizeActive,
+                profileName = activeRecipe.profile,
+                profileAmount = activeRecipe.profileAmount
             )
 
             // -----------------------------------------------------------------

@@ -1104,6 +1104,10 @@ internal fun ProfilesLandscapeAdjustmentPanel(
     selectedProfile: String,
     onGroupSelected: (String) -> Unit,
     onProfileSelected: (String) -> Unit,
+    profileAmount: Float = 100f,
+    onProfileAmountChange: (Float) -> Unit = {},
+    onProfileAmountStart: () -> Unit = {},
+    onProfileAmountEnd: () -> Unit = {},
     favoriteProfileIds: Set<String> = emptySet(),
     onToggleFavorite: ((String) -> Unit)? = null,
     customProfiles: List<com.cleanlr.profile.ProfileItem> = emptyList(),
@@ -1167,6 +1171,20 @@ internal fun ProfilesLandscapeAdjustmentPanel(
         }
 
         HorizontalDivider(color = SpectrumGroupDivider)
+
+        RampedSlider(
+            label = "Amount",
+            value = profileAmount,
+            minVal = 0f,
+            maxVal = 200f,
+            defaultValue = 100f,
+            isBipolar = false,
+            unitSuffix = "",
+            formatPattern = "%.0f",
+            onValueChangeStart = onProfileAmountStart,
+            onValueChange = onProfileAmountChange,
+            onValueChangeEnd = onProfileAmountEnd
+        )
 
         val profiles = remember(selectedGroup, customProfiles, favoriteProfileIds) {
             ProfileManager.getProfilesByGroup(selectedGroup, customProfiles, favoriteProfileIds)

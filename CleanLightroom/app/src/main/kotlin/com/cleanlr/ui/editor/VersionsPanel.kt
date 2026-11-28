@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cleanlr.ui.components.*
 import com.cleanlr.ui.theme.*
 import com.cleanlr.version.NamedVersion
 import java.text.SimpleDateFormat
@@ -180,50 +181,26 @@ fun VersionsPanel(
 
     // Create Version Modal Dialog
     if (showCreateDialog) {
-        AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
-            title = {
-                Text(
-                    text = "Name This Version",
-                    color = SpectrumTextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                OutlinedTextField(
-                    value = newVersionName,
-                    onValueChange = { newVersionName = it },
-                    singleLine = true,
-                    placeholder = { Text("e.g. Warm Sunset, Moody B&W", color = SpectrumTextSecondary) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = SpectrumBlue,
-                        unfocusedBorderColor = SpectrumBorder,
-                        focusedTextColor = SpectrumTextPrimary,
-                        unfocusedTextColor = SpectrumTextPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (newVersionName.isNotBlank()) {
-                            onCreateVersion(newVersionName.trim())
-                            showCreateDialog = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue)
-                ) {
-                    Text("Save", color = Color.White)
+        SpectrumModalDialog(
+            title = "Name This Version",
+            onDismiss = { showCreateDialog = false },
+            confirmLabel = "Save",
+            confirmEnabled = newVersionName.isNotBlank(),
+            onConfirm = {
+                if (newVersionName.isNotBlank()) {
+                    onCreateVersion(newVersionName.trim())
+                    showCreateDialog = false
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) {
-                    Text("Cancel", color = SpectrumTextSecondary)
-                }
-            },
-            containerColor = SpectrumSurface
-        )
+            }
+        ) {
+            OutlinedTextField(
+                value = newVersionName,
+                onValueChange = { newVersionName = it },
+                singleLine = true,
+                placeholder = { Text("e.g. Warm Sunset, Moody B&W", color = SpectrumTextSecondary) },
+                colors = spectrumTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }

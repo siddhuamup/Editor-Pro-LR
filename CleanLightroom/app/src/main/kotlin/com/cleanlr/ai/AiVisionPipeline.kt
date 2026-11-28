@@ -170,10 +170,12 @@ object AiVisionPipeline {
         val farLow = (upperMaxD - 0.36f).coerceIn(0.38f, 0.56f)
         val farHigh = (upperMaxD - 0.08f).coerceIn(farLow + 0.14f, 0.88f)
 
-        val outSky = FloatArray(targetW * targetH) { i ->
+        val guideLuma = FloatArray(targetW * targetH)
+        val rawSky = FloatArray(targetW * targetH) { i ->
             val yNorm = (i / targetW).toFloat() / targetH
             val p = sPx[i]
             val luma = (0.2126f * Color.red(p) + 0.7152f * Color.green(p) + 0.0722f * Color.blue(p)) / 255f
+            guideLuma[i] = luma
             val farPlane = smoothStep(farLow, farHigh, depthFloat[i])
             val nonSubj = (1f - subjectAlpha[i] * 1.15f).coerceIn(0f, 1f)
             val prior = skyPriorMap[i]
@@ -184,6 +186,16 @@ object AiVisionPipeline {
             val rawScore = prior * (0.38f + 0.62f * depthGate) * nonSubj * horizonGate
             ((rawScore - 0.14f) / 0.38f).coerceIn(0f, 1f)
         }
+
+        // Edge-aware guided filter refinement snaps depth/neural boundaries cleanly onto fine foliage & roofs
+        val outSky = com.cleanlr.mask.LiteRTSegmentationHelper.fastGuidedFilter(
+            guideLuma = guideLuma,
+            srcMask = rawSky,
+            width = targetW,
+            height = targetH,
+            radius = 5,
+            eps = 0.0035f
+        )
 
         if (skyFloatCache.size > 4) skyFloatCache.clear()
         skyFloatCache[sig] = targetW to outSky
@@ -366,162 +378,281 @@ object AiVisionPipeline {
         val subjW = (subjMaxX - subjMinX + 1).coerceAtLeast(width / 6)
         val subjH = (subjMaxY - subjMinY + 1).coerceAtLeast(height / 6)
 
-        // 2. Locate face anchor in upper 58% of subject bounding box via weighted skin mass
-        val upperLimitY = (subjMinY + (subjH * 0.58f).toInt()).coerceIn(subjMinY + 1, subjMaxY + 1)
-        var sumW = 0.0
-        var sumX = 0.0
-        var sumY = 0.0
-        for (y in subjMinY until upperLimitY) {
-            val row = y * width
-            for (x in subjMinX..subjMaxX) {
-                val idx = row + x
-                val w = (subjectAlpha[idx] * skinProb[idx]).toDouble()
-                if (w > 0.22) {
-                    sumW += w
-                    sumX += x * w
-                    sumY += y * w
-                }
+        // 2. Multi-Person Face Landmark Detection using Android FaceDetector (up to 8 faces)
+        data class PersonFaceAnchor(
+            val cx: Float,
+            val cy: Float,
+            val rx: Float,
+            val ry: Float,
+            val eyeMidX: Float,
+            val eyeMidY: Float,
+            val eyeHalfDist: Float,
+            val hasExactLandmarks: Boolean,
+            val baseFaceLuma: Float,
+            val baseFaceCrCb: Float
+        )
+
+        val rawAnchors = mutableListOf<PersonFaceAnchor>()
+        runCatching {
+            val fdW = (width and 1.inv()).coerceAtLeast(2)
+            val fdH = (height and 1.inv()).coerceAtLeast(2)
+            if (fdW <= width && fdH <= height) {
+                val rgb565 = Bitmap.createBitmap(fdW, fdH, Bitmap.Config.RGB_565)
+                rgb565.setPixels(pixels, 0, width, 0, 0, fdW, fdH)
+                val detector = android.media.FaceDetector(fdW, fdH, 8)
+            val found = arrayOfNulls<android.media.FaceDetector.Face>(8)
+            val count = detector.findFaces(rgb565, found)
+            rgb565.recycle()
+            val midPt = android.graphics.PointF()
+            for (fi in 0 until count) {
+                val f = found[fi] ?: continue
+                if (f.confidence() < 0.28f) continue
+                f.getMidPoint(midPt)
+                val eyeDist = f.eyesDistance().coerceIn(8f, width * 0.45f)
+                val rx = (eyeDist * 1.15f).coerceIn(width * 0.04f, width * 0.40f)
+                val ry = (eyeDist * 1.48f).coerceIn(height * 0.05f, height * 0.45f)
+                // Eye midpoint sits ~22% above face oval center
+                val fCx = midPt.x.coerceIn(0f, (width - 1).toFloat())
+                val fCy = (midPt.y + ry * 0.22f).coerceIn(0f, (height - 1).toFloat())
+                rawAnchors.add(
+                    PersonFaceAnchor(
+                        cx = fCx,
+                        cy = fCy,
+                        rx = rx,
+                        ry = ry,
+                        eyeMidX = fCx,
+                        eyeMidY = midPt.y,
+                        eyeHalfDist = eyeDist * 0.5f,
+                        hasExactLandmarks = true,
+                        baseFaceLuma = 0.52f,
+                        baseFaceCrCb = 44f
+                    )
+                )
+            }
             }
         }
-        val faceCx: Float
-        val faceCy: Float
-        val faceRx: Float
-        val faceRy: Float
-        if (sumW > 12.0) {
-            faceCx = (sumX / sumW).toFloat()
-            faceCy = (sumY / sumW).toFloat()
-            var varX = 0.0
-            var varY = 0.0
-            for (y in subjMinY until upperLimitY) {
-                val row = y * width
-                for (x in subjMinX..subjMaxX) {
-                    val idx = row + x
-                    val w = (subjectAlpha[idx] * skinProb[idx]).toDouble()
-                    if (w > 0.22) {
-                        varX += (x - faceCx) * (x - faceCx) * w
-                        varY += (y - faceCy) * (y - faceCy) * w
+
+        // Fallback / side-profile skin-cluster scanner if FaceDetector finds no frontal faces
+        if (rawAnchors.isEmpty()) {
+            val upperLimitY = (subjMinY + (subjH * 0.62f).toInt()).coerceIn(subjMinY + 1, subjMaxY + 1)
+            val colsSplit = 3
+            val colSpan = (subjW / colsSplit).coerceAtLeast(1)
+            for (band in 0 until colsSplit) {
+                val bx0 = (subjMinX + band * colSpan).coerceIn(0, width - 1)
+                val bx1 = if (band == colsSplit - 1) subjMaxX else (bx0 + colSpan - 1).coerceAtMost(subjMaxX)
+                var sumW = 0.0; var sumX = 0.0; var sumY = 0.0
+                for (y in subjMinY until upperLimitY) {
+                    val row = y * width
+                    for (x in bx0..bx1) {
+                        val idx = row + x
+                        val w = (subjectAlpha[idx] * skinProb[idx]).toDouble()
+                        if (w > 0.24) { sumW += w; sumX += x * w; sumY += y * w }
+                    }
+                }
+                if (sumW > 18.0) {
+                    val fCx = (sumX / sumW).toFloat()
+                    val fCy = (sumY / sumW).toFloat()
+                    var varX = 0.0; var varY = 0.0
+                    for (y in subjMinY until upperLimitY) {
+                        val row = y * width
+                        for (x in bx0..bx1) {
+                            val idx = row + x
+                            val w = (subjectAlpha[idx] * skinProb[idx]).toDouble()
+                            if (w > 0.24) { varX += (x - fCx) * (x - fCx) * w; varY += (y - fCy) * (y - fCy) * w }
+                        }
+                    }
+                    val fRx = (sqrt(varX / sumW).toFloat() * 1.65f).coerceIn(subjW * 0.12f, subjW * 0.42f)
+                    val fRy = (sqrt(varY / sumW).toFloat() * 1.65f).coerceIn(subjH * 0.10f, subjH * 0.38f)
+                    // Avoid duplicate close anchors across horizontal split boundaries
+                    val tooClose = rawAnchors.any { hypot(it.cx - fCx, it.cy - fCy) < minOf(it.rx, fRx) * 1.1f }
+                    if (!tooClose) {
+                        rawAnchors.add(
+                            PersonFaceAnchor(
+                                cx = fCx,
+                                cy = fCy,
+                                rx = fRx,
+                                ry = fRy,
+                                eyeMidX = fCx,
+                                eyeMidY = fCy - fRy * 0.22f,
+                                eyeHalfDist = fRx * 0.36f,
+                                hasExactLandmarks = false,
+                                baseFaceLuma = 0.52f,
+                                baseFaceCrCb = 44f
+                            )
+                        )
                     }
                 }
             }
-            faceRx = (sqrt(varX / sumW).toFloat() * 1.65f).coerceIn(subjW * 0.14f, subjW * 0.48f)
-            faceRy = (sqrt(varY / sumW).toFloat() * 1.65f).coerceIn(subjH * 0.11f, subjH * 0.42f)
-        } else {
-            faceCx = (subjMinX + subjMaxX) * 0.5f
-            faceCy = subjMinY + subjH * 0.22f
-            faceRx = subjW * 0.26f
-            faceRy = subjH * 0.17f
-        }
-
-        // Compute baseline skin luma & redness inside the detected face ellipse
-        var faceLumaSum = 0f
-        var faceCrCbSum = 0f
-        var faceSamples = 0
-        for (y in subjMinY..subjMaxY) {
-            val fy = (y - faceCy) / faceRy
-            if (fy < -1.1f || fy > 1.1f) continue
-            val row = y * width
-            for (x in subjMinX..subjMaxX) {
-                val fx = (x - faceCx) / faceRx
-                if (fx * fx + fy * fy > 1.0f) continue
-                val idx = row + x
-                if (subjectAlpha[idx] > 0.45f && skinProb[idx] > 0.45f) {
-                    faceLumaSum += luma[idx]
-                    faceCrCbSum += crMinusCb[idx]
-                    faceSamples++
-                }
+            if (rawAnchors.isEmpty()) {
+                val fCx = (subjMinX + subjMaxX) * 0.5f
+                val fCy = subjMinY + subjH * 0.22f
+                val fRx = subjW * 0.26f
+                val fRy = subjH * 0.17f
+                rawAnchors.add(
+                    PersonFaceAnchor(
+                        cx = fCx, cy = fCy, rx = fRx, ry = fRy,
+                        eyeMidX = fCx, eyeMidY = fCy - fRy * 0.22f, eyeHalfDist = fRx * 0.36f,
+                        hasExactLandmarks = false, baseFaceLuma = 0.52f, baseFaceCrCb = 44f
+                    )
+                )
             }
         }
-        val baseFaceLuma = if (faceSamples > 4) (faceLumaSum / faceSamples).coerceIn(0.18f, 0.85f) else 0.52f
-        val baseFaceCrCb = if (faceSamples > 4) faceCrCbSum / faceSamples else 44f
+
+        // Compute baseline skin luma & redness per detected face anchor
+        val anchors = rawAnchors.map { a ->
+            var faceLumaSum = 0f; var faceCrCbSum = 0f; var faceSamples = 0
+            val yStart = (a.cy - a.ry * 1.1f).toInt().coerceIn(0, height - 1)
+            val yEnd = (a.cy + a.ry * 1.1f).toInt().coerceIn(0, height - 1)
+            val xStart = (a.cx - a.rx * 1.1f).toInt().coerceIn(0, width - 1)
+            val xEnd = (a.cx + a.rx * 1.1f).toInt().coerceIn(0, width - 1)
+            for (y in yStart..yEnd) {
+                val fy = (y - a.cy) / a.ry
+                val row = y * width
+                for (x in xStart..xEnd) {
+                    val fx = (x - a.cx) / a.rx
+                    if (fx * fx + fy * fy > 1.0f) continue
+                    val idx = row + x
+                    if (subjectAlpha[idx] > 0.45f && skinProb[idx] > 0.45f) {
+                        faceLumaSum += luma[idx]
+                        faceCrCbSum += crMinusCb[idx]
+                        faceSamples++
+                    }
+                }
+            }
+            a.copy(
+                baseFaceLuma = if (faceSamples > 4) (faceLumaSum / faceSamples).coerceIn(0.18f, 0.85f) else 0.52f,
+                baseFaceCrCb = if (faceSamples > 4) faceCrCbSum / faceSamples else 44f
+            )
+        }
 
         val rawOut = FloatArray(total)
         for (y in 0 until height) {
-            val fy = (y - faceCy) / faceRy
             val row = y * width
             for (x in 0 until width) {
                 val idx = row + x
                 val subj = subjectAlpha[idx]
                 if (subj <= 0.02f) continue
 
-                val fx = (x - faceCx) / faceRx
-                val absFx = abs(fx)
                 val lum = luma[idx]
                 val s = sat[idx]
                 val sp = skinProb[idx]
-                val faceEllipseDist = hypot(fx / 1.12f, fy / 1.22f)
-                val faceGate = 1f - smoothStep(0.78f, 1.15f, faceEllipseDist)
 
-                // Chromatic / anatomical scores
-                val lipRedness = smoothStep(baseFaceCrCb + 6f, baseFaceCrCb + 26f, crMinusCb[idx])
-                    .coerceAtLeast(smoothStep(0.08f, 0.22f, redExcess[idx]))
-                val lipGate = (1f - smoothStep(0.28f, 0.50f, absFx)) *
-                    smoothStep(0.14f, 0.28f, fy) * (1f - smoothStep(0.56f, 0.76f, fy))
-                val lipProb = (lipGate * lipRedness * (1f - smoothStep(0.76f, 0.92f, lum))).coerceIn(0f, 1f)
+                var bestScore = 0f
+                for (a in anchors) {
+                    val fx = (x - a.cx) / a.rx
+                    val fy = (y - a.cy) / a.ry
+                    val absFx = abs(fx)
+                    val faceEllipseDist = hypot(fx / 1.12f, fy / 1.22f)
+                    val faceGate = 1f - smoothStep(0.78f, 1.15f, faceEllipseDist)
 
-                val eyeBandY = smoothStep(-0.36f, -0.22f, fy) * (1f - smoothStep(0.02f, 0.16f, fy))
-                val eyeHoriz = smoothStep(0.12f, 0.22f, absFx) * (1f - smoothStep(0.54f, 0.70f, absFx))
-                val eyeGate = eyeBandY * eyeHoriz
+                    // Exact inter-ocular eye geometry when FaceDetector landmarks exist
+                    val eyeGate: Float
+                    val browGate: Float
+                    val irisXDist: Float
+                    val irisYDist: Float
+                    if (a.hasExactLandmarks) {
+                        val halfD = a.eyeHalfDist.coerceAtLeast(3f)
+                        val dLeft = hypot((x - (a.eyeMidX - halfD)) / (halfD * 0.55f), (y - a.eyeMidY) / (halfD * 0.34f))
+                        val dRight = hypot((x - (a.eyeMidX + halfD)) / (halfD * 0.55f), (y - a.eyeMidY) / (halfD * 0.34f))
+                        val minEyeD = minOf(dLeft, dRight)
+                        eyeGate = 1f - smoothStep(0.55f, 1.05f, minEyeD)
 
-                val score = when (normPart) {
-                    "face skin" -> {
-                        val notHairOrEye = (1f - eyeGate * 0.7f * (1f - sp)) * (1f - lipProb * 0.85f)
-                        subj * sp * faceGate * notHairOrEye
-                    }
-                    "body skin" -> {
-                        val outsideFace = smoothStep(0.88f, 1.20f, faceEllipseDist)
-                        val lowerOrNeck = smoothStep(0.70f, 1.05f, fy).coerceAtLeast(outsideFace)
-                        subj * sp * lowerOrNeck
-                    }
-                    "eyebrows" -> {
+                        val browY = a.eyeMidY - halfD * 0.34f
+                        val bLeft = hypot((x - (a.eyeMidX - halfD)) / (halfD * 0.65f), (y - browY) / (halfD * 0.24f))
+                        val bRight = hypot((x - (a.eyeMidX + halfD)) / (halfD * 0.65f), (y - browY) / (halfD * 0.24f))
+                        browGate = 1f - smoothStep(0.55f, 1.10f, minOf(bLeft, bRight))
+
+                        irisXDist = minOf(abs(x - (a.eyeMidX - halfD)), abs(x - (a.eyeMidX + halfD))) / (halfD * 0.32f)
+                        irisYDist = abs(y - a.eyeMidY) / (halfD * 0.26f)
+                    } else {
+                        val eyeBandY = smoothStep(-0.36f, -0.22f, fy) * (1f - smoothStep(0.02f, 0.16f, fy))
+                        val eyeHoriz = smoothStep(0.12f, 0.22f, absFx) * (1f - smoothStep(0.54f, 0.70f, absFx))
+                        eyeGate = eyeBandY * eyeHoriz
                         val browY = smoothStep(-0.62f, -0.45f, fy) * (1f - smoothStep(-0.18f, -0.04f, fy))
                         val browX = smoothStep(0.12f, 0.22f, absFx) * (1f - smoothStep(0.58f, 0.74f, absFx))
-                        val darkHair = 1f - smoothStep(baseFaceLuma * 0.55f, baseFaceLuma * 0.88f, lum)
-                        subj * browY * browX * darkHair * (1f - sp * 0.65f)
+                        browGate = browY * browX
+                        irisXDist = abs(absFx - 0.36f) / 0.14f
+                        irisYDist = abs(fy + 0.16f) / 0.16f
                     }
-                    "eye sclera" -> {
-                        val brightWhite = smoothStep(maxOf(0.50f, baseFaceLuma * 1.02f), maxOf(0.68f, baseFaceLuma * 1.25f), lum)
-                        val neutralWhite = 1f - smoothStep(0.14f, 0.30f, s)
-                        subj * eyeGate * brightWhite * neutralWhite
+
+                    val lipRedness = smoothStep(a.baseFaceCrCb + 6f, a.baseFaceCrCb + 26f, crMinusCb[idx])
+                        .coerceAtLeast(smoothStep(0.08f, 0.22f, redExcess[idx]))
+                    val lipGate = if (a.hasExactLandmarks) {
+                        val mouthCy = a.eyeMidY + a.eyeHalfDist * 1.15f
+                        val dm = hypot((x - a.eyeMidX) / (a.eyeHalfDist * 0.72f), (y - mouthCy) / (a.eyeHalfDist * 0.42f))
+                        1f - smoothStep(0.65f, 1.15f, dm)
+                    } else {
+                        (1f - smoothStep(0.28f, 0.50f, absFx)) *
+                            smoothStep(0.14f, 0.28f, fy) * (1f - smoothStep(0.56f, 0.76f, fy))
                     }
-                    "iris & pupil", "iris and pupil", "iris", "eyes" -> {
-                        val irisHoriz = smoothStep(0.18f, 0.27f, absFx) * (1f - smoothStep(0.46f, 0.58f, absFx))
-                        val irisVert = smoothStep(-0.30f, -0.20f, fy) * (1f - smoothStep(-0.02f, 0.10f, fy))
-                        val darkIris = 1f - smoothStep(baseFaceLuma * 0.42f, baseFaceLuma * 0.76f, lum)
-                        subj * irisHoriz * irisVert * darkIris * (1f - sp * 0.55f)
+                    val lipProb = (lipGate * lipRedness * (1f - smoothStep(0.76f, 0.92f, lum))).coerceIn(0f, 1f)
+
+                    val score = when (normPart) {
+                        "face skin" -> {
+                            val notHairOrEye = (1f - eyeGate * 0.7f * (1f - sp)) * (1f - lipProb * 0.85f)
+                            subj * sp * faceGate * notHairOrEye
+                        }
+                        "body skin" -> {
+                            val outsideFace = smoothStep(0.88f, 1.20f, faceEllipseDist)
+                            val lowerOrNeck = smoothStep(0.70f, 1.05f, fy).coerceAtLeast(outsideFace)
+                            subj * sp * lowerOrNeck
+                        }
+                        "eyebrows" -> {
+                            val darkHair = 1f - smoothStep(a.baseFaceLuma * 0.55f, a.baseFaceLuma * 0.88f, lum)
+                            subj * browGate * darkHair * (1f - sp * 0.65f)
+                        }
+                        "eye sclera" -> {
+                            val brightWhite = smoothStep(maxOf(0.50f, a.baseFaceLuma * 1.02f), maxOf(0.68f, a.baseFaceLuma * 1.25f), lum)
+                            val neutralWhite = 1f - smoothStep(0.14f, 0.30f, s)
+                            subj * eyeGate * brightWhite * neutralWhite
+                        }
+                        "iris & pupil", "iris and pupil", "iris", "eyes" -> {
+                            val irisDist = hypot(irisXDist, irisYDist)
+                            val irisLoc = 1f - smoothStep(0.55f, 1.05f, irisDist)
+                            val darkIris = 1f - smoothStep(a.baseFaceLuma * 0.42f, a.baseFaceLuma * 0.78f, lum)
+                            subj * irisLoc * darkIris * (1f - sp * 0.50f)
+                        }
+                        "lips" -> {
+                            subj * lipProb
+                        }
+                        "teeth" -> {
+                            val teethGate = if (a.hasExactLandmarks) {
+                                val mouthCy = a.eyeMidY + a.eyeHalfDist * 1.15f
+                                val dm = hypot((x - a.eyeMidX) / (a.eyeHalfDist * 0.55f), (y - mouthCy) / (a.eyeHalfDist * 0.28f))
+                                1f - smoothStep(0.55f, 1.05f, dm)
+                            } else {
+                                (1f - smoothStep(0.22f, 0.38f, absFx)) *
+                                    smoothStep(0.24f, 0.36f, fy) * (1f - smoothStep(0.52f, 0.68f, fy))
+                            }
+                            val brightWhite = smoothStep(maxOf(0.54f, a.baseFaceLuma * 1.04f), maxOf(0.72f, a.baseFaceLuma * 1.28f), lum)
+                            val lowSat = 1f - smoothStep(0.15f, 0.32f, s)
+                            subj * teethGate * brightWhite * lowSat
+                        }
+                        "hair" -> {
+                            val crownGate = (1f - smoothStep(0.15f, 0.68f, fy)) * (1f - smoothStep(1.25f, 1.75f, absFx))
+                            val upperHead = if (y <= a.cy + a.ry * 0.35f) 1f else (1f - smoothStep(0.35f, 0.70f, fy))
+                            val nonSkin = 1f - smoothStep(0.28f, 0.55f, sp)
+                            val notEyeWhite = 1f - (eyeGate * (1f - smoothStep(0.22f, 0.36f, s)) * smoothStep(0.65f, 0.85f, lum))
+                            subj * crownGate * upperHead * nonSkin * notEyeWhite
+                        }
+                        "facial hair" -> {
+                            val beardGate = (1f - smoothStep(0.62f, 0.92f, absFx)) *
+                                smoothStep(0.05f, 0.25f, fy) * (1f - smoothStep(0.95f, 1.22f, fy))
+                            val darkHair = 1f - smoothStep(a.baseFaceLuma * 0.52f, a.baseFaceLuma * 0.82f, lum)
+                            val lowRed = 1f - lipProb
+                            val nonSkin = 1f - smoothStep(0.28f, 0.58f, sp)
+                            subj * beardGate * darkHair * lowRed * nonSkin
+                        }
+                        "clothes", "clothing" -> {
+                            val torsoGate = smoothStep(0.65f, 1.15f, fy).coerceAtLeast(smoothStep(1.25f, 1.65f, absFx))
+                            val nonSkin = 1f - smoothStep(0.32f, 0.62f, sp)
+                            subj * torsoGate * nonSkin
+                        }
+                        else -> subj
                     }
-                    "lips" -> {
-                        subj * lipProb
-                    }
-                    "teeth" -> {
-                        val teethGate = (1f - smoothStep(0.22f, 0.38f, absFx)) *
-                            smoothStep(0.24f, 0.36f, fy) * (1f - smoothStep(0.52f, 0.68f, fy))
-                        val brightWhite = smoothStep(maxOf(0.54f, baseFaceLuma * 1.04f), maxOf(0.72f, baseFaceLuma * 1.28f), lum)
-                        val lowSat = 1f - smoothStep(0.15f, 0.32f, s)
-                        subj * teethGate * brightWhite * lowSat
-                    }
-                    "hair" -> {
-                        val crownGate = (1f - smoothStep(0.15f, 0.68f, fy)) * (1f - smoothStep(1.25f, 1.75f, absFx))
-                        val upperHead = if (y <= faceCy + faceRy * 0.35f) 1f else (1f - smoothStep(0.35f, 0.70f, fy))
-                        val nonSkin = 1f - smoothStep(0.28f, 0.55f, sp)
-                        val notEyeWhite = 1f - (eyeGate * (1f - smoothStep(0.22f, 0.36f, s)) * smoothStep(0.65f, 0.85f, lum))
-                        subj * crownGate * upperHead * nonSkin * notEyeWhite
-                    }
-                    "facial hair" -> {
-                        val beardGate = (1f - smoothStep(0.62f, 0.92f, absFx)) *
-                            smoothStep(0.05f, 0.25f, fy) * (1f - smoothStep(0.95f, 1.22f, fy))
-                        val darkHair = 1f - smoothStep(baseFaceLuma * 0.52f, baseFaceLuma * 0.82f, lum)
-                        val lowRed = 1f - lipProb
-                        val nonSkin = 1f - smoothStep(0.28f, 0.58f, sp)
-                        subj * beardGate * darkHair * lowRed * nonSkin
-                    }
-                    "clothes", "clothing" -> {
-                        val torsoGate = smoothStep(0.65f, 1.15f, fy).coerceAtLeast(smoothStep(1.25f, 1.65f, absFx))
-                        val nonSkin = 1f - smoothStep(0.32f, 0.62f, sp)
-                        subj * torsoGate * nonSkin
-                    }
-                    else -> subj
+                    if (score > bestScore) bestScore = score
                 }
-                rawOut[idx] = score.coerceIn(0f, 1f)
+                rawOut[idx] = bestScore.coerceIn(0f, 1f)
             }
         }
 

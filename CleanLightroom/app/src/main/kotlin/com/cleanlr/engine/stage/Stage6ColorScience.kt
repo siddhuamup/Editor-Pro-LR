@@ -47,6 +47,10 @@ class Stage6ColorScience(private val context: Context) {
     private var locPointColorCount = -1
     private var locPointColorVisualize = -1
     private var locLocalHueShift = -1
+    private var locProfileColorMat = -1
+    private var locProfileOffset = -1
+    private var locProfileAmount = -1
+    private var locProfileMono = -1
     private val locPointColorSrc = IntArray(4) { -1 }
     private val locPointColorShift = IntArray(4) { -1 }
 
@@ -90,6 +94,10 @@ class Stage6ColorScience(private val context: Context) {
         locPointColorCount = GLES30.glGetUniformLocation(programId, "uPointColorCount")
         locPointColorVisualize = GLES30.glGetUniformLocation(programId, "uPointColorVisualize")
         locLocalHueShift = GLES30.glGetUniformLocation(programId, "uLocalHueShift")
+        locProfileColorMat = GLES30.glGetUniformLocation(programId, "uProfileColorMat")
+        locProfileOffset = GLES30.glGetUniformLocation(programId, "uProfileOffset")
+        locProfileAmount = GLES30.glGetUniformLocation(programId, "uProfileAmount")
+        locProfileMono = GLES30.glGetUniformLocation(programId, "uProfileMono")
         for (i in 0 until 4) {
             locPointColorSrc[i] = GLES30.glGetUniformLocation(programId, "uPointColorSrc[$i]")
             locPointColorShift[i] = GLES30.glGetUniformLocation(programId, "uPointColorShift[$i]")
@@ -109,10 +117,14 @@ class Stage6ColorScience(private val context: Context) {
         saturation: Float,
         isBlackAndWhite: Boolean = false,
         pointColor: PointColorAdjustments = PointColorAdjustments.default(),
-        localHueShiftDeg: Float = 0f
+        localHueShiftDeg: Float = 0f,
+        profileName: String = "Adobe Color",
+        profileAmount: Float = 100f
     ): Boolean {
         if (isBlackAndWhite) return false
         if (abs(localHueShiftDeg) > EPSILON) return false
+        val profileSpec = com.cleanlr.profile.ProfileManager.computeProfileMatrixSpec(profileName)
+        if (!profileSpec.isIdentity && profileAmount > EPSILON) return false
         if (pointColor.swatches.any { abs(it.hueShift) > EPSILON || abs(it.saturationShift) > EPSILON || abs(it.luminanceShift) > EPSILON }) return false
         if (abs(vibrance) > EPSILON || abs(saturation) > EPSILON) return false
 
@@ -155,12 +167,14 @@ class Stage6ColorScience(private val context: Context) {
         grayMixer: HslAdjustments = HslAdjustments.default(),
         pointColor: PointColorAdjustments = PointColorAdjustments.default(),
         pointColorVisualize: Boolean = false,
-        localHueShiftDeg: Float = 0f
+        localHueShiftDeg: Float = 0f,
+        profileName: String = "Adobe Color",
+        profileAmount: Float = 100f
     ): Boolean {
         if (!isInitialized) return false
 
         val effectiveHsl = if (isBlackAndWhite) grayMixer else hsl
-        if (shouldSkip(effectiveHsl, grading, vibrance, saturation, isBlackAndWhite, pointColor, localHueShiftDeg)) {
+        if (shouldSkip(effectiveHsl, grading, vibrance, saturation, isBlackAndWhite, pointColor, localHueShiftDeg, profileName, profileAmount)) {
             // Skipped to maintain 120 FPS!
             return false
         }
@@ -222,6 +236,24 @@ class Stage6ColorScience(private val context: Context) {
         if (locPointColorCount != -1) GLES30.glUniform1i(locPointColorCount, swatches.size)
         if (locPointColorVisualize != -1) GLES30.glUniform1i(locPointColorVisualize, if (pointColorVisualize) 1 else 0)
         if (locLocalHueShift != -1) GLES30.glUniform1f(locLocalHueShift, localHueShiftDeg)
+        val pSpec = com.cleanlr.profile.ProfileManager.computeProfileMatrixSpec(profileName)
+        val effectiveProfAmt = if (pSpec.isIdentity) 0f else (profileAmount / 100f).coerceIn(0f, 2f)
+        if (locProfileAmount != -1) GLES30.glUniform1f(locProfileAmount, effectiveProfAmt)
+        if (locProfileMono != -1) GLES30.glUniform1i(locProfileMono, if (pSpec.isMonochrome) 1 else 0)
+        if (locProfileOffset != -1) {
+            val m = pSpec.matrix4x5
+            GLES30.glUniform3f(locProfileOffset, m[4] / 255f, m[9] / 255f, m[14] / 255f)
+        }
+        if (locProfileColorMat != -1) {
+            val m = pSpec.matrix4x5
+            // GLSL mat3 is column-major
+            val colMajor = floatArrayOf(
+                m[0], m[5], m[10],
+                m[1], m[6], m[11],
+                m[2], m[7], m[12]
+            )
+            GLES30.glUniformMatrix3fv(locProfileColorMat, 1, false, colMajor, 0)
+        }
         for (i in swatches.indices) {
             val s = swatches[i]
             if (locPointColorSrc[i] != -1) {

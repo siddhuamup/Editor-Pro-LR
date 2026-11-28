@@ -260,6 +260,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _showOnlyUsedTools = MutableStateFlow(false)
     val showOnlyUsedTools: StateFlow<Boolean> = _showOnlyUsedTools.asStateFlow()
 
+    private val _doubleTapZoomMode = MutableStateFlow(
+        editorPrefs.getString("double_tap_zoom_mode", "100%") ?: "100%"
+    )
+    val doubleTapZoomMode: StateFlow<String> = _doubleTapZoomMode.asStateFlow()
+
+    fun refreshLibraryPrefs() {
+        _doubleTapZoomMode.value = editorPrefs.getString("double_tap_zoom_mode", "100%") ?: "100%"
+    }
+
     // Tip 119: Aspect Ratio Guide
     private val _aspectRatioGuide = MutableStateFlow<String?>(null)
     val aspectRatioGuide: StateFlow<String?> = _aspectRatioGuide.asStateFlow()
@@ -703,6 +712,17 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                             autoSaver.scheduleSave(photoKey, restoredRecipe)
                         } else {
                             resetAll()
+                            refreshLibraryPrefs()
+                            val autoTonePref = editorPrefs.getBoolean("auto_tone_import", false)
+                            val importPresetName = editorPrefs.getString("auto_import_preset", "None") ?: "None"
+                            if (autoTonePref || importPresetName.equals("Auto", ignoreCase = true)) {
+                                autoTone()
+                            } else if (!importPresetName.equals("None", ignoreCase = true)) {
+                                val targetPreset = _allPresets.value.find { it.name.equals(importPresetName, ignoreCase = true) }
+                                if (targetPreset != null) {
+                                    applyPreset(targetPreset)
+                                }
+                            }
                         }
                     }
 

@@ -47,6 +47,7 @@ import com.cleanlr.preset.PresetManager
 import com.cleanlr.storage.LibraryAlbum
 import com.cleanlr.storage.LibraryFolder
 import com.cleanlr.storage.LocalDocumentStore
+import com.cleanlr.ui.components.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -67,22 +68,39 @@ fun LibraryDrawerDetailDialog(
     var autoToneOnImport by remember { mutableStateOf(prefs.getBoolean("auto_tone_import", false)) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics_enabled", true)) }
     var preferP3Preview by remember { mutableStateOf(prefs.getBoolean("prefer_p3_preview", true)) }
+    var autoAddCamera by remember { mutableStateOf(prefs.getBoolean("auto_add_camera", true)) }
+    var autoAddScreenshots by remember { mutableStateOf(prefs.getBoolean("auto_add_screenshots", false)) }
+    var autoImportPreset by remember { mutableStateOf(prefs.getString("auto_import_preset", "None") ?: "None") }
+    var doubleTapZoomMode by remember { mutableStateOf(prefs.getString("double_tap_zoom_mode", "100%") ?: "100%") }
+    var maxCacheLimitGb by remember { mutableIntStateOf(prefs.getInt("max_cache_limit_gb", 4)) }
+    var showImportPresetMenu by remember { mutableStateOf(false) }
     var highResAiMasks by remember { mutableStateOf(prefs.getBoolean("early_highres_masks", true)) }
     var liveFocusPeaking by remember { mutableStateOf(prefs.getBoolean("early_focus_peaking", true)) }
     var userRating by remember { mutableIntStateOf(prefs.getInt("user_app_rating", 5)) }
     var statusNote by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E20),
-        titleContentColor = Color.White,
-        textContentColor = Color(0xFFD0D0D4),
-        title = {
-            Text(topic, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                when (topic) {
+    SpectrumModalDialog(
+        title = topic,
+        onDismiss = onDismiss,
+        dismissLabel = null,
+        secondaryActionLabel = if (topic == "Help & Support") "Open Editor" else null,
+        onSecondaryAction = if (topic == "Help & Support") {
+            {
+                onDismiss()
+                onOpenSamplePhoto()
+            }
+        } else null,
+        confirmLabel = "Done",
+        onConfirm = onDismiss
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            when (topic) {
                     "Account" -> {
                         Text("CleanLightroom Local Studio Account", color = Color.White, fontWeight = FontWeight.Medium)
                         Text("Indexed Assets: $photoCount photos", fontSize = 13.sp, color = Color(0xFFB0B0B6))
@@ -125,6 +143,101 @@ fun LibraryDrawerDetailDialog(
                             autoToneOnImport = it
                             prefs.edit().putBoolean("auto_tone_import", it).apply()
                         }
+                        PreferenceToggleRow("Auto-Add from Device: Camera", autoAddCamera) {
+                            autoAddCamera = it
+                            prefs.edit().putBoolean("auto_add_camera", it).apply()
+                        }
+                        PreferenceToggleRow("Auto-Add from Device: Screenshots", autoAddScreenshots) {
+                            autoAddScreenshots = it
+                            prefs.edit().putBoolean("auto_add_screenshots", it).apply()
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Import Preset", fontSize = 13.5.sp, color = Color(0xFFE5E5EA))
+                            Box {
+                                OutlinedButton(
+                                    onClick = { showImportPresetMenu = true },
+                                    border = BorderStroke(1.dp, Color(0xFF424248)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(autoImportPreset, color = Color(0xFF3897F0), fontSize = 12.sp)
+                                }
+                                DropdownMenu(
+                                    expanded = showImportPresetMenu,
+                                    onDismissRequest = { showImportPresetMenu = false },
+                                    modifier = Modifier.spectrumMenuSurface()
+                                ) {
+                                    val presetChoices = remember {
+                                        listOf("None", "Auto") + com.cleanlr.preset.PresetManager.STARTER_PACK.take(6).map { it.name }
+                                    }
+                                    presetChoices.forEach { presetName ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = presetName,
+                                                    color = if (presetName == autoImportPreset) Color(0xFF3897F0) else Color.White,
+                                                    fontSize = 13.sp
+                                                )
+                                            },
+                                            onClick = {
+                                                autoImportPreset = presetName
+                                                prefs.edit().putString("auto_import_preset", presetName).apply()
+                                                showImportPresetMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Double-Tap Zoom", fontSize = 13.sp, color = Color(0xFFE5E5EA), modifier = Modifier.weight(0.55f))
+                            SpectrumSegmentedControl(
+                                options = listOf("100%" to "100%", "Fit" to "Fit"),
+                                selectedKey = doubleTapZoomMode,
+                                onSelect = { mode ->
+                                    doubleTapZoomMode = mode
+                                    prefs.edit().putString("double_tap_zoom_mode", mode).apply()
+                                },
+                                modifier = Modifier.weight(0.45f)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Max Cache Limit: ${if (maxCacheLimitGb > 0) "$maxCacheLimitGb GB" else "Unlimited"}",
+                                fontSize = 13.sp,
+                                color = Color(0xFFE5E5EA)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(1 to "1 GB", 2 to "2 GB", 4 to "4 GB", 8 to "8 GB", -1 to "Max").forEach { (gb, label) ->
+                                    val selected = maxCacheLimitGb == gb
+                                    Surface(
+                                        color = if (selected) Color(0xFF1473E6) else Color(0xFF2C2C30),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier.clickable {
+                                            maxCacheLimitGb = gb
+                                            prefs.edit().putInt("max_cache_limit_gb", gb).apply()
+                                            val cap = if (gb > 0) gb.toLong() * 1024L * 1024L * 1024L else -1L
+                                            diskCacheBytes = store.enforceCacheLimitBytes(cap)
+                                            statusNote = "Cache limit set to $label"
+                                        }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         PreferenceToggleRow("Display P3 Wide Gamut Engine", preferP3Preview) {
                             preferP3Preview = it
                             prefs.edit().putBoolean("prefer_p3_preview", it).apply()
@@ -151,8 +264,9 @@ fun LibraryDrawerDetailDialog(
                     }
                     "Local storage" -> {
                         val mb = diskCacheBytes / (1024f * 1024f)
+                        val limitLabel = if (maxCacheLimitGb > 0) "$maxCacheLimitGb GB limit" else "Unlimited"
                         Text(
-                            text = String.format(java.util.Locale.US, "Catalog, Versions & Retouch Cache: %.2f MB", mb),
+                            text = String.format(java.util.Locale.US, "Catalog, Versions & Retouch Cache: %.2f MB (%s)", mb, limitLabel),
                             color = Color.White,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Medium
@@ -207,23 +321,7 @@ fun LibraryDrawerDetailDialog(
                     Text(it, color = Color(0xFF4CD964), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (topic == "Help & Support") {
-                    TextButton(onClick = {
-                        onDismiss()
-                        onOpenSamplePhoto()
-                    }) {
-                        Text("Open Editor", color = Color(0xFF1686FF))
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Done", color = Color.White)
-                }
-            }
         }
-    )
 }
 
 @Composable
@@ -232,15 +330,14 @@ private fun PreferenceToggleRow(label: String, checked: Boolean, onCheckedChange
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp),
+            .padding(vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Switch(
+        Text(label, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 10.dp))
+        SpectrumSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF1686FF))
+            onCheckedChange = onCheckedChange
         )
     }
 }
@@ -251,42 +348,27 @@ fun CreateFolderDialog(
     onDismiss: () -> Unit
 ) {
     var folderName by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E20),
-        title = { Text("Create Folder", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-        text = {
-            OutlinedTextField(
-                value = folderName,
-                onValueChange = { folderName = it },
-                label = { Text("Folder Name", fontSize = 12.sp) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFF1686FF),
-                    unfocusedBorderColor = Color(0xFF3E3E44),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                )
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (folderName.isNotBlank()) {
-                        onConfirm(folderName.trim())
-                        onDismiss()
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1686FF))
-            ) {
-                Text("Create", color = Color.White)
+    SpectrumModalDialog(
+        title = "Create Folder",
+        onDismiss = onDismiss,
+        confirmLabel = "Create",
+        confirmEnabled = folderName.isNotBlank(),
+        onConfirm = {
+            if (folderName.isNotBlank()) {
+                onConfirm(folderName.trim())
+                onDismiss()
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = Color(0xFFAAAAAA)) }
         }
-    )
+    ) {
+        OutlinedTextField(
+            value = folderName,
+            onValueChange = { folderName = it },
+            label = { Text("Folder Name", fontSize = 12.sp) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = spectrumTextFieldColors()
+        )
+    }
 }
 
 @Composable
@@ -298,71 +380,56 @@ fun CreateAlbumDialog(
     var albumName by remember { mutableStateOf("") }
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E20),
-        title = { Text("Create Album", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = albumName,
-                    onValueChange = { albumName = it },
-                    label = { Text("Album Name", fontSize = 12.sp) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFF1686FF),
-                        unfocusedBorderColor = Color(0xFF3E3E44),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    )
-                )
-                if (folders.isNotEmpty()) {
-                    Text("Place in Folder (optional)", color = Color(0xFFA2A2A8), fontSize = 11.5.sp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    SpectrumModalDialog(
+        title = "Create Album",
+        onDismiss = onDismiss,
+        confirmLabel = "Create",
+        confirmEnabled = albumName.isNotBlank(),
+        onConfirm = {
+            if (albumName.isNotBlank()) {
+                onConfirm(albumName.trim(), selectedFolderId)
+                onDismiss()
+            }
+        }
+    ) {
+        OutlinedTextField(
+            value = albumName,
+            onValueChange = { albumName = it },
+            label = { Text("Album Name", fontSize = 12.sp) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = spectrumTextFieldColors()
+        )
+        if (folders.isNotEmpty()) {
+            SpectrumSectionHeader(text = "Place in Folder (optional)")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    color = if (selectedFolderId == null) Color(0xFF2680EB) else LrRecessedBg,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.8.dp, if (selectedFolderId == null) Color(0xFF2680EB) else LrDividerColor),
+                    modifier = Modifier.clickable { selectedFolderId = null }
+                ) {
+                    Text("Top Level", color = Color.White, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                }
+                folders.forEach { folder ->
+                    val sel = selectedFolderId == folder.id
+                    Surface(
+                        color = if (sel) Color(0xFF2680EB) else LrRecessedBg,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(0.8.dp, if (sel) Color(0xFF2680EB) else LrDividerColor),
+                        modifier = Modifier.clickable { selectedFolderId = folder.id }
                     ) {
-                        Surface(
-                            color = if (selectedFolderId == null) Color(0xFF1686FF) else Color(0xFF2B2B30),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.clickable { selectedFolderId = null }
-                        ) {
-                            Text("Top Level", color = Color.White, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                        }
-                        folders.forEach { folder ->
-                            val sel = selectedFolderId == folder.id
-                            Surface(
-                                color = if (sel) Color(0xFF1686FF) else Color(0xFF2B2B30),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.clickable { selectedFolderId = folder.id }
-                            ) {
-                                Text(folder.name, color = Color.White, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                            }
-                        }
+                        Text(folder.name, color = Color.White, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (albumName.isNotBlank()) {
-                        onConfirm(albumName.trim(), selectedFolderId)
-                        onDismiss()
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1686FF))
-            ) {
-                Text("Create", color = Color.White)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = Color(0xFFAAAAAA)) }
         }
-    )
+    }
 }
 
 @Composable
@@ -378,129 +445,112 @@ fun MoveToAlbumDialog(
     var showCreateInline by remember { mutableStateOf(albums.isEmpty()) }
     var chosenFolderId by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E20),
-        title = {
-            Text(
-                text = "Move $selectedCount ${if (selectedCount == 1) "Photo" else "Photos"} to Album",
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (albums.isNotEmpty()) {
-                    albums.forEach { album ->
-                        val folderName = album.folderId?.let { fid -> folders.firstOrNull { it.id == fid }?.name }
-                        Surface(
-                            color = Color(0xFF28282D),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(0.8.dp, Color(0xFF3A3A40)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onMoveToAlbum(album.id)
-                                    onDismiss()
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_lr_move_to_album),
-                                        contentDescription = null,
-                                        tint = Color(0xFF1686FF),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Column {
-                                        Text(album.name, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                                        if (folderName != null) {
-                                            Text("in $folderName", color = Color(0xFF9C9CA4), fontSize = 11.sp)
-                                        }
-                                    }
-                                }
-                                Text("${album.photoUriStrings.size}", color = Color(0xFF9C9CA4), fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-
-                if (!showCreateInline) {
-                    TextButton(onClick = { showCreateInline = true }) {
-                        Text("+ Create New Album", color = Color(0xFF1686FF), fontSize = 13.sp)
-                    }
-                } else {
-                    HorizontalDivider(color = Color(0xFF333338))
-                    OutlinedTextField(
-                        value = newAlbumName,
-                        onValueChange = { newAlbumName = it },
-                        label = { Text("New Album Name", fontSize = 11.5.sp) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF1686FF),
-                            unfocusedBorderColor = Color(0xFF3E3E44),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        )
-                    )
-                    if (folders.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            folders.forEach { folder ->
-                                val sel = chosenFolderId == folder.id
-                                Surface(
-                                    color = if (sel) Color(0xFF1686FF) else Color(0xFF2B2B30),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.clickable {
-                                        chosenFolderId = if (sel) null else folder.id
-                                    }
-                                ) {
-                                    Text(folder.name, color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                                }
-                            }
-                        }
-                    }
-                    Button(
-                        onClick = {
-                            if (newAlbumName.isNotBlank()) {
-                                onCreateAndMove(newAlbumName.trim(), chosenFolderId)
+    SpectrumModalDialog(
+        title = "Move $selectedCount ${if (selectedCount == 1) "Photo" else "Photos"} to Album",
+        onDismiss = onDismiss
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (albums.isNotEmpty()) {
+                albums.forEach { album ->
+                    val folderName = album.folderId?.let { fid -> folders.firstOrNull { it.id == fid }?.name }
+                    Surface(
+                        color = LrRecessedBg,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(0.8.dp, LrDividerColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onMoveToAlbum(album.id)
                                 onDismiss()
                             }
-                        },
-                        enabled = newAlbumName.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1686FF)),
-                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Create Album & Move", color = Color.White)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_move_to_album),
+                                    contentDescription = null,
+                                    tint = Color(0xFF2680EB),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column {
+                                    Text(album.name, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                    if (folderName != null) {
+                                        Text("in $folderName", color = Color(0xFF9C9CA4), fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                            Text("${album.photoUriStrings.size}", color = Color(0xFF9C9CA4), fontSize = 12.sp)
+                        }
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = Color(0xFFAAAAAA)) }
+
+            if (!showCreateInline) {
+                TextButton(onClick = { showCreateInline = true }) {
+                    Text("+ Create New Album", color = Color(0xFF2680EB), fontSize = 13.sp)
+                }
+            } else {
+                HorizontalDivider(color = LrDividerColor)
+                OutlinedTextField(
+                    value = newAlbumName,
+                    onValueChange = { newAlbumName = it },
+                    label = { Text("New Album Name", fontSize = 11.5.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = spectrumTextFieldColors()
+                )
+                if (folders.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        folders.forEach { folder ->
+                            val sel = chosenFolderId == folder.id
+                            Surface(
+                                color = if (sel) Color(0xFF2680EB) else LrRecessedBg,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(0.8.dp, if (sel) Color(0xFF2680EB) else LrDividerColor),
+                                modifier = Modifier.clickable {
+                                    chosenFolderId = if (sel) null else folder.id
+                                }
+                            ) {
+                                Text(folder.name, color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            }
+                        }
+                    }
+                }
+                Button(
+                    onClick = {
+                        if (newAlbumName.isNotBlank()) {
+                            onCreateAndMove(newAlbumName.trim(), chosenFolderId)
+                            onDismiss()
+                        }
+                    },
+                    enabled = newAlbumName.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2680EB)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Create Album & Move", color = Color.White)
+                }
+            }
         }
-    )
+    }
 }
 
 @Composable
@@ -524,37 +574,18 @@ fun ConfirmPermanentDeleteDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E20),
-        title = {
-            Text(
-                text = if (devicePhotoCount > 0) "Permanent Delete from Device" else "Delete Virtual Copy",
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Text(text = msg, color = Color(0xFFD0D0D6), fontSize = 13.sp)
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onConfirm()
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
-            ) {
-                Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color(0xFFAAAAAA))
-            }
+    SpectrumModalDialog(
+        title = if (devicePhotoCount > 0) "Permanent Delete from Device" else "Delete Virtual Copy",
+        onDismiss = onDismiss,
+        confirmLabel = "Delete",
+        isDestructive = true,
+        onConfirm = {
+            onConfirm()
+            onDismiss()
         }
-    )
+    ) {
+        Text(text = msg, color = Color(0xFFD0D0D6), fontSize = 13.sp, lineHeight = 18.sp)
+    }
 }
 
 @Composable

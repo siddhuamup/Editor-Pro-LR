@@ -417,6 +417,7 @@ internal fun LandscapeCanvasWorkspace(
     val isHistogramVisible by viewModel.isHistogramVisible.collectAsState()
     val isZoomLocked by viewModel.isZoomLocked.collectAsState()
     val aspectRatioGuide by viewModel.aspectRatioGuide.collectAsState()
+    val doubleTapZoomMode by viewModel.doubleTapZoomMode.collectAsState()
 
     Box(
         modifier = modifier
@@ -471,6 +472,7 @@ internal fun LandscapeCanvasWorkspace(
             isHistogramVisible = isHistogramVisible,
             onHistogramHudClick = { viewModel.toggleInfoOverlay() },
             isZoomLocked = isZoomLocked,
+            doubleTapZoomMode = doubleTapZoomMode,
             aspectRatioGuide = aspectRatioGuide,
             isCropActive = (selectedMobileTool == "Crop" || isCropActive),
             isExpandEnabled = recipe.crop.isExpandEnabled,
@@ -635,9 +637,7 @@ internal fun LandscapeCanvasWorkspace(
                             DropdownMenu(
                                 expanded = showHistoryMenu,
                                 onDismissRequest = onDismissHistoryMenu,
-                                modifier = Modifier
-                                    .background(SpectrumElevated)
-                                    .border(1.dp, SpectrumInnerBorder, RoundedCornerShape(8.dp))
+                                modifier = Modifier.spectrumMenuSurface()
                             ) {
                                 val historySteps = viewModel.getHistorySteps()
                                 Text(
@@ -729,9 +729,7 @@ internal fun LandscapeCanvasWorkspace(
                             DropdownMenu(
                                 expanded = showEditorOverflowMenu,
                                 onDismissRequest = onDismissEditorOverflowMenu,
-                                modifier = Modifier
-                                    .background(SpectrumElevated)
-                                    .border(1.dp, SpectrumInnerBorder, RoundedCornerShape(8.dp))
+                                modifier = Modifier.spectrumMenuSurface()
                             ) {
                                 DropdownMenuItem(
                                     text = { Text("Save copy to device", color = Color.White, fontSize = 13.sp) },
@@ -1398,6 +1396,12 @@ internal fun LandscapeAdjustmentColumn(
                                         ProfilePreviewEngine.applyProfileLookToRecipe(prof, current, customProfiles)
                                     }
                                 },
+                                profileAmount = recipe.profileAmount,
+                                onProfileAmountChange = { amt ->
+                                    viewModel.updateRecipe { current -> current.copy(profileAmount = amt) }
+                                },
+                                onProfileAmountStart = { viewModel.onSliderTouchStart() },
+                                onProfileAmountEnd = { viewModel.onSliderTouchEnd("Profile Amount") },
                                 favoriteProfileIds = favoriteProfileIds,
                                 onToggleFavorite = { viewModel.toggleFavoriteProfile(it) },
                                 customProfiles = customProfiles,
@@ -1694,33 +1698,23 @@ internal fun LandscapeDialogsAndSheets(
     }
 
     if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = onDismissResetDialog,
-            title = { Text("Reset Adjustments?", color = SpectrumTextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "This will restore all adjustments, color grading, curves, and crop back to original import state.",
-                    color = SpectrumTextSecondary,
-                    fontSize = 13.sp
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.resetAll()
-                        onDismissResetDialog()
-                    }
-                ) {
-                    Text("Reset", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissResetDialog) {
-                    Text("Cancel", color = SpectrumTextSecondary)
-                }
-            },
-            containerColor = SpectrumElevated
-        )
+        SpectrumModalDialog(
+            title = "Reset Adjustments?",
+            onDismiss = onDismissResetDialog,
+            confirmLabel = "Reset",
+            isDestructive = true,
+            onConfirm = {
+                viewModel.resetAll()
+                onDismissResetDialog()
+            }
+        ) {
+            Text(
+                text = "This will restore all adjustments, color grading, curves, and crop back to original import state.",
+                color = SpectrumTextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+        }
     }
 
     if (showExportConfigSheet) {

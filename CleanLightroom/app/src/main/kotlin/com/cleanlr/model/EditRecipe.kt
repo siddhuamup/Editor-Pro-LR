@@ -36,6 +36,7 @@ enum class InfoOverlayMode(val displayName: String) {
     INFO_2("Info 2 (Camera EXIF)")
 }
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class EditRecipe(
     val version: Int = 1,
@@ -53,6 +54,8 @@ data class EditRecipe(
     val blur: BlurAdjustments = BlurAdjustments(),
     val optics: OpticsAdjustments = OpticsAdjustments(),
     val profile: String = "Adobe Color",
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val profileAmount: Float = 100.0f,
     // Backward compatibility for legacy stage access
     val presence: PresenceAdjustments = PresenceAdjustments(
         texture = effects.texture,

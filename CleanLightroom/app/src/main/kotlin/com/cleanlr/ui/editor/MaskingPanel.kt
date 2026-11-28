@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cleanlr.R
 import com.cleanlr.model.*
-import com.cleanlr.ui.components.RampedSlider
+import com.cleanlr.ui.components.*
 import com.cleanlr.ui.theme.*
 import java.util.Locale
 import java.util.UUID
@@ -565,7 +565,7 @@ fun FloatingMaskDock(
                                             DropdownMenu(
                                                 expanded = showCardMenu,
                                                 onDismissRequest = { showCardMenu = false },
-                                                modifier = Modifier.background(Color(0xFF252525))
+                                                modifier = Modifier.spectrumMenuSurface()
                                             ) {
                                                 DropdownMenuItem(
                                                     text = { Text("Invert", color = Color.White, fontSize = 13.sp) },
@@ -1806,10 +1806,10 @@ fun CombineSubMaskBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = Color(0xFF141414),
+        containerColor = LrModalBg,
         contentColor = Color.White,
-        dragHandle = null,
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+        dragHandle = { SpectrumSheetDragHandle() },
+        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
     ) {
         Column(
             modifier = Modifier
@@ -2043,10 +2043,10 @@ fun CreateNewMaskBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = Color(0xFF1E1E20),
+        containerColor = LrModalBg,
         contentColor = Color.White,
-        dragHandle = null,
-        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+        dragHandle = { SpectrumSheetDragHandle() },
+        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
     ) {
         Column(
             modifier = Modifier

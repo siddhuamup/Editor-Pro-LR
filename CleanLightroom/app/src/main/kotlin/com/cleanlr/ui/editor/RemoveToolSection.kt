@@ -30,6 +30,8 @@ import com.cleanlr.R
 import com.cleanlr.engine.RemoveToolMode
 import com.cleanlr.model.EditRecipe
 import com.cleanlr.ui.components.RampedSlider
+import com.cleanlr.ui.components.SpectrumModalDialog
+import com.cleanlr.ui.components.spectrumMenuSurface
 import com.cleanlr.ui.theme.SpectrumTextSecondary
 
 /**
@@ -79,30 +81,20 @@ fun EditorRemoveSection(viewModel: EditorViewModel) {
     )
 
     if (showGenAiInfoDialog) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showGenAiInfoDialog = false },
-            containerColor = Color(0xFF1F1F22),
-            title = {
-                Text(
-                    text = "Generative AI",
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Text(
-                    text = "Generative AI removes objects and seamlessly reconstructs background details, textures, and lighting directly on your device.",
-                    color = Color(0xFFB8B8BE),
-                    fontSize = 13.5.sp
-                )
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { showGenAiInfoDialog = false }) {
-                    Text("Got it", color = Color(0xFF2680EB))
-                }
-            }
-        )
+        SpectrumModalDialog(
+            title = "Generative AI",
+            onDismiss = { showGenAiInfoDialog = false },
+            dismissLabel = null,
+            confirmLabel = "Got it",
+            onConfirm = { showGenAiInfoDialog = false }
+        ) {
+            Text(
+                text = "Generative AI removes objects and seamlessly reconstructs background details, textures, and lighting directly on your device.",
+                color = Color(0xFFB8B8BE),
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+        }
     }
 }
 
@@ -219,8 +211,7 @@ fun RemoveToolPanel(
                     onDismissRequest = { showModeFlyout = false },
                     modifier = Modifier
                         .width(156.dp)
-                        .background(Color(0xFF242426), RoundedCornerShape(8.dp))
-                        .border(0.8.dp, Color(0xFF3E3E42), RoundedCornerShape(8.dp))
+                        .spectrumMenuSurface()
                 ) {
                     val modeItems = listOf(
                         Triple(
@@ -831,9 +822,7 @@ internal fun VignetteStyleDropdownRow(
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                modifier = Modifier
-                    .background(Color(0xFF242426))
-                    .border(0.8.dp, Color(0xFF3E3E42), RoundedCornerShape(8.dp))
+                modifier = Modifier.spectrumMenuSurface()
             ) {
                 VIGNETTE_STYLES.forEach { style ->
                     val isSelected = style.equals(currentStyle, ignoreCase = true)

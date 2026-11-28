@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.cleanlr.R
 import com.cleanlr.engine.CropGeometryEngine
 import com.cleanlr.model.*
+import com.cleanlr.ui.components.*
 import kotlin.math.*
 
 /**
@@ -1314,7 +1315,7 @@ fun AuthenticFloatingMaskDock(
                                     DropdownMenu(
                                         expanded = showMenu,
                                         onDismissRequest = { showMenu = false },
-                                        modifier = Modifier.background(Color(0xFF252528))
+                                        modifier = Modifier.spectrumMenuSurface()
                                     ) {
                                         DropdownMenuItem(
                                             text = { Text(if (mask.enabled) "Hide Mask" else "Show Mask", color = Color.White, fontSize = 13.sp) },

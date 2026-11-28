@@ -660,9 +660,7 @@ fun EditorScreen(
                             DropdownMenu(
                                 expanded = showEditorOverflowMenu,
                                 onDismissRequest = { showEditorOverflowMenu = false },
-                                modifier = Modifier
-                                    .background(Color(0xFF1E1E1E))
-                                    .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
+                                modifier = Modifier.spectrumMenuSurface()
                             ) {
                                 DropdownMenuItem(
                                     text = {
@@ -1406,16 +1404,12 @@ fun EditorScreen(
                                                 )
                                             }
                                         }
-                                        Switch(
+                                        SpectrumSwitch(
                                             checked = isHdrModeActive,
                                             onCheckedChange = {
                                                 isHdrModeActive = it
                                                 viewModel.updateRecipe("Toggle HDR Mode") { r -> r.copy(isHdrEnabled = it) }
-                                            },
-                                            colors = SwitchDefaults.colors(
-                                                checkedThumbColor = Color.White,
-                                                checkedTrackColor = SpectrumBlue
-                                            )
+                                            }
                                         )
                                     }
 
@@ -2501,71 +2495,53 @@ fun EditorScreen(
             }
 
     if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = {
+        SpectrumModalDialog(
+            title = "Reset Adjustments",
+            subtitle = "Choose reset level for this image",
+            onDismiss = { showResetDialog = false },
+            confirmLabel = null
+        ) {
+            Surface(
+                color = LrRecessedBg,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(0.8.dp, LrDividerColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        viewModel.resetSlidersOnly()
+                        showResetDialog = false
+                    }
+            ) {
                 Text(
-                    text = "Reset Adjustments",
+                    text = "Reset Sliders Only (Keep Masks & Crop)",
                     color = SpectrumTextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(12.dp)
                 )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Choose reset level for this image:",
-                        color = SpectrumTextSecondary,
-                        fontSize = 13.sp
-                    )
-                    Surface(
-                        color = SpectrumElevated,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                viewModel.resetSlidersOnly()
-                                showResetDialog = false
-                            }
-                    ) {
-                        Text(
-                            text = "Reset Sliders Only (Keep Masks & Crop)",
-                            color = SpectrumTextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(12.dp)
-                        )
+            }
+            Surface(
+                color = Color(0x22E02B2B),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(0.8.dp, Color(0x55E02B2B)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        viewModel.resetAll()
+                        showResetDialog = false
                     }
-                    Surface(
-                        color = Color(0x22E02B2B),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                viewModel.resetAll()
-                                showResetDialog = false
-                            }
-                    ) {
-                        Text(
-                            text = "Reset All (Everything)",
-                            color = Color(0xFFFF6B6B),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text("Cancel", color = SpectrumTextSecondary)
-                }
-            },
-            containerColor = SpectrumSurface
-        )
+            ) {
+                Text(
+                    text = "Reset All (Everything)",
+                    color = Color(0xFFFF6B6B),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
     }
 
         if (showCreateMaskSheet) {
@@ -2614,59 +2590,29 @@ fun EditorScreen(
         // Device AI runs natively without intrusive sheets
 
     if (showSavePresetDialog) {
-        AlertDialog(
-            onDismissRequest = { showSavePresetDialog = false },
-            title = {
-                Text(
-                    text = "Save as Custom Preset",
-                    color = SpectrumTextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Enter a name for your custom preset:",
-                        color = SpectrumTextSecondary,
-                        fontSize = 13.sp
-                    )
-                    OutlinedTextField(
-                        value = newPresetName,
-                        onValueChange = { newPresetName = it },
-                        placeholder = { Text("e.g. Cinematic Warm", color = SpectrumTextSecondary) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = SpectrumTextPrimary,
-                            unfocusedTextColor = SpectrumTextPrimary,
-                            focusedBorderColor = SpectrumBlue,
-                            unfocusedBorderColor = SpectrumBorder
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+        SpectrumModalDialog(
+            title = "Save as Custom Preset",
+            subtitle = "Enter a name for your custom preset",
+            onDismiss = { showSavePresetDialog = false },
+            confirmLabel = "Save",
+            confirmEnabled = newPresetName.isNotBlank(),
+            onConfirm = {
+                if (newPresetName.isNotBlank()) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    viewModel.saveCustomPreset(newPresetName.trim())
+                    showSavePresetDialog = false
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (newPresetName.isNotBlank()) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                            viewModel.saveCustomPreset(newPresetName.trim())
-                            showSavePresetDialog = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue)
-                ) {
-                    Text("Save", color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSavePresetDialog = false }) {
-                    Text("Cancel", color = SpectrumTextSecondary)
-                }
-            },
-            containerColor = SpectrumSurface
-        )
+            }
+        ) {
+            OutlinedTextField(
+                value = newPresetName,
+                onValueChange = { newPresetName = it },
+                placeholder = { Text("e.g. Cinematic Warm", color = SpectrumTextSecondary) },
+                singleLine = true,
+                colors = spectrumTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
         if (showShareSheet) {
@@ -2674,8 +2620,10 @@ fun EditorScreen(
             ModalBottomSheet(
                 onDismissRequest = { showShareSheet = false },
                 sheetState = shareSheetState,
-                containerColor = Color(0xFF1E1E1E),
-                dragHandle = null
+                containerColor = LrSheetBg,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+                dragHandle = { SpectrumSheetDragHandle() }
             ) {
                 Column(
                     modifier = Modifier
@@ -3618,7 +3566,7 @@ private fun CropAndExpandPanel(
                         DropdownMenu(
                             expanded = showOverflowMenu,
                             onDismissRequest = { showOverflowMenu = false },
-                            modifier = Modifier.background(SpectrumElevated)
+                            modifier = Modifier.spectrumMenuSurface()
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Auto Straighten", color = Color.White) },
@@ -3900,7 +3848,7 @@ private fun CropAndExpandPanel(
                             onDismissRequest = { activeRatioDropdown = null },
                             offset = DpOffset(0.dp, (-8).dp),
                             modifier = Modifier
-                                .background(SpectrumElevated)
+                                .spectrumMenuSurface()
                                 .heightIn(max = 300.dp)
                         ) {
                             standardRatios.forEach { (label, ratioVal) ->
@@ -3988,7 +3936,7 @@ private fun CropAndExpandPanel(
                             expanded = activeRatioDropdown == "Instagram",
                             onDismissRequest = { activeRatioDropdown = null },
                             offset = DpOffset(0.dp, (-8).dp),
-                            modifier = Modifier.background(SpectrumElevated)
+                            modifier = Modifier.spectrumMenuSurface()
                         ) {
                             instagramRatios.forEach { (label, ratioVal) ->
                                 val isChosen = isInstagramSelected && crop.aspectRatio.equals(ratioVal, ignoreCase = true)
@@ -4050,7 +3998,7 @@ private fun CropAndExpandPanel(
                             expanded = activeRatioDropdown == "Tiktok",
                             onDismissRequest = { activeRatioDropdown = null },
                             offset = DpOffset(0.dp, (-8).dp),
-                            modifier = Modifier.background(SpectrumElevated)
+                            modifier = Modifier.spectrumMenuSurface()
                         ) {
                             tiktokRatios.forEach { (label, ratioVal) ->
                                 val isChosen = isTiktokSelected && crop.aspectRatio.equals(ratioVal, ignoreCase = true)
@@ -4198,18 +4146,12 @@ private fun CropAndExpandPanel(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    Switch(
+                    SpectrumSwitch(
                         checked = constrainCrop,
                         onCheckedChange = {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             onConstrainCropToggled(it)
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFF1686FF),
-                            uncheckedThumbColor = Color(0xFFAAAAAA),
-                            uncheckedTrackColor = Color(0xFF333333)
-                        )
+                        }
                     )
                 }
 
@@ -4371,147 +4313,105 @@ private fun FluxFillServerConfigDialog(
     var modelId by remember(currentConfig) { mutableStateOf(currentConfig.modelId) }
     var usePoisson by remember(currentConfig) { mutableStateOf(currentConfig.usePoissonBlending) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1B1B1E),
-        title = {
-            Column {
-                Text(
-                    text = "FLUX.1 Fill • AI Server Setup",
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
+    SpectrumModalDialog(
+        title = "FLUX.1 Fill • AI Server Setup",
+        subtitle = "Zero APK Bloat: sends only Crop+Mask ROI → Poisson Blend on-device",
+        onDismiss = onDismiss,
+        confirmLabel = "Save & Connect",
+        onConfirm = {
+            onSave(
+                currentConfig.copy(
+                    backend = selectedBackend,
+                    apiKey = apiKey,
+                    endpointUrl = endpointUrl,
+                    modelId = modelId,
+                    usePoissonBlending = usePoisson
                 )
-                Text(
-                    text = "Zero APK Bloat: sends only Crop+Mask ROI → Poisson Blend on-device",
-                    color = Color(0xFF9A9AA2),
-                    fontSize = 11.sp
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Select GPU Provider", color = Color(0xFFB8B8C0), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    com.cleanlr.engine.GenerativeAiBackend.entries.forEach { backend ->
-                        val isSelected = selectedBackend == backend
-                        Surface(
-                            color = if (isSelected) Color(0xFF1F3654) else Color(0xFF252529),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, if (isSelected) SpectrumBlue else Color(0xFF38383E)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    selectedBackend = backend
-                                    endpointUrl = backend.defaultEndpoint
-                                    modelId = backend.defaultModel
-                                }
-                        ) {
-                            Text(
-                                text = backend.displayName,
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = endpointUrl,
-                    onValueChange = { endpointUrl = it },
-                    label = { Text("Endpoint URL", color = Color(0xFF9A9AA2), fontSize = 11.sp) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = SpectrumBlue,
-                        unfocusedBorderColor = Color(0xFF44444A)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = modelId,
-                    onValueChange = { modelId = it },
-                    label = { Text("Model (FLUX.1-Fill-dev / BrushNet)", color = Color(0xFF9A9AA2), fontSize = 11.sp) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = SpectrumBlue,
-                        unfocusedBorderColor = Color(0xFF44444A)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = {
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SpectrumSectionHeader("Select GPU Provider")
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                com.cleanlr.engine.GenerativeAiBackend.entries.forEach { backend ->
+                    val isSelected = selectedBackend == backend
+                    Surface(
+                        color = if (isSelected) SpectrumBlue.copy(alpha = 0.16f) else LrRecessedBg,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(0.8.dp, if (isSelected) SpectrumBlue else LrDividerColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedBackend = backend
+                                endpointUrl = backend.defaultEndpoint
+                                modelId = backend.defaultModel
+                            }
+                    ) {
                         Text(
-                            if (selectedBackend == com.cleanlr.engine.GenerativeAiBackend.CUSTOM_GPU_SERVER) "Bearer Token (Optional)" else "API Key",
-                            color = Color(0xFF9A9AA2),
-                            fontSize = 11.sp
+                            text = backend.displayName,
+                            color = SpectrumTextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                         )
-                    },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = SpectrumBlue,
-                        unfocusedBorderColor = Color(0xFF44444A)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Seamless Poisson Blending", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text("Preserves 100% original pixels outside mask", color = Color(0xFF9A9AA2), fontSize = 10.sp)
                     }
-                    Switch(
-                        checked = usePoisson,
-                        onCheckedChange = { usePoisson = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SpectrumBlue)
-                    )
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(
-                        currentConfig.copy(
-                            backend = selectedBackend,
-                            apiKey = apiKey,
-                            endpointUrl = endpointUrl,
-                            modelId = modelId,
-                            usePoissonBlending = usePoisson
-                        )
+
+            OutlinedTextField(
+                value = endpointUrl,
+                onValueChange = { endpointUrl = it },
+                label = { Text("Endpoint URL", fontSize = 11.sp) },
+                singleLine = true,
+                colors = spectrumTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = modelId,
+                onValueChange = { modelId = it },
+                label = { Text("Model (FLUX.1-Fill-dev / BrushNet)", fontSize = 11.sp) },
+                singleLine = true,
+                colors = spectrumTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                label = {
+                    Text(
+                        if (selectedBackend == com.cleanlr.engine.GenerativeAiBackend.CUSTOM_GPU_SERVER) "Bearer Token (Optional)" else "API Key",
+                        fontSize = 11.sp
                     )
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue)
+                singleLine = true,
+                colors = spectrumTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Save & Connect", color = Color.White)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color(0xFF9A9AA2))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Seamless Poisson Blending", color = SpectrumTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("Preserves 100% original pixels outside mask", color = SpectrumTextSecondary, fontSize = 11.sp)
+                }
+                SpectrumSwitch(
+                    checked = usePoisson,
+                    onCheckedChange = { usePoisson = it }
+                )
             }
         }
-    )
+    }
 }
 
 /**
@@ -4718,17 +4618,15 @@ internal fun EditorHelpDialog(
         "Your Profile" -> "Local Non-Destructive Darkroom\nActive Photo: ${photoExif?.fileName ?: "Photo"}\nDimensions: ${photoExif?.width ?: 0} × ${photoExif?.height ?: 0}\nSaved Versions: $versionCount\nAll recipes, masks, and exports stay on-device."
         else -> "Gestures:\n• Tap photo: toggle Clean Screen\n• Long-press photo: Before / After Original\n• Double-tap photo: cycle Fit / 100% / Detail zoom\n• Long-press Undo: open interactive History steps\n• Drag with 2 fingers in Detail: preview Sharpening Mask"
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SpectrumSurface,
-        title = { Text(topic, color = SpectrumTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
-        text = { Text(message, color = SpectrumTextSecondary, fontSize = 13.sp, lineHeight = 19.sp) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Got it", color = SpectrumBlue, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    )
+    SpectrumModalDialog(
+        title = topic,
+        onDismiss = onDismiss,
+        dismissLabel = null,
+        confirmLabel = "Got it",
+        onConfirm = onDismiss
+    ) {
+        Text(message, color = SpectrumTextSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+    }
 }
 
 @Composable
@@ -4775,6 +4673,7 @@ private fun PortraitLoupeCanvasHost(
     val infoOverlayMode by viewModel.infoOverlayMode.collectAsState()
     val isHistogramVisible by viewModel.isHistogramVisible.collectAsState()
     val isZoomLocked by viewModel.isZoomLocked.collectAsState()
+    val doubleTapZoomMode by viewModel.doubleTapZoomMode.collectAsState()
 
     LoupeCanvas(
         bitmap = bitmap,
@@ -4815,6 +4714,7 @@ private fun PortraitLoupeCanvasHost(
         isHistogramVisible = isHistogramVisible,
         onHistogramHudClick = { viewModel.toggleInfoOverlay() },
         isZoomLocked = isZoomLocked,
+        doubleTapZoomMode = doubleTapZoomMode,
         aspectRatioGuide = aspectRatioGuide,
         isCropActive = (selectedMobileTool == "Crop" || isCropActive),
         isExpandEnabled = recipe.crop.isExpandEnabled,
@@ -4984,46 +4884,27 @@ private fun EditorPresetsHost(
     )
 
     saveToGroupTarget?.let { targetGroup ->
-        AlertDialog(
-            onDismissRequest = { saveToGroupTarget = null },
-            title = {
-                Text("Save Preset to \"$targetGroup\"", color = SpectrumTextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                OutlinedTextField(
-                    value = saveToGroupPresetName,
-                    onValueChange = { saveToGroupPresetName = it },
-                    placeholder = { Text("Preset name", color = SpectrumTextSecondary) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = SpectrumTextPrimary,
-                        unfocusedTextColor = SpectrumTextPrimary,
-                        focusedBorderColor = SpectrumBlue,
-                        unfocusedBorderColor = SpectrumBorder
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (saveToGroupPresetName.isNotBlank()) {
-                            viewModel.saveCustomPreset(saveToGroupPresetName.trim(), targetGroup)
-                            saveToGroupTarget = null
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue)
-                ) {
-                    Text("Save", color = Color.White)
+        SpectrumModalDialog(
+            title = "Save Preset to \"$targetGroup\"",
+            onDismiss = { saveToGroupTarget = null },
+            confirmLabel = "Save",
+            confirmEnabled = saveToGroupPresetName.isNotBlank(),
+            onConfirm = {
+                if (saveToGroupPresetName.isNotBlank()) {
+                    viewModel.saveCustomPreset(saveToGroupPresetName.trim(), targetGroup)
+                    saveToGroupTarget = null
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { saveToGroupTarget = null }) {
-                    Text("Cancel", color = SpectrumTextSecondary)
-                }
-            },
-            containerColor = SpectrumSurface
-        )
+            }
+        ) {
+            OutlinedTextField(
+                value = saveToGroupPresetName,
+                onValueChange = { saveToGroupPresetName = it },
+                placeholder = { Text("Preset name", color = SpectrumTextSecondary) },
+                singleLine = true,
+                colors = spectrumTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -5054,6 +4935,12 @@ private fun EditorProfilesHost(
                 ProfilePreviewEngine.applyProfileLookToRecipe(prof, current, customProfiles)
             }
         },
+        profileAmount = recipe.profileAmount,
+        onProfileAmountChange = { amt ->
+            viewModel.updateRecipe { current -> current.copy(profileAmount = amt) }
+        },
+        onProfileAmountStart = { viewModel.onSliderTouchStart() },
+        onProfileAmountEnd = { viewModel.onSliderTouchEnd("Profile Amount") },
         favoriteProfileIds = favoriteProfileIds,
         onToggleFavorite = { viewModel.toggleFavoriteProfile(it) },
         customProfiles = customProfiles,
@@ -5333,89 +5220,64 @@ internal fun CustomAspectRatioDialog(
     val hVal = heightInput.trim().toFloatOrNull()
     val isValid = wVal != null && hVal != null && wVal > 0f && hVal > 0f
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text("Custom Aspect Ratio", color = SpectrumTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Enter Width : Height (e.g. 2.39:1 or 16:10)", color = SpectrumTextSecondary, fontSize = 12.sp)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = widthInput,
-                        onValueChange = { widthInput = it },
-                        label = { Text("Width", fontSize = 11.sp) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = SpectrumTextPrimary,
-                            unfocusedTextColor = SpectrumTextPrimary,
-                            focusedBorderColor = SpectrumBlue,
-                            unfocusedBorderColor = SpectrumBorder
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(":", color = SpectrumTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(
-                        value = heightInput,
-                        onValueChange = { heightInput = it },
-                        label = { Text("Height", fontSize = 11.sp) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = SpectrumTextPrimary,
-                            unfocusedTextColor = SpectrumTextPrimary,
-                            focusedBorderColor = SpectrumBlue,
-                            unfocusedBorderColor = SpectrumBorder
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("2.39" to "1", "16" to "10", "21" to "9", "2" to "1").forEach { (w, h) ->
-                        Surface(
-                            color = SpectrumElevated,
-                            shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, SpectrumInnerBorder),
-                            modifier = Modifier.clickable {
-                                widthInput = w
-                                heightInput = h
-                            }
-                        ) {
-                            Text(
-                                text = "$w:$h",
-                                color = SpectrumTextPrimary,
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
+    SpectrumModalDialog(
+        title = "Custom Aspect Ratio",
+        subtitle = "Enter Width : Height (e.g. 2.39:1 or 16:10)",
+        onDismiss = onDismiss,
+        confirmLabel = "Apply",
+        confirmEnabled = isValid,
+        onConfirm = {
+            if (isValid) {
+                onConfirm("${widthInput.trim()}:${heightInput.trim()}")
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (isValid) {
-                        onConfirm("${widthInput.trim()}:${heightInput.trim()}")
-                    }
-                },
-                enabled = isValid,
-                colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue)
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Apply", color = Color.White)
+                OutlinedTextField(
+                    value = widthInput,
+                    onValueChange = { widthInput = it },
+                    label = { Text("Width", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = spectrumTextFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                Text(":", color = SpectrumTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = heightInput,
+                    onValueChange = { heightInput = it },
+                    label = { Text("Height", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = spectrumTextFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = SpectrumTextSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("2.39" to "1", "16" to "10", "21" to "9", "2" to "1").forEach { (w, h) ->
+                    Surface(
+                        color = LrRecessedBg,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(0.8.dp, LrDividerColor),
+                        modifier = Modifier.clickable {
+                            widthInput = w
+                            heightInput = h
+                        }
+                    ) {
+                        Text(
+                            text = "$w:$h",
+                            color = SpectrumTextPrimary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
+                }
             }
-        },
-        containerColor = SpectrumSurface
-    )
+        }
+    }
 }
 
 @Composable
@@ -5481,7 +5343,7 @@ internal fun WhiteBalancePresetHeaderRow(
             DropdownMenu(
                 expanded = showWbMenu,
                 onDismissRequest = { showWbMenu = false },
-                modifier = Modifier.background(SpectrumElevated)
+                modifier = Modifier.spectrumMenuSurface()
             ) {
                 listOf(
                     Triple("As Shot", 5500f, 0f),

@@ -60,6 +60,7 @@ import com.cleanlr.storage.LibraryAlbum
 import com.cleanlr.storage.LibraryFolder
 import com.cleanlr.storage.LocalDocumentStore
 import com.cleanlr.storage.VirtualCopyRecord
+import com.cleanlr.ui.components.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,6 +126,16 @@ fun LightroomLibraryScreen(
     var catalogVersion by remember { mutableIntStateOf(0) }
 
     val docStore = remember { LocalDocumentStore(context) }
+    val libPrefs = remember { context.getSharedPreferences("cleanlr_library_prefs", Context.MODE_PRIVATE) }
+
+    LaunchedEffect(Unit) {
+        val maxGb = libPrefs.getInt("max_cache_limit_gb", 4)
+        if (maxGb > 0) {
+            withContext(Dispatchers.IO) {
+                docStore.enforceCacheLimitBytes(maxGb.toLong() * 1024L * 1024L * 1024L)
+            }
+        }
+    }
 
     // Albums, Folders, Virtual Copies & Dialogs State
     var folders by remember(catalogVersion) { mutableStateOf(docStore.loadFolders()) }
@@ -335,10 +346,17 @@ fun LightroomLibraryScreen(
         val nowMs = System.currentTimeMillis()
         val recentCutoffMs = nowMs - 7L * 24L * 3600L * 1000L
 
+        val autoAddScreenshots = libPrefs.getBoolean("auto_add_screenshots", false)
+        val autoAddCamera = libPrefs.getBoolean("auto_add_camera", true)
+
         val filteredAssets = photos.filter { photo ->
             if (albumUriSet != null && photo.uriString !in albumUriSet) return@filter false
 
             if (workspace == LightroomWorkspace.LIGHTROOM && activeAlbum == null) {
+                val isShot = photo.fileName.contains("screenshot", true)
+                val isCam = photo.fileName.contains("IMG", true) || photo.fileName.contains("LR_CAP", true) || photo.fileName.contains("PXL", true)
+                if (!autoAddScreenshots && isShot) return@filter false
+                if (!autoAddCamera && isCam && !photo.isRaw && docStore.loadRecipeDirect(LocalDocumentStore.recipeKeyForUri(photo.uriString)) == null) return@filter false
                 when (collection) {
                     "Recently added" -> if (photo.dateTaken < recentCutoffMs) return@filter false
                     "Edited" -> {
@@ -426,9 +444,10 @@ fun LightroomLibraryScreen(
         gesturesEnabled = true,
         drawerContent = {
             ModalDrawerSheet(
-                drawerContainerColor = Color(0xFF1E1E1E),
+                drawerContainerColor = LrSheetBg,
                 drawerContentColor = Color.White,
-                modifier = Modifier.width(310.dp)
+                drawerShape = RoundedCornerShape(0.dp),
+                modifier = Modifier.width(304.dp)
             ) {
                 LibraryNavigationDrawerContent(
                     onCloseDrawer = { coroutineScope.launch { drawerState.close() } },
@@ -615,7 +634,8 @@ fun LightroomLibraryScreen(
                             }
                             DropdownMenu(
                                 expanded = showCollectionMenu,
-                                onDismissRequest = { showCollectionMenu = false }
+                                onDismissRequest = { showCollectionMenu = false },
+                                modifier = Modifier.spectrumMenuSurface()
                             ) {
                                 if (workspace == LightroomWorkspace.GALLERY) {
                                     listOf("Photos on device", "Camera", "Screenshots", "WhatsApp").forEach { item ->
@@ -745,7 +765,8 @@ fun LightroomLibraryScreen(
                             }
                             DropdownMenu(
                                 expanded = showFilterMenu,
-                                onDismissRequest = { showFilterMenu = false }
+                                onDismissRequest = { showFilterMenu = false },
+                                modifier = Modifier.spectrumMenuSurface()
                             ) {
                                 listOf("All", "RAW Only", "Edited", "Picked", "Rejected", "3+ Stars").forEach { mode ->
                                     DropdownMenuItem(
@@ -776,7 +797,8 @@ fun LightroomLibraryScreen(
                             }
                             DropdownMenu(
                                 expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false }
+                                onDismissRequest = { showSortMenu = false },
+                                modifier = Modifier.spectrumMenuSurface()
                             ) {
                                 listOf("Newest" to "Capture Date (Newest)", "Oldest" to "Capture Date (Oldest)", "Name" to "File Name (A-Z)").forEach { (key, label) ->
                                     DropdownMenuItem(
@@ -1104,17 +1126,10 @@ fun LightroomLibraryScreen(
     if (showViewOptionsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showViewOptionsSheet = false },
-            containerColor = Color(0xFF222222),
+            containerColor = LrSheetBg,
             contentColor = Color.White,
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(vertical = 10.dp)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF555555))
-                )
-            }
+            shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+            dragHandle = { SpectrumSheetDragHandle() }
         ) {
             Column(
                 modifier = Modifier
@@ -1221,13 +1236,9 @@ fun LightroomLibraryScreen(
                     Icon(painter = painterResource(R.drawable.ic_lr_grid_segmentation), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(16.dp))
                     Text("Grid segmentation", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Switch(
+                    SpectrumSwitch(
                         checked = isGridSegmented,
-                        onCheckedChange = { isGridSegmented = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFF1686FF)
-                        )
+                        onCheckedChange = { isGridSegmented = it }
                     )
                 }
                 Row(
@@ -1284,8 +1295,10 @@ fun LightroomLibraryScreen(
     actionSheetItem?.let { item ->
         ModalBottomSheet(
             onDismissRequest = { actionSheetItem = null },
-            containerColor = Color(0xFF222224),
-            contentColor = Color.White
+            containerColor = LrSheetBg,
+            contentColor = Color.White,
+            shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+            dragHandle = { SpectrumSheetDragHandle() }
         ) {
             Column(
                 modifier = Modifier
@@ -1600,7 +1613,7 @@ private fun LibraryNavigationDrawerContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF1E1E1E))
+            .background(LrSheetBg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())

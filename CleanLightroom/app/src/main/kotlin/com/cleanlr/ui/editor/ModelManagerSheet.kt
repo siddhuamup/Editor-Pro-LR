@@ -22,6 +22,7 @@ import com.cleanlr.ai.ModelRuntimeState
 import com.cleanlr.ai.ModelStatus
 import com.cleanlr.ai.SequentialOnnxRunner
 import com.cleanlr.ai.StorageSummary
+import com.cleanlr.ui.components.*
 import com.cleanlr.ui.theme.SpectrumBlue
 
 /**
@@ -54,7 +55,10 @@ fun ModelManagerBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF18181B)
+        containerColor = LrSheetBg,
+        contentColor = Color.White,
+        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+        dragHandle = { SpectrumSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier

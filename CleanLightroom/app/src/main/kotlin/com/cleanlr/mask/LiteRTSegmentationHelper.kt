@@ -368,26 +368,108 @@ object LiteRTSegmentationHelper {
             }
         }
 
-        // Pass 3: Soft edge-preserving 4-neighbor refinement
-        val smoothed = outAlpha.copyOf()
-        for (y in 1 until outHeight - 1) {
-            val row = y * outWidth
-            for (x in 1 until outWidth - 1) {
-                val idx = row + x
-                val c0 = lumas[idx]
-                var acc = outAlpha[idx]
-                var wSum = 1.0f
-                val nbs = intArrayOf(idx - 1, idx + 1, idx - outWidth, idx + outWidth)
-                for (nb in nbs) {
-                    val dl = abs(lumas[nb] - c0)
-                    val w = exp(-dl * 14f) * 0.35f
-                    acc += outAlpha[nb] * w
-                    wSum += w
+        // Pass 3: Fast Grayscale Guided Filter edge refinement (snaps blurry borders onto sharp foliage/roof edges)
+        fastGuidedFilter(
+            guideLuma = lumas,
+            srcMask = outAlpha,
+            width = outWidth,
+            height = outHeight,
+            radius = 4,
+            eps = 0.0045f
+        )
+    }
+
+    /**
+     * Separable O(N) Box-Sum Mean Filter used by [fastGuidedFilter].
+     */
+    private fun boxMean(src: FloatArray, width: Int, height: Int, radius: Int): FloatArray {
+        val total = width * height
+        if (total == 0 || radius <= 0) return src.copyOf()
+        val horiz = FloatArray(total)
+        val out = FloatArray(total)
+
+        for (y in 0 until height) {
+            val row = y * width
+            var sum = 0f
+            var count = 0
+            val initEnd = minOf(radius, width - 1)
+            for (x in 0..initEnd) {
+                sum += src[row + x]
+                count++
+            }
+            for (x in 0 until width) {
+                if (x + radius < width && x > 0) {
+                    sum += src[row + x + radius]
+                    count++
                 }
-                smoothed[idx] = (acc / wSum).coerceIn(0f, 1f)
+                if (x - radius - 1 >= 0) {
+                    sum -= src[row + x - radius - 1]
+                    count--
+                }
+                horiz[row + x] = sum / count.coerceAtLeast(1)
             }
         }
-        smoothed
+
+        for (x in 0 until width) {
+            var sum = 0f
+            var count = 0
+            val initEnd = minOf(radius, height - 1)
+            for (y in 0..initEnd) {
+                sum += horiz[y * width + x]
+                count++
+            }
+            for (y in 0 until height) {
+                if (y + radius < height && y > 0) {
+                    sum += horiz[(y + radius) * width + x]
+                    count++
+                }
+                if (y - radius - 1 >= 0) {
+                    sum -= horiz[(y - radius - 1) * width + x]
+                    count--
+                }
+                out[y * width + x] = sum / count.coerceAtLeast(1)
+            }
+        }
+        return out
+    }
+
+    /**
+     * O(N) Grayscale Guided Filter (He et al.) aligning soft mask edges to fine image structures
+     * such as tree branches, leaves, wires, and fog horizons.
+     */
+    fun fastGuidedFilter(
+        guideLuma: FloatArray,
+        srcMask: FloatArray,
+        width: Int,
+        height: Int,
+        radius: Int = 5,
+        eps: Float = 0.004f
+    ): FloatArray {
+        val total = width * height
+        if (total <= 0 || guideLuma.size != total || srcMask.size != total) return srcMask.copyOf()
+        val meanI = boxMean(guideLuma, width, height, radius)
+        val meanP = boxMean(srcMask, width, height, radius)
+
+        val ii = FloatArray(total) { i -> guideLuma[i] * guideLuma[i] }
+        val ip = FloatArray(total) { i -> guideLuma[i] * srcMask[i] }
+        val meanII = boxMean(ii, width, height, radius)
+        val meanIP = boxMean(ip, width, height, radius)
+
+        val a = FloatArray(total)
+        val b = FloatArray(total)
+        for (i in 0 until total) {
+            val varI = (meanII[i] - meanI[i] * meanI[i]).coerceAtLeast(0f)
+            val covIP = meanIP[i] - meanI[i] * meanP[i]
+            val ai = covIP / (varI + eps)
+            a[i] = ai
+            b[i] = meanP[i] - ai * meanI[i]
+        }
+
+        val meanA = boxMean(a, width, height, radius)
+        val meanB = boxMean(b, width, height, radius)
+        return FloatArray(total) { i ->
+            (meanA[i] * guideLuma[i] + meanB[i]).coerceIn(0f, 1f)
+        }
     }
 
     private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {

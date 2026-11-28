@@ -33,6 +33,10 @@ uniform vec4 uPointColorSrc[4];   // (hue [0..1], sat [0..1], lum [0..1], range 
 uniform vec3 uPointColorShift[4]; // (dHue [-100..100], dSat [-100..100], dLum [-100..100])
 uniform int uPointColorVisualize;
 uniform float uLocalHueShift;     // Local Hue shift in degrees (-180..+180 / 0..360)
+uniform mat3 uProfileColorMat;    // Creative Profile 3x3 sRGB matrix
+uniform vec3 uProfileOffset;      // Creative Profile additive offset in [0..1] sRGB
+uniform float uProfileAmount;     // Creative Profile intensity (0.0 .. 2.0, default 1.0)
+uniform int uProfileMono;         // 1 if active creative profile is Monochrome/B&W
 
 out vec4 fragColor;
 
@@ -244,8 +248,16 @@ void main() {
         s = s * clamp(maxPcWeight * 1.35, 0.0, 1.0);
     }
 
-    // Convert back from HSL to sRGB, then back to Linear ProPhoto (Tips 225 & 226)
+    // Convert back from HSL to sRGB, then apply Creative Profile & Amount (0..200%) before Linear ProPhoto
     vec3 editedSrgb = hslToRgb(vec3(h, s, l));
+    if (uProfileAmount > 0.001) {
+        vec3 profiledSrgb = clamp(uProfileColorMat * editedSrgb + uProfileOffset, 0.0, 1.0);
+        if (uProfileMono == 1 && uProfileAmount < 1.0) {
+            editedSrgb = mix(editedSrgb, profiledSrgb, uProfileAmount);
+        } else {
+            editedSrgb = clamp(mix(editedSrgb, profiledSrgb, clamp(uProfileAmount, 0.0, 2.0)), 0.0, 1.0);
+        }
+    }
     col = max(M_sRGB2proPhoto * srgb2lin(editedSrgb), vec3(0.0));
 
     // 4. Color Grading (4-Way Wheels: Shadows, Midtones, Highlights, Global)

@@ -474,6 +474,35 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         }
     }
 
+    /**
+     * Trims oldest cached temporary files and retouched plates if total cache exceeds [maxBytes].
+     */
+    fun enforceCacheLimitBytes(maxBytes: Long): Long {
+        val ctx = context ?: return 0L
+        if (maxBytes <= 0L) return getDiskCacheSizeBytes()
+        var current = getDiskCacheSizeBytes()
+        if (current <= maxBytes) return current
+
+        val candidates = mutableListOf<java.io.File>()
+        fun collectFiles(dir: java.io.File) {
+            if (!dir.exists()) return
+            dir.listFiles()?.forEach { f ->
+                if (f.isDirectory) collectFiles(f) else candidates.add(f)
+            }
+        }
+        collectFiles(ctx.cacheDir)
+        collectFiles(java.io.File(ctx.filesDir, "retouched"))
+        candidates.sortBy { it.lastModified() }
+        for (f in candidates) {
+            if (current <= maxBytes) break
+            val len = f.length()
+            if (f.delete()) {
+                current = (current - len).coerceAtLeast(0L)
+            }
+        }
+        return current
+    }
+
     fun hasRecipe(assetId: String): Boolean {
         val targetKey = resolveTargetRecipeKey(assetId)
         return storage.containsKey(targetKey)

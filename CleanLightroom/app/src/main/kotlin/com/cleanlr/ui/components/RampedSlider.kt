@@ -590,55 +590,31 @@ fun RampedSlider(
 
     // ── Tip 46: Direct Numeric Input Dialog ──
     if (showNumericInputDialog) {
-        AlertDialog(
-            onDismissRequest = { showNumericInputDialog = false },
-            title = {
-                Text(
-                    text = label,
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Range: ${String.format(Locale.US, formatPattern, minVal)} to ${String.format(Locale.US, formatPattern, maxVal)}${if (effectiveUnit.isNotEmpty()) " $effectiveUnit" else ""}",
-                        color = SpectrumTextSecondary,
-                        fontSize = 12.sp
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = numericInputText,
-                        onValueChange = { numericInputText = it },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                val parsed = numericInputText.toFloatOrNull()
-                                if (parsed != null) {
-                                    onValueChangeStart()
-                                    onValueChange(parsed.coerceIn(minVal, maxVal))
-                                    onValueChangeEnd()
-                                }
-                                showNumericInputDialog = false
-                            }
-                        ),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = SpectrumBlue,
-                            unfocusedBorderColor = Color(0xFF404040)
-                        )
-                    )
+        SpectrumModalDialog(
+            title = label,
+            subtitle = "Range: ${String.format(Locale.US, formatPattern, minVal)} to ${String.format(Locale.US, formatPattern, maxVal)}${if (effectiveUnit.isNotEmpty()) " $effectiveUnit" else ""}",
+            onDismiss = { showNumericInputDialog = false },
+            confirmLabel = "Apply",
+            onConfirm = {
+                val parsed = numericInputText.toFloatOrNull()
+                if (parsed != null) {
+                    onValueChangeStart()
+                    onValueChange(parsed.coerceIn(minVal, maxVal))
+                    onValueChangeEnd()
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
+                showNumericInputDialog = false
+            }
+        ) {
+            OutlinedTextField(
+                value = numericInputText,
+                onValueChange = { numericInputText = it },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
                         val parsed = numericInputText.toFloatOrNull()
                         if (parsed != null) {
                             onValueChangeStart()
@@ -647,17 +623,11 @@ fun RampedSlider(
                         }
                         showNumericInputDialog = false
                     }
-                ) {
-                    Text("OK", color = SpectrumBlue)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showNumericInputDialog = false }) {
-                    Text("Cancel", color = Color(0xFF909090))
-                }
-            },
-            containerColor = Color(0xFF1E1E1E)
-        )
+                ),
+                colors = spectrumTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

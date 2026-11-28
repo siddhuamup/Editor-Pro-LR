@@ -305,13 +305,19 @@ object MediaStoreWriter {
         return Bitmap.createBitmap(dst, w, h, Bitmap.Config.ARGB_8888)
     }
 
+    private fun srgbToLinear16(c8: Int): Int {
+        val c = (c8 and 0xFF) / 255.0
+        val lin = if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+        return (lin * 65535.0).toInt().coerceIn(0, 65535)
+    }
+
     /**
-     * Baseline Little-Endian Uncompressed 32-bit RGBA TIFF Encoder.
-     * When [includeDngTags] is true, embeds Baseline DNG TIFF-EP IFD0 tags:
-     * - 254 NewSubfileType = 0
-     * - 50706 DNGVersion = [1, 4, 0, 0]
-     * - 50707 DNGBackwardVersion = [1, 4, 0, 0]
-     * - 50708 UniqueCameraModel = NUL-terminated ASCII model name
+     * Baseline Little-Endian TIFF / 16-bit LinearRaw DNG Encoder.
+     * - When [includeDngTags] is false: writes uncompressed 32-bit 8-bit/channel RGBA TIFF.
+     * - When [includeDngTags] is true: writes a genuine 16-bit LinearRaw DNG (DNG v1.4 spec)
+     *   with linearized 16-bit RGB channels, PhotometricInterpretation = 34892 (LinearRaw),
+     *   DNGVersion, DNGBackwardVersion, UniqueCameraModel, ColorMatrix1 (D65),
+     *   AsShotNeutral, and CalibrationIlluminant1 = 21 (D65).
      */
     private fun writeUncompressedTiff(
         bitmap: Bitmap,
@@ -321,24 +327,122 @@ object MediaStoreWriter {
     ) {
         val w = bitmap.width
         val h = bitmap.height
+        val ifdOffset = 8
+
+        if (includeDngTags) {
+            val rowBytes = w * 6 // 3 channels * 16 bits
+            val stripByteCount = rowBytes * h
+            val entryCount = 17
+            val nextIfdOffsetPos = ifdOffset + 2 + entryCount * 12
+            val bitsPerSampleOffset = nextIfdOffsetPos + 4 // 3 * SHORT = 6 bytes
+
+            val cleanModel = cameraModel.trim().let { raw ->
+                when {
+                    raw.isBlank() -> "CleanLightroom Mobile"
+                    raw.length < 4 -> "CleanLightroom $raw"
+                    else -> raw
+                }
+            }
+            val modelBytes = (cleanModel + "\u0000").toByteArray(Charsets.US_ASCII)
+            val paddedModelBytes = if (modelBytes.size % 2 == 0) modelBytes else modelBytes + byteArrayOf(0)
+            val uniqueCameraModelOffset = bitsPerSampleOffset + 6
+            val colorMatrix1Offset = uniqueCameraModelOffset + paddedModelBytes.size // 9 * SRATIONAL (8 bytes) = 72 bytes
+            val asShotNeutralOffset = colorMatrix1Offset + 72 // 3 * RATIONAL (8 bytes) = 24 bytes
+            val pixelDataOffset = asShotNeutralOffset + 24
+
+            val header = java.nio.ByteBuffer.allocate(pixelDataOffset).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            header.put(0x49.toByte()); header.put(0x49.toByte()) // "II" little endian
+            header.putShort(42)
+            header.putInt(ifdOffset)
+            header.putShort(entryCount.toShort())
+
+            fun putTag(tag: Int, type: Int, count: Int, valueOrOffset: Int) {
+                header.putShort(tag.toShort())
+                header.putShort(type.toShort())
+                header.putInt(count)
+                header.putInt(valueOrOffset)
+            }
+
+            fun putByte4InlineTag(tag: Int, b0: Int, b1: Int, b2: Int, b3: Int) {
+                header.putShort(tag.toShort())
+                header.putShort(1.toShort()) // BYTE
+                header.putInt(4)
+                header.put(b0.toByte())
+                header.put(b1.toByte())
+                header.put(b2.toByte())
+                header.put(b3.toByte())
+            }
+
+            // Strictly ascending IFD0 tags per TIFF/EP & Adobe DNG 1.4 spec
+            putTag(254, 4, 1, 0)                                     // NewSubfileType = Full-res
+            putTag(256, 4, 1, w)                                     // ImageWidth
+            putTag(257, 4, 1, h)                                     // ImageLength
+            putTag(258, 3, 3, bitsPerSampleOffset)                   // BitsPerSample = [16, 16, 16]
+            putTag(259, 3, 1, 1)                                     // Compression = None
+            putTag(262, 3, 1, 34892)                                 // PhotometricInterpretation = LinearRaw
+            putTag(273, 4, 1, pixelDataOffset)                       // StripOffsets
+            putTag(277, 3, 1, 3)                                     // SamplesPerPixel = 3 (RGB LinearRaw)
+            putTag(278, 4, 1, h)                                     // RowsPerStrip
+            putTag(279, 4, 1, stripByteCount)                        // StripByteCounts
+            putTag(284, 3, 1, 1)                                     // PlanarConfiguration = Chunky
+            putByte4InlineTag(50706, 1, 4, 0, 0)                     // DNGVersion = [1, 4, 0, 0]
+            putByte4InlineTag(50707, 1, 4, 0, 0)                     // DNGBackwardVersion = [1, 4, 0, 0]
+            putTag(50708, 2, modelBytes.size, uniqueCameraModelOffset) // UniqueCameraModel
+            putTag(50721, 10, 9, colorMatrix1Offset)                 // ColorMatrix1 (SRATIONAL x 9)
+            putTag(50728, 5, 3, asShotNeutralOffset)                 // AsShotNeutral (RATIONAL x 3)
+            putTag(50778, 3, 1, 21)                                  // CalibrationIlluminant1 = D65 (21)
+            header.putInt(0)                                         // Next IFD = 0
+
+            // BitsPerSample [16, 16, 16]
+            repeat(3) { header.putShort(16) }
+            // UniqueCameraModel
+            header.put(paddedModelBytes)
+            // ColorMatrix1: Standard CIE XYZ D65 -> Linear sRGB matrix (scaled by 10000)
+            val d65XyzToSrgb = intArrayOf(
+                32406, -15372, -4986,
+                -9689, 18758, 415,
+                557, -2040, 10570
+            )
+            for (v in d65XyzToSrgb) {
+                header.putInt(v)
+                header.putInt(10000)
+            }
+            // AsShotNeutral = [1/1, 1/1, 1/1]
+            repeat(3) {
+                header.putInt(1)
+                header.putInt(1)
+            }
+            outStream.write(header.array())
+
+            val pixels = IntArray(w)
+            val rowBuf = ByteArray(rowBytes)
+            for (y in 0 until h) {
+                bitmap.getPixels(pixels, 0, w, 0, y, w, 1)
+                for (x in 0 until w) {
+                    val p = pixels[x]
+                    val r16 = srgbToLinear16(p shr 16)
+                    val g16 = srgbToLinear16(p shr 8)
+                    val b16 = srgbToLinear16(p)
+                    val off = x * 6
+                    rowBuf[off] = (r16 and 0xFF).toByte()
+                    rowBuf[off + 1] = ((r16 shr 8) and 0xFF).toByte()
+                    rowBuf[off + 2] = (g16 and 0xFF).toByte()
+                    rowBuf[off + 3] = ((g16 shr 8) and 0xFF).toByte()
+                    rowBuf[off + 4] = (b16 and 0xFF).toByte()
+                    rowBuf[off + 5] = ((b16 shr 8) and 0xFF).toByte()
+                }
+                outStream.write(rowBuf)
+            }
+            outStream.flush()
+            return
+        }
+
         val rowBytes = w * 4
         val stripByteCount = rowBytes * h
-        val ifdOffset = 8
-        val entryCount = if (includeDngTags) 15 else 11
+        val entryCount = 11
         val nextIfdOffsetPos = ifdOffset + 2 + entryCount * 12
         val bitsPerSampleOffset = nextIfdOffsetPos + 4
-
-        val cleanModel = cameraModel.trim().let { raw ->
-            when {
-                raw.isBlank() -> "CleanLightroom Mobile"
-                raw.length < 4 -> "CleanLightroom $raw"
-                else -> raw
-            }
-        }
-        val modelBytes = (cleanModel + "\u0000").toByteArray(Charsets.US_ASCII)
-        val paddedModelBytes = if (modelBytes.size % 2 == 0) modelBytes else modelBytes + byteArrayOf(0)
-        val uniqueCameraModelOffset = bitsPerSampleOffset + 8
-        val pixelDataOffset = uniqueCameraModelOffset + if (includeDngTags) paddedModelBytes.size else 0
+        val pixelDataOffset = bitsPerSampleOffset + 8
 
         val header = java.nio.ByteBuffer.allocate(pixelDataOffset).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         header.put(0x49.toByte()); header.put(0x49.toByte()) // "II" little endian
@@ -353,20 +457,6 @@ object MediaStoreWriter {
             header.putInt(valueOrOffset)
         }
 
-        fun putByte4InlineTag(tag: Int, b0: Int, b1: Int, b2: Int, b3: Int) {
-            header.putShort(tag.toShort())
-            header.putShort(1.toShort()) // BYTE
-            header.putInt(4)
-            header.put(b0.toByte())
-            header.put(b1.toByte())
-            header.put(b2.toByte())
-            header.put(b3.toByte())
-        }
-
-        // IFD0 tags MUST be in strictly ascending numerical tag order
-        if (includeDngTags) {
-            putTag(254, 4, 1, 0)                // NewSubfileType = Full-resolution image
-        }
         putTag(256, 4, 1, w)                    // ImageWidth
         putTag(257, 4, 1, h)                    // ImageLength
         putTag(258, 3, 4, bitsPerSampleOffset)  // BitsPerSample [8,8,8,8]
@@ -378,16 +468,8 @@ object MediaStoreWriter {
         putTag(279, 4, 1, stripByteCount)       // StripByteCounts
         putTag(284, 3, 1, 1)                    // PlanarConfiguration = Chunky
         putTag(338, 3, 1, 2)                    // ExtraSamples = Unassociated Alpha
-        if (includeDngTags) {
-            putByte4InlineTag(50706, 1, 4, 0, 0)                // DNGVersion = [1, 4, 0, 0]
-            putByte4InlineTag(50707, 1, 4, 0, 0)                // DNGBackwardVersion = [1, 4, 0, 0]
-            putTag(50708, 2, modelBytes.size, uniqueCameraModelOffset) // UniqueCameraModel
-        }
         header.putInt(0)                        // Next IFD = 0
         repeat(4) { header.putShort(8) }
-        if (includeDngTags) {
-            header.put(paddedModelBytes)
-        }
         outStream.write(header.array())
 
         val pixels = IntArray(w)
