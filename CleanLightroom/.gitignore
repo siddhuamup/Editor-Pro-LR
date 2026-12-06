@@ -16,6 +16,14 @@ app/src/main/assets/models/*.bin
 app/src/main/assets/models/*.safetensors
 scripts/.model_cache/
 
+# Hosted on-demand AI weights (uploaded separately to GitHub Releases / Hugging Face)
+hosted_ai_models/*.onnx
+hosted_ai_models/*.ort
+hosted_ai_models/*.onnx_data
+hosted_ai_models/*.bin
+hosted_ai_models/*.safetensors
+hosted_ai_models/*.gguf
+
 # Build outputs & ad-hoc emulator captures/dumps at project root
 *.apk
 /*.png

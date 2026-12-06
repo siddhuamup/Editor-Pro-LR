@@ -154,6 +154,7 @@ data class GuidedLine(
 /**
  * Tips 401–420: Non-Destructive Crop, Expand & Geometry Adjustments
  */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class CropAdjustments(
     val left: Float = 0.0f,
@@ -169,6 +170,8 @@ data class CropAdjustments(
     val verticalPerspective: Float = 0.0f,  // -100f to +100f (Tip 413)
     val horizontalPerspective: Float = 0.0f, // -100f to +100f (Tip 413)
     val isExpandEnabled: Boolean = false,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val expandAiMode: String = "FAST_LAMA",
     val constrainCrop: Boolean = false,
     val uprightMode: String = "Off",        // "Off", "Auto", "Level", "Vertical", "Full", "Guided"
     val distortion: Float = 0.0f,           // -100f to +100f (barrel / pincushion)

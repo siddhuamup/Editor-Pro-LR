@@ -36,6 +36,9 @@ class StageOpticalLensBlur(private val context: Context) {
     private var locAlphaMatteTex = -1
     private var locDepthMapTex = -1
     private var locDecontaminatedFgTex = -1
+    private var locPrefilterTex = -1
+    private var locPassMode = -1
+    private var locTexelSize = -1
     private var locHasOpticalMaps = -1
     private var locBlurAmount = -1
     private var locFocalDepthS = -1
@@ -57,6 +60,7 @@ class StageOpticalLensBlur(private val context: Context) {
     private var hasOpticalMaps = false
     private var focalDepthS = 0.42f
     private var noiseSigma = 0.014f
+    private val prefilterPingPong = PingPongFbo()
 
     var isInitialized = false
         private set
@@ -78,6 +82,9 @@ class StageOpticalLensBlur(private val context: Context) {
         locAlphaMatteTex = GLES30.glGetUniformLocation(programId, "uAlphaMatteTex")
         locDepthMapTex = GLES30.glGetUniformLocation(programId, "uDepthMapTex")
         locDecontaminatedFgTex = GLES30.glGetUniformLocation(programId, "uDecontaminatedFgTex")
+        locPrefilterTex = GLES30.glGetUniformLocation(programId, "uPrefilterTex")
+        locPassMode = GLES30.glGetUniformLocation(programId, "uPassMode")
+        locTexelSize = GLES30.glGetUniformLocation(programId, "uTexelSize")
         locHasOpticalMaps = GLES30.glGetUniformLocation(programId, "uHasOpticalMaps")
         locBlurAmount = GLES30.glGetUniformLocation(programId, "uBlurAmount")
         locFocalDepthS = GLES30.glGetUniformLocation(programId, "uFocalDepthS")
@@ -182,8 +189,9 @@ class StageOpticalLensBlur(private val context: Context) {
         } else (focalDepthS + 0.08f).coerceIn(0.05f, 0.98f)
         val userFocal = ((rangeMin + rangeMax) * 0.5f).coerceIn(0.05f, 0.95f)
 
+        val blurNorm = (blur.amount / 100f).coerceIn(0f, 1f)
         GLES30.glUniform1i(locHasOpticalMaps, if (hasOpticalMaps) 1 else 0)
-        GLES30.glUniform1f(locBlurAmount, (blur.amount / 100f).coerceIn(0f, 1f))
+        GLES30.glUniform1f(locBlurAmount, blurNorm)
         GLES30.glUniform1f(locFocalDepthS, userFocal)
         if (locFocalRangeMin != -1) GLES30.glUniform1f(locFocalRangeMin, rangeMin)
         if (locFocalRangeMax != -1) GLES30.glUniform1f(locFocalRangeMax, rangeMax)
@@ -195,6 +203,39 @@ class StageOpticalLensBlur(private val context: Context) {
         GLES30.glUniform1i(locVisualizeDepth, if (visualizeDepth) 1 else 0)
 
         GLES30.glBindVertexArray(vaoId)
+
+        var activePrefilterTex = inputTex
+        if (!visualizeDepth && blurNorm > 0.002f) {
+            val halfW = (imageWidth / 2).coerceAtLeast(64)
+            val halfH = (imageHeight / 2).coerceAtLeast(64)
+            prefilterPingPong.ensureCapacity(halfW, halfH, preferHalfFloat = true)
+
+            // Pass 0: Half-res HDR specular bloom & foreground-isolated background prefilter
+            prefilterPingPong.bindWrite()
+            GLES30.glUniform2f(locTexelSize, 1f / halfW, 1f / halfH)
+            GLES30.glUniform1i(locPassMode, 0)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+            prefilterPingPong.swap()
+
+            // Pass 1: Half-res CoC-weighted wide bokeh spread
+            prefilterPingPong.bindWrite()
+            activePrefilterTex = prefilterPingPong.currentRead?.textureId ?: inputTex
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, activePrefilterTex)
+            if (locPrefilterTex != -1) GLES30.glUniform1i(locPrefilterTex, 5)
+            GLES30.glUniform1i(locPassMode, 1)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+            prefilterPingPong.swap()
+            activePrefilterTex = prefilterPingPong.currentRead?.textureId ?: inputTex
+        }
+
+        // Pass 2: Full-res aperture-shaped bokeh gather, partial occlusion wrap, and hair decontam composite
+        pingPong.bindWrite()
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, activePrefilterTex)
+        if (locPrefilterTex != -1) GLES30.glUniform1i(locPrefilterTex, 5)
+        GLES30.glUniform2f(locTexelSize, 1f / imageWidth.coerceAtLeast(1), 1f / imageHeight.coerceAtLeast(1))
+        GLES30.glUniform1i(locPassMode, 2)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         GLES30.glBindVertexArray(0)
 
@@ -220,6 +261,7 @@ class StageOpticalLensBlur(private val context: Context) {
     }
 
     fun release() {
+        prefilterPingPong.release()
         clearOpticalPack()
         if (programId != 0) {
             GLES30.glDeleteProgram(programId)

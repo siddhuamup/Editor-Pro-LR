@@ -21,7 +21,10 @@ uniform sampler2D uCleanPlateTex;      // Stage 1: Subject-free LaMa Clean Backg
 uniform sampler2D uAlphaMatteTex;      // Stage 1: Continuous 1024px BiRefNet Hair AlphaMatte (0..1)
 uniform sampler2D uDepthMapTex;        // Stage 2: 16-bit DepthAnythingV2 DepthMap packed in RG (GL_NEAREST)
 uniform sampler2D uDecontaminatedFgTex;// Stage 1: Foreground-color-decontaminated hair/edge plate (sRGB)
+uniform sampler2D uPrefilterTex;       // Multi-Pass Half-Res Bokeh & Specular Bloom Buffer
 
+uniform int uPassMode;                 // 0 = Half-res prefilter+bloom, 1 = Half-res wide spread, 2 = Full-res aperture composite
+uniform vec2 uTexelSize;               // 1.0 / active pass target size
 uniform int uHasOpticalMaps;           // 1 = full BiRefNet+Depth+LaMa maps loaded, 0 = ground-plane fallback
 uniform float uBlurAmount;             // 0.0..1.0 (aperture strength K)
 uniform float uFocalDepthS;            // 0.05..0.95 (focal plane depth S sampled at subject/feet)
@@ -145,10 +148,79 @@ vec3 acesHighlightRollOff(vec3 x) {
 
 void main() {
     vec2 uv = vTexCoord;
-    vec3 origLinear = texture(uOriginalTex, uv).rgb;
-
     // Align Android top-down Bitmaps (mapUv.y=0 top) with GL FBO (uv.y=1 top)
     vec2 mapUv = vec2(uv.x, 1.0 - uv.y);
+
+    // ─── MULTI-PASS STAGE A: Half-Res Background Prefilter & HDR Specular Bloom Extraction ───
+    if (uPassMode == 0) {
+        float depthZ = sampleDepth16(mapUv);
+        float coc = computeCoC(depthZ);
+        vec3 baseLin;
+        if (uHasOpticalMaps == 1) {
+            vec3 cleanSrgb = texture(uCleanPlateTex, mapUv).rgb;
+            baseLin = M_sRGB2ProPhoto * srgb2lin(cleanSrgb);
+        } else {
+            // Suppress sharp foreground bleed when optical clean plate isn't generated yet
+            float fgAlpha = sampleAlpha(mapUv);
+            vec3 acc = vec3(0.0);
+            float wSum = 0.0;
+            vec2 dirs[5];
+            dirs[0] = vec2(0.0, 0.0);
+            dirs[1] = vec2(uTexelSize.x * 2.0, 0.0);
+            dirs[2] = vec2(-uTexelSize.x * 2.0, 0.0);
+            dirs[3] = vec2(0.0, uTexelSize.y * 2.0);
+            dirs[4] = vec2(0.0, -uTexelSize.y * 2.0);
+            for (int k = 0; k < 5; k++) {
+                vec2 suv = clamp(uv + dirs[k], vec2(0.002), vec2(0.998));
+                float a = sampleAlpha(vec2(suv.x, 1.0 - suv.y));
+                float w = max(1.0 - a, 0.05) * (k == 0 ? 1.0 - fgAlpha * 0.5 : 1.0);
+                acc += texture(uOriginalTex, suv).rgb * w;
+                wSum += w;
+            }
+            baseLin = acc / max(wSum, 0.001);
+        }
+        float lum = dot(baseLin, vec3(0.2126, 0.7152, 0.0722));
+        float hdrSpecularBoost = 1.0 + uBokehBoost * pow(max(lum - 0.84, 0.0) / 0.16, 1.35) * 4.2;
+        fragColor = vec4(max(baseLin * hdrSpecularBoost, vec3(0.0)), coc);
+        return;
+    }
+
+    // ─── MULTI-PASS STAGE B: Half-Res Depth-Aware Wide Bokeh Spread ───
+    if (uPassMode == 1) {
+        vec4 centerSample = texture(uPrefilterTex, uv);
+        float centerCoC = centerSample.a;
+        if (centerCoC <= 0.0008) {
+            fragColor = centerSample;
+            return;
+        }
+        vec2 anamorphicScale = (uBokehShape == 5) ? vec2(0.62, 1.32) : vec2(1.0, 1.0);
+        vec2 screenCentered = (uv - vec2(0.5)) * vec2(uImageAspect, 1.0);
+        vec3 acc = vec3(0.0);
+        float wSum = 0.0;
+        const int SPREAD_TAPS = 16;
+        for (int i = 0; i < SPREAD_TAPS; i++) {
+            float fi = float(i) + 0.5;
+            float rNorm = sqrt(fi / float(SPREAD_TAPS));
+            float theta = fi * GOLDEN_ANGLE;
+            vec2 diskPt = vec2(cos(theta), sin(theta)) * rNorm;
+            float shapeW = apertureShapeWeight(diskPt, rNorm, screenCentered);
+            if (shapeW <= 0.01) continue;
+            vec2 offset = diskPt * anamorphicScale * centerCoC * 0.75;
+            offset.x /= max(uImageAspect, 0.25);
+            vec2 tapUv = clamp(uv + offset, vec2(0.002), vec2(0.998));
+            vec4 tapData = texture(uPrefilterTex, tapUv);
+            float depthWeight = smoothstep(0.0, max(centerCoC, 0.001), tapData.a + 0.0025);
+            float w = shapeW * mix(0.15, 1.0, depthWeight);
+            acc += tapData.rgb * w;
+            wSum += w;
+        }
+        vec3 blurred = (wSum > 0.001) ? (acc / wSum) : centerSample.rgb;
+        fragColor = vec4(blurred, centerCoC);
+        return;
+    }
+
+    // ─── MULTI-PASS STAGE C: Full-Res Depth Overlay, Aperture Gather & Hair Decontamination ───
+    vec3 origLinear = texture(uOriginalTex, uv).rgb;
 
     // Adobe Lightroom Visualize Depth False Color Mode (Translucent Depth Overlay)
     if (uVisualizeDepth == 1) {
@@ -194,7 +266,7 @@ void main() {
         return;
     }
 
-    // ─── STAGE 1 & 4: Golden-Angle Spiral Gather over Clean Background Plate ───
+    // Golden-Angle Spiral Gather combining half-res prefiltered bokeh field & Clean Background Plate
     vec3 bgAccum = vec3(0.0);
     float weightSum = 0.0;
     float edgeBgOcclusion = 0.0;
@@ -202,13 +274,12 @@ void main() {
     vec2 screenCentered = (uv - vec2(0.5)) * vec2(uImageAspect, 1.0);
     vec2 anamorphicScale = (uBokehShape == 5) ? vec2(0.62, 1.32) : vec2(1.0, 1.0);
 
-    // Only enforce a soft minimum gather radius inside the hair/silhouette fringe so Clean Plate bokeh
-    // stays continuous behind semi-transparent hair, while keeping in-focus ground (centerCoC==0) 100% sharp!
     float fringeMinGather = uBlurAmount * 0.014 * smoothstep(0.04, 0.50, edgeBand);
     float gatherRadius = max(centerCoC, fringeMinGather);
 
     const int TAPS = 44;
     if (gatherRadius > 0.0004) {
+        float useWideField = smoothstep(0.008, 0.022, gatherRadius) * (1.0 - smoothstep(0.15, 0.55, edgeBand));
         for (int i = 0; i < TAPS; i++) {
             float fi = float(i) + 0.5;
             float rNorm = sqrt(fi / float(TAPS));
@@ -231,19 +302,19 @@ void main() {
             float depthWeight = smoothstep(0.0, max(gatherRadius, 0.001), tapCoC + 0.0025);
             float w = shapeW * mix(0.18, 1.0, depthWeight);
 
-            // Stage 1: Sample Clean Background Plate (100% subject-free, zero foreground color bleed!)
-            vec3 sampleLin;
+            // Blend prefiltered wide-field HDR specular bloom buffer with crisp full-res clean plate
+            vec3 prefiltered = texture(uPrefilterTex, tapUv).rgb;
+            vec3 crispClean;
             if (uHasOpticalMaps == 1) {
                 vec3 srgbClean = texture(uCleanPlateTex, tapMapUv).rgb;
-                sampleLin = M_sRGB2ProPhoto * srgb2lin(srgbClean);
+                crispClean = M_sRGB2ProPhoto * srgb2lin(srgbClean);
+                float lum = dot(crispClean, vec3(0.2126, 0.7152, 0.0722));
+                float hdrSpecularBoost = 1.0 + uBokehBoost * pow(max(lum - 0.88, 0.0) / 0.12, 1.35) * 4.2;
+                crispClean *= hdrSpecularBoost;
             } else {
-                sampleLin = texture(uOriginalTex, tapUv).rgb;
+                crispClean = prefiltered;
             }
-
-            // Stage 3: Linear Light Space HDR Specular Bokeh Boost (> 0.90 luma -> creamy bokeh balls)
-            float lum = dot(sampleLin, vec3(0.2126, 0.7152, 0.0722));
-            float hdrSpecularBoost = 1.0 + uBokehBoost * pow(max(lum - 0.88, 0.0) / 0.12, 1.35) * 4.2;
-            vec3 boosted = sampleLin * hdrSpecularBoost;
+            vec3 boosted = mix(crispClean, prefiltered, 0.55 * useWideField + (1.0 - float(uHasOpticalMaps)) * 0.45);
 
             bgAccum += boosted * w;
             weightSum += w;

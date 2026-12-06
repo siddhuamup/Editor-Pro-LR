@@ -1,8 +1,8 @@
 {
-  "suiteVersion": "2.0.0-offline-bundled",
-  "totalModels": 8,
-  "totalBytes": 779706601,
-  "totalMb": 743.59,
+  "suiteVersion": "3.0.0-on-demand",
+  "bundledInApk": false,
+  "storageDir": "filesDir/ai_models",
+  "totalModels": 9,
   "models": [
     {
       "id": "mobilesam_int8",

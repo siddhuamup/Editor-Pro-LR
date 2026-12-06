@@ -51,6 +51,7 @@ internal fun CropLandscapeAdjustmentPanel(
     onAspectRatioSelected: (String?) -> Unit,
     isExpandEnabled: Boolean,
     onExpandToggled: (Boolean) -> Unit,
+    onExpandAiModeSelected: (String) -> Unit = {},
     constrainCrop: Boolean,
     onConstrainCropToggled: (Boolean) -> Unit,
     uprightMode: String,
@@ -147,6 +148,18 @@ internal fun CropLandscapeAdjustmentPanel(
                         onCheckedChange = onExpandToggled
                     )
                 }
+            }
+
+            if (isExpandEnabled) {
+                SpectrumSegmentedControl(
+                    options = listOf(
+                        "FAST_LAMA" to "Fast (LaMa)",
+                        "GENERATIVE_SD_TURBO" to "Generative (SD)"
+                    ),
+                    selectedKey = crop.expandAiMode,
+                    onSelect = onExpandAiModeSelected,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                )
             }
 
             // Pinned Aspect Header + Explicit Aspect Lock & Swap Orientation Controls

@@ -45,6 +45,16 @@ object GenerativeExpandEngine {
         BACKEND_NOT_CONFIGURED
     }
 
+    enum class ExpandAiMode(val id: String, val label: String) {
+        FAST_LAMA("FAST_LAMA", "Fast (LaMa)"),
+        GENERATIVE_SD_TURBO("GENERATIVE_SD_TURBO", "Generative (SD-Turbo)");
+
+        companion object {
+            fun fromId(id: String?): ExpandAiMode =
+                entries.firstOrNull { it.id == id } ?: FAST_LAMA
+        }
+    }
+
     interface GenerativeExpandProvider {
         val providerName: String
         val isConfigured: Boolean

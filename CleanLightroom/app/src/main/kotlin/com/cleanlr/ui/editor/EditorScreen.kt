@@ -1038,6 +1038,15 @@ fun EditorScreen(
                     }
                 }
 
+                // Floating AI model on-demand download / verification HUD pill
+                OnDemandModelProgressOverlay(
+                    viewModel = viewModel,
+                    visible = !isCleanScreenMode,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 64.dp)
+                )
+
                 // Floating blue depth detection banner for Lens Blur (Reference Screenshot 083626)
                 if (activeTab == EditorToolTab.BLUR && isLensBlurDepthDetecting && !isCleanScreenMode) {
                     Surface(
@@ -3373,6 +3382,7 @@ private fun CropAndExpandPanel(
     onResetGeometry: () -> Unit = {},
     isExpandEnabled: Boolean = false,
     onExpandToggled: (Boolean) -> Unit = {},
+    onExpandAiModeSelected: (String) -> Unit = {},
     onTriggerExpandPreview: () -> Unit = {},
     constrainCrop: Boolean = false,
     onConstrainCropToggled: (Boolean) -> Unit = {},
@@ -4021,6 +4031,19 @@ private fun CropAndExpandPanel(
                         }
                     }
                 }
+            }
+
+            if (isExpandEnabled) {
+                Spacer(Modifier.height(6.dp))
+                SpectrumSegmentedControl(
+                    options = listOf(
+                        "FAST_LAMA" to "Fast Mode (LaMa)",
+                        "GENERATIVE_SD_TURBO" to "Generative (SD-Turbo)"
+                    ),
+                    selectedKey = crop.expandAiMode,
+                    onSelect = onExpandAiModeSelected,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
             }
 
             if (showCustomRatioDialog) {
@@ -4743,7 +4766,7 @@ private fun PortraitLoupeCanvasHost(
         isPointColorVisualize = pointColorVisualize,
         isPointColorSampling = isPointColorSampling,
         onPointColorSample = { nx, ny -> viewModel.samplePointColorAt(nx, ny) },
-        isBlurPointFocusActive = (activeTab == EditorToolTab.BLUR && recipe.blur.focusMode == "Point"),
+        isBlurPointFocusActive = (activeTab == EditorToolTab.BLUR && (recipe.blur.focusMode == "Point" || blurUi.isVisualizeDepth)),
         onBlurPointFocusTap = { nx, ny -> viewModel.sampleFocusPointAt(nx, ny) },
         isBlurRefineBrushActive = (activeTab == EditorToolTab.BLUR && blurUi.isRefineActive),
         isBlurRefineFocusBrush = blurUi.isRefineFocus,
@@ -4787,6 +4810,7 @@ private fun EditorCropPanelHost(
         onResetGeometry = { viewModel.resetGeometryOnly() },
         isExpandEnabled = recipe.crop.isExpandEnabled,
         onExpandToggled = { viewModel.setExpandEnabled(it) },
+        onExpandAiModeSelected = { viewModel.setExpandAiMode(it) },
         onTriggerExpandPreview = { viewModel.triggerGenerativeExpandPreview() },
         constrainCrop = recipe.crop.constrainCrop,
         onConstrainCropToggled = { viewModel.setConstrainCrop(it) },

@@ -100,6 +100,7 @@ class RenderPipeline(private val context: Context) {
     private val stage3ExposureTone = Stage3ExposureTone(context)
     private val stage4Presence = Stage4Presence(context)
     private val stage5DeltaMask = Stage5DeltaMask(context)
+    private val stageFastGuidedFilter = StageFastGuidedFilter(context)
     private val stage6ColorScience = Stage6ColorScience(context)
     private val stage7CurvesLut = Stage7CurvesLut(context)
     private val stage8Details = Stage8Details(context)
@@ -171,6 +172,7 @@ class RenderPipeline(private val context: Context) {
         stage3ExposureTone.initGL()
         stage4Presence.initGL()
         stage5DeltaMask.initGL()
+        stageFastGuidedFilter.initGL()
         stage6ColorScience.initGL()
         stage7CurvesLut.initGL()
         stage8Details.initGL()
@@ -742,6 +744,7 @@ class RenderPipeline(private val context: Context) {
         stage3ExposureTone.release()
         stage4Presence.release()
         stage5DeltaMask.release()
+        stageFastGuidedFilter.release()
         stage6ColorScience.release()
         stage7CurvesLut.release()
         stage8Details.release()
@@ -886,10 +889,31 @@ class RenderPipeline(private val context: Context) {
         }
 
         val adjustedTexId = localPingPong.currentRead?.textureId ?: return
+        val needsGuidedRefine = layer.subMasks.any {
+            it is com.cleanlr.model.SubMask.AISky ||
+                it is com.cleanlr.model.SubMask.Objects ||
+                it is com.cleanlr.model.SubMask.DepthRange
+        }
+        val guideTexId = pingPong.currentRead?.textureId ?: 0
+        val effectiveMaskTexId = if (needsGuidedRefine && stageFastGuidedFilter.isInitialized && guideTexId != 0) {
+            val isSky = layer.subMasks.any { it is com.cleanlr.model.SubMask.AISky }
+            stageFastGuidedFilter.refineMask(
+                guideTextureId = guideTexId,
+                rawMaskTextureId = layerMaskTexId,
+                vaoId = vaoFboId,
+                width = fboW,
+                height = fboH,
+                radius = if (isSky) 5 else 3,
+                eps = if (isSky) 0.0022f else 0.0032f,
+                flipMaskY = false
+            )
+        } else {
+            layerMaskTexId
+        }
         stage5DeltaMask.process(
             hasActiveMask = true,
             adjustedTextureId = adjustedTexId,
-            maskTextureId = layerMaskTexId,
+            maskTextureId = effectiveMaskTexId,
             maskIntensity = layer.opacity,
             pingPong = pingPong,
             vaoId = vaoFboId

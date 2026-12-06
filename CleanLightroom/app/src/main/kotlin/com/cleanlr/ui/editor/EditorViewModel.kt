@@ -455,9 +455,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _healCloneSourceNorm = MutableStateFlow<Pair<Float, Float>?>(null)
     val healCloneSourceNorm: StateFlow<Pair<Float, Float>?> = _healCloneSourceNorm.asStateFlow()
 
-    // Phase 1-4: Modular BYOM ModelManager, LAN Wi-Fi Bridge & 5-Stage Optical Blur Pack
+    // Phase 1-4: On-Demand ModelManager, LAN Wi-Fi Bridge & 5-Stage Optical Blur Pack
     val modelManager = com.cleanlr.ai.ModelManager(application.applicationContext)
     val modelStates: StateFlow<Map<String, com.cleanlr.ai.ModelRuntimeState>> = modelManager.states
+    val modelDownloadProgress: StateFlow<com.cleanlr.ai.DownloadProgressState> = modelManager.downloadProgress
 
     private val lanBridge = com.cleanlr.ai.LanBridgeDiscovery(application.applicationContext)
     val discoveredLanServers: StateFlow<List<com.cleanlr.ai.DiscoveredLanServer>> = lanBridge.discoveredServers
@@ -1819,6 +1820,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    fun setExpandAiMode(modeId: String) {
+        updateRecipe("Expand Mode") { r -> r.copy(crop = r.crop.copy(expandAiMode = modeId)) }
+    }
+
     fun triggerGenerativeExpandPreview() {
         val bmp = _bitmap.value ?: return
         val region = com.cleanlr.engine.GenerativeExpandEngine.computeExpandRegion(
@@ -1828,6 +1833,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             _exportStatus.value = "Drag crop handles outward onto checkerboard to expand"
             return
         }
+        val expandMode = com.cleanlr.engine.GenerativeExpandEngine.ExpandAiMode.fromId(_recipe.value.crop.expandAiMode)
         val cfg = _genAiConfig.value
         val hasConnectedLanBridge = discoveredLanServers.value.isNotEmpty() &&
             cfg.backend == com.cleanlr.engine.GenerativeAiBackend.LOCAL_LAN_BRIDGE &&
@@ -1839,7 +1845,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _exportStatus.value = if (useRemoteServer) {
             "Desktop LAN / FLUX generating expansion (${region.outputWidth}×${region.outputHeight})..."
         } else {
-            "Offline SD-Turbo INT8 outpainting (${region.outputWidth}×${region.outputHeight})..."
+            "${expandMode.label} outpainting (${region.outputWidth}×${region.outputHeight})..."
         }
 
         viewModelScope.launch(Dispatchers.Default) {
@@ -1862,17 +1868,29 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     }
                 }
 
-                // Default Offline Mobile AI Expand (sd_turbo_inpaint_int8.onnx) whenever LAN Bridge is not connected/reachable
+                // On-Demand Mobile AI Expand: Fast Mode (LaMa FP16) vs Generative Mode (SD-Turbo Inpaint INT8)
                 if (expandedResultBmp == null) {
+                    val requiredExpandModels = if (expandMode == com.cleanlr.engine.GenerativeExpandEngine.ExpandAiMode.FAST_LAMA) {
+                        listOf(com.cleanlr.ai.ModelRegistry.ID_LAMA)
+                    } else {
+                        listOf(
+                            com.cleanlr.ai.ModelRegistry.ID_SD_VAE_ENCODER,
+                            com.cleanlr.ai.ModelRegistry.ID_SD_TURBO_INPAINT,
+                            com.cleanlr.ai.ModelRegistry.ID_SD_VAE_DECODER
+                        )
+                    }
+                    modelManager.ensureModelsReady(requiredExpandModels)
+
                     val offlineOut = com.cleanlr.ai.AiVisionPipeline.runOfflineMobileExpand(
                         originalBitmap = bmp,
                         region = region,
                         modelManager = modelManager,
+                        expandMode = expandMode,
                         onProgress = { msg -> _exportStatus.value = msg }
                     )
                     expandedResultBmp = offlineOut.bitmap
-                    val modeTag = if (offlineOut.usedNativeOnnx) "SD-Turbo INT8 (${offlineOut.delegateName})" else "Offline SD-Turbo Tiled"
-                    statusMsg = "$modeTag Expand applied (${offlineOut.tilesProcessed} tiles, 24px cosine feather + grain match)!"
+                    val modeTag = if (offlineOut.usedNativeOnnx) "${expandMode.label} (${offlineOut.delegateName})" else "${expandMode.label} Multi-Band"
+                    statusMsg = "$modeTag Expand applied (${offlineOut.tilesProcessed} tiles, multi-band seam blend)!"
                 }
 
                 withContext(Dispatchers.Main) {
@@ -1932,6 +1950,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         modelManager.pauseDownload(modelId)
     }
 
+    fun clearDownloadProgressBanner() {
+        modelManager.clearDownloadBanner()
+    }
+
     fun importLocalByomModel(modelId: String, uri: Uri) {
         viewModelScope.launch {
             val res = modelManager.importLocalModel(modelId, uri)
@@ -1982,6 +2004,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         lensBlurDepthJob?.cancel()
         lensBlurDepthJob = viewModelScope.launch(Dispatchers.Default) {
             try {
+                modelManager.ensureModelsReady(
+                    listOf(
+                        com.cleanlr.ai.ModelRegistry.ID_BIREFNET_LITE,
+                        com.cleanlr.ai.ModelRegistry.ID_DEPTH_ANYTHING_V2,
+                        com.cleanlr.ai.ModelRegistry.ID_LAMA
+                    )
+                )
                 var pack = com.cleanlr.ai.AiVisionPipeline.buildOpticalBlurPack(
                     bitmap = bmp,
                     modelManager = modelManager,
@@ -2354,6 +2383,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             }
 
             try {
+                if (useGenAi) {
+                    val req = buildList {
+                        if (detectObj) add(com.cleanlr.ai.ModelRegistry.ID_MOBILESAM)
+                        add(com.cleanlr.ai.ModelRegistry.ID_LAMA)
+                    }
+                    modelManager.ensureModelsReady(req)
+                }
                 // If Detect Objects is ON, snap mask to object silhouette via MobileSAM INT8
                 val baseMask: Bitmap = if (detectObj) {
                     val avgX = strokes.map { it.x }.average().toFloat()
@@ -3696,9 +3732,19 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 val w = (src.width * scale).toInt().coerceAtLeast(48)
                 val h = (src.height * scale).toInt().coerceAtLeast(48)
 
-                val needsBiRefNet = layer.subMasks.any { it is SubMask.AISubject || it is SubMask.AIBackground }
+                val needsBiRefNet = layer.subMasks.any { it is SubMask.AISubject || it is SubMask.AIBackground || it is SubMask.SelectPeople }
                 val needsSky = layer.subMasks.any { it is SubMask.AISky }
                 val needsDepth = layer.subMasks.any { it is SubMask.DepthRange }
+                val needsObjects = layer.subMasks.any { it is SubMask.Objects }
+                val reqMaskModels = buildList {
+                    if (needsBiRefNet) add(com.cleanlr.ai.ModelRegistry.ID_BIREFNET_LITE)
+                    if (needsSky) add(com.cleanlr.ai.ModelRegistry.ID_SEGFORMER_SKY)
+                    if (needsDepth) add(com.cleanlr.ai.ModelRegistry.ID_DEPTH_ANYTHING_V2)
+                    if (needsObjects) add(com.cleanlr.ai.ModelRegistry.ID_MOBILESAM)
+                }
+                if (reqMaskModels.isNotEmpty()) {
+                    modelManager.ensureModelsReady(reqMaskModels)
+                }
 
                 val cachedAiAlpha: FloatArray? = if (needsBiRefNet) {
                     val existingPack = _opticalBlurPack.value

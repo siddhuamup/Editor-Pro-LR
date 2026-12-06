@@ -6,6 +6,8 @@ import com.cleanlr.engine.GenerativeExpandEngine
 import com.cleanlr.engine.PoissonBlender
 import com.cleanlr.engine.RoiPatchExtractor
 import com.cleanlr.model.BrushStrokePoint
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.math.*
 
 /**
@@ -31,59 +33,239 @@ object AiVisionPipeline {
 
     private fun bitmapSignature(bmp: Bitmap): String = "${bmp.width}x${bmp.height}_${bmp.hashCode()}"
 
+    data class LetterboxTransform(
+        val srcWidth: Int,
+        val srcHeight: Int,
+        val dstWidth: Int,
+        val dstHeight: Int,
+        val padLeft: Int,
+        val padTop: Int,
+        val scaledWidth: Int,
+        val scaledHeight: Int
+    ) {
+        fun imageNormToDstNorm(nx: Float, ny: Float): Pair<Float, Float> {
+            val x = (padLeft + nx.coerceIn(0f, 1f) * scaledWidth) / dstWidth.coerceAtLeast(1)
+            val y = (padTop + ny.coerceIn(0f, 1f) * scaledHeight) / dstHeight.coerceAtLeast(1)
+            return Pair(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+        }
+    }
+
+    fun computeLetterbox(srcW: Int, srcH: Int, dstW: Int, dstH: Int): LetterboxTransform {
+        val sw = srcW.coerceAtLeast(1)
+        val sh = srcH.coerceAtLeast(1)
+        val scale = min(dstW.toFloat() / sw, dstH.toFloat() / sh)
+        val scaledW = (sw * scale).roundToInt().coerceIn(1, dstW)
+        val scaledH = (sh * scale).roundToInt().coerceIn(1, dstH)
+        val padLeft = (dstW - scaledW) / 2
+        val padTop = (dstH - scaledH) / 2
+        return LetterboxTransform(sw, sh, dstW, dstH, padLeft, padTop, scaledW, scaledH)
+    }
+
     /**
-     * Fast cached BiRefNet-Lite Subject matte ONLY (skips DepthAnythingV2 and LaMa clean-plate!).
+     * Aspect-preserving letterbox resize + ImageNet RGB NCHW normalization (`(c - mean) / std`)
+     * using edge replication padding so transformer & BiRefNet models avoid dark border artifacts.
+     */
+    fun bitmapToLetterboxNormalizedChw(bitmap: Bitmap, dstW: Int, dstH: Int): Pair<FloatArray, LetterboxTransform> {
+        val lb = computeLetterbox(bitmap.width, bitmap.height, dstW, dstH)
+        val scaled = if (bitmap.width == lb.scaledWidth && bitmap.height == lb.scaledHeight) {
+            bitmap
+        } else {
+            Bitmap.createScaledBitmap(bitmap, lb.scaledWidth, lb.scaledHeight, true)
+        }
+        val px = IntArray(lb.scaledWidth * lb.scaledHeight)
+        scaled.getPixels(px, 0, lb.scaledWidth, 0, 0, lb.scaledWidth, lb.scaledHeight)
+        if (scaled !== bitmap) scaled.recycle()
+
+        val plane = dstW * dstH
+        val chw = FloatArray(plane * 3)
+        for (y in 0 until dstH) {
+            val sy = (y - lb.padTop).coerceIn(0, lb.scaledHeight - 1)
+            val srcRow = sy * lb.scaledWidth
+            val dstRow = y * dstW
+            for (x in 0 until dstW) {
+                val sx = (x - lb.padLeft).coerceIn(0, lb.scaledWidth - 1)
+                val p = px[srcRow + sx]
+                val idx = dstRow + x
+                chw[idx] = ((Color.red(p) / 255f) - 0.485f) / 0.229f
+                chw[plane + idx] = ((Color.green(p) / 255f) - 0.456f) / 0.224f
+                chw[2 * plane + idx] = ((Color.blue(p) / 255f) - 0.406f) / 0.225f
+            }
+        }
+        return Pair(chw, lb)
+    }
+
+    /**
+     * Un-pads a letterboxed neural output tensor `(modelOutW x modelOutH)` back to the content ROI
+     * and bilinearly upscales cleanly to `(targetW x targetH)`.
+     */
+    fun unpadAndBilinearUpscale(
+        tensor2d: FloatArray,
+        modelOutW: Int,
+        modelOutH: Int,
+        lb: LetterboxTransform,
+        targetW: Int,
+        targetH: Int
+    ): FloatArray {
+        val dst = FloatArray(targetW * targetH)
+        if (tensor2d.size < modelOutW * modelOutH || modelOutW <= 0 || modelOutH <= 0 || targetW <= 0 || targetH <= 0) {
+            return dst
+        }
+        val sX = modelOutW.toFloat() / lb.dstWidth.coerceAtLeast(1)
+        val sY = modelOutH.toFloat() / lb.dstHeight.coerceAtLeast(1)
+        val minX = (lb.padLeft * sX).coerceIn(0f, (modelOutW - 1).toFloat())
+        val minY = (lb.padTop * sY).coerceIn(0f, (modelOutH - 1).toFloat())
+        val maxX = ((lb.padLeft + lb.scaledWidth) * sX - 1f).coerceIn(minX, (modelOutW - 1).toFloat())
+        val maxY = ((lb.padTop + lb.scaledHeight) * sY - 1f).coerceIn(minY, (modelOutH - 1).toFloat())
+        val minXInt = minX.toInt()
+        val maxXInt = kotlin.math.ceil(maxX.toDouble()).toInt().coerceIn(minXInt, modelOutW - 1)
+        val minYInt = minY.toInt()
+        val maxYInt = kotlin.math.ceil(maxY.toDouble()).toInt().coerceIn(minYInt, modelOutH - 1)
+        val roiW = (maxX - minX).coerceAtLeast(0f)
+        val roiH = (maxY - minY).coerceAtLeast(0f)
+
+        for (y in 0 until targetH) {
+            val v = if (targetH > 1) y.toFloat() / (targetH - 1) else 0f
+            val fy = (minY + v * roiH).coerceIn(minY, maxY)
+            val y0 = fy.toInt().coerceIn(minYInt, maxYInt)
+            val y1 = (y0 + 1).coerceIn(minYInt, maxYInt)
+            val wy = (fy - y0).coerceIn(0f, 1f)
+            for (x in 0 until targetW) {
+                val u = if (targetW > 1) x.toFloat() / (targetW - 1) else 0f
+                val fx = (minX + u * roiW).coerceIn(minX, maxX)
+                val x0 = fx.toInt().coerceIn(minXInt, maxXInt)
+                val x1 = (x0 + 1).coerceIn(minXInt, maxXInt)
+                val wx = (fx - x0).coerceIn(0f, 1f)
+                val top = tensor2d[y0 * modelOutW + x0] * (1f - wx) + tensor2d[y0 * modelOutW + x1] * wx
+                val bot = tensor2d[y1 * modelOutW + x0] * (1f - wx) + tensor2d[y1 * modelOutW + x1] * wx
+                dst[y * targetW + x] = top * (1f - wy) + bot * wy
+            }
+        }
+        return dst
+    }
+
+    /**
+     * Extracts class `2` (`sky`) softmax probability from SegFormer-B0 ADE20K `[1, C, H, W]` logits
+     * (or binary sky probability map if exported with `C == 1`).
+     */
+    fun extractSegFormerSkyProbability(
+        tensor: FloatArray,
+        shape: LongArray,
+        skyClassIndex: Int = 2
+    ): Triple<FloatArray, Int, Int>? {
+        val (channels, h, w) = when (shape.size) {
+            4 -> Triple(shape[1].toInt().coerceAtLeast(1), shape[2].toInt(), shape[3].toInt())
+            3 -> Triple(1, shape[1].toInt(), shape[2].toInt())
+            2 -> Triple(1, shape[0].toInt(), shape[1].toInt())
+            else -> return null
+        }
+        val plane = h * w
+        if (plane <= 0 || tensor.size < channels * plane) return null
+        val skyIdx = skyClassIndex.coerceIn(0, channels - 1)
+        val prob = FloatArray(plane)
+        if (channels == 1) {
+            for (i in 0 until plane) {
+                val v = tensor[i]
+                prob[i] = if (v in 0f..1f) v else sigmoid(v)
+            }
+            return Triple(prob, w, h)
+        }
+        for (i in 0 until plane) {
+            var maxLogit = -Float.MAX_VALUE
+            for (c in 0 until channels) {
+                val v = tensor[c * plane + i]
+                if (v > maxLogit) maxLogit = v
+            }
+            var sumExp = 0f
+            var skyExp = 0f
+            for (c in 0 until channels) {
+                val e = exp((tensor[c * plane + i] - maxLogit).coerceIn(-30f, 30f))
+                sumExp += e
+                if (c == skyIdx) skyExp = e
+            }
+            prob[i] = (skyExp / sumExp.coerceAtLeast(1e-7f)).coerceIn(0f, 1f)
+        }
+        return Triple(prob, w, h)
+    }
+
+    /**
+     * Fast cached BiRefNet-Lite Subject matte (1024x1024 aspect-preserving letterbox + un-pad),
+     * with optional MobileSAM tap/box refinement when targeting a specific subject.
      */
     suspend fun segmentSubjectAlpha(
         bitmap: Bitmap,
         modelManager: ModelManager,
         targetW: Int = 512,
-        targetH: Int = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * 512f).roundToInt().coerceIn(64, 512)
+        targetH: Int = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * 512f).roundToInt().coerceIn(64, 512),
+        refineTapX: Float? = null,
+        refineTapY: Float? = null,
+        refineBox: List<Float>? = null
     ): FloatArray {
         val sig = bitmapSignature(bitmap)
-        subjectFloatCache[sig]?.let { (cw, cached) ->
+        var baseSubject = subjectFloatCache[sig]?.let { (cw, cached) ->
             val ch = cached.size / cw.coerceAtLeast(1)
-            return if (cw == targetW && ch == targetH) cached else resampleFloatGridBilinear(cached, cw, ch, targetW, targetH)
+            if (cw == targetW && ch == targetH) cached else resampleFloatGridBilinear(cached, cw, ch, targetW, targetH)
         }
 
-        val scale = min(1f, max(targetW, targetH).toFloat() / max(bitmap.width, bitmap.height).coerceAtLeast(1))
-        val w = (bitmap.width * scale).roundToInt().coerceAtLeast(48)
-        val h = (bitmap.height * scale).roundToInt().coerceAtLeast(48)
-        val workBmp = if (w != bitmap.width || h != bitmap.height) Bitmap.createScaledBitmap(bitmap, w, h, true) else bitmap
-        val workPixels = IntArray(w * h)
-        workBmp.getPixels(workPixels, 0, w, 0, 0, w, h)
-        if (workBmp !== bitmap) workBmp.recycle()
+        if (baseSubject == null) {
+            val scale = min(1f, max(targetW, targetH).toFloat() / max(bitmap.width, bitmap.height).coerceAtLeast(1))
+            val w = (bitmap.width * scale).roundToInt().coerceAtLeast(48)
+            val h = (bitmap.height * scale).roundToInt().coerceAtLeast(48)
+            val workBmp = if (w != bitmap.width || h != bitmap.height) Bitmap.createScaledBitmap(bitmap, w, h, true) else bitmap
+            val workPixels = IntArray(w * h)
+            workBmp.getPixels(workPixels, 0, w, 0, 0, w, h)
+            if (workBmp !== bitmap) workBmp.recycle()
 
-        val alpha = SequentialOnnxRunner.runSequential(
-            modelId = ModelRegistry.ID_BIREFNET_LITE,
-            source = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE),
-            context = modelManager.context
-        ) { session ->
-            if (session != null) {
-                val brSz = 1024
-                val brBmp = Bitmap.createScaledBitmap(bitmap, brSz, brSz, true)
-                val brPx = IntArray(brSz * brSz)
-                brBmp.getPixels(brPx, 0, brSz, 0, 0, brSz, brSz)
-                if (brBmp !== bitmap) brBmp.recycle()
+            baseSubject = OnnxSessionManager.runSequential(
+                modelId = ModelRegistry.ID_BIREFNET_LITE,
+                source = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE),
+                context = modelManager.context
+            ) { session ->
+                if (session != null) {
+                    val brSz = 1024
+                    val (tensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, brSz, brSz)
+                    val inName = session.inputNames.firstOrNull() ?: "input_image"
+                    val outTensor = session.runTensorWithShape(
+                        floatInputs = mapOf(inName to Pair(tensor, longArrayOf(1, 3, brSz.toLong(), brSz.toLong())))
+                    )
+                    val outH = outTensor?.shape?.getOrNull(outTensor.shape.size - 2)?.toInt() ?: brSz
+                    val outW = outTensor?.shape?.lastOrNull()?.toInt() ?: brSz
+                    val data = outTensor?.data
+                    if (data != null && data.size >= outW * outH) {
+                        val fullAlpha = FloatArray(outW * outH) { sigmoid(data[it]) }
+                        return@runSequential unpadAndBilinearUpscale(fullAlpha, outW, outH, lb, targetW, targetH)
+                    }
+                }
+                val fb = computeContinuousAlphaMatteFallback(workPixels, w, h)
+                resampleFloatGridBilinear(fb, w, h, targetW, targetH)
+            }
 
-                val tensor = bitmapPixelsToNormalizedChwFloat(brPx, brSz, brSz)
-                val res = session.runFloatTensor("input_image", tensor, longArrayOf(1, 3, brSz.toLong(), brSz.toLong()))
-                if (res != null && res.size >= brSz * brSz) {
-                    val fullAlpha = FloatArray(brSz * brSz) { sigmoid(res[it]) }
-                    return@runSequential resampleFloatGridBilinear(fullAlpha, brSz, brSz, targetW, targetH)
+            if (subjectFloatCache.size > 4) subjectFloatCache.clear()
+            subjectFloatCache[sig] = targetW to baseSubject
+        }
+
+        if (refineTapX != null && refineTapY != null) {
+            val samAlpha = segmentObjectAlpha(
+                bitmap = bitmap,
+                modelManager = modelManager,
+                tapX = refineTapX,
+                tapY = refineTapY,
+                boxRect = refineBox,
+                targetWidth = targetW,
+                targetHeight = targetH
+            )
+            if (samAlpha != null && samAlpha.size == baseSubject.size) {
+                return FloatArray(baseSubject.size) { i ->
+                    // Intersect MobileSAM instance localization with BiRefNet fine hair boundaries
+                    (samAlpha[i] * (0.28f + 0.72f * baseSubject[i])).coerceIn(0f, 1f)
                 }
             }
-            val fb = computeContinuousAlphaMatteFallback(workPixels, w, h)
-            resampleFloatGridBilinear(fb, w, h, targetW, targetH)
         }
-
-        if (subjectFloatCache.size > 4) subjectFloatCache.clear()
-        subjectFloatCache[sig] = targetW to alpha
-        return alpha
+        return baseSubject
     }
 
     /**
-     * Fast cached DepthAnythingV2 normalized depth map (`0.0 = near`, `1.0 = far`).
+     * Fast cached DepthAnythingV2 normalized depth map (`0.0 = near`, `1.0 = far`)
+     * using aspect-preserving multiple-of-14 letterbox resize + un-pad bilinear upscale.
      */
     suspend fun segmentDepthAlpha(
         bitmap: Bitmap,
@@ -98,37 +280,42 @@ object AiVisionPipeline {
             return if (dw == targetWidth && dh == targetHeight) cached else resampleFloatGridBilinear(cached, dw, dh, targetWidth, targetHeight)
         }
 
-        val subjectAlpha = segmentSubjectAlpha(bitmap, modelManager, targetWidth, targetHeight)
         val dw = ((targetWidth.coerceIn(56, 518) / 14).coerceAtLeast(4)) * 14
         val dh = ((targetHeight.coerceIn(56, 518) / 14).coerceAtLeast(4)) * 14
-        val dBmp = Bitmap.createScaledBitmap(bitmap, dw, dh, true)
-        val dPx = IntArray(dw * dh)
-        dBmp.getPixels(dPx, 0, dw, 0, 0, dw, dh)
-        if (dBmp !== bitmap) dBmp.recycle()
 
-        val computed = SequentialOnnxRunner.runSequential(
+        val computed = OnnxSessionManager.runSequential(
             modelId = ModelRegistry.ID_DEPTH_ANYTHING_V2,
             source = modelManager.resolveModelSource(ModelRegistry.ID_DEPTH_ANYTHING_V2),
             context = modelManager.context
         ) { session ->
             if (session != null) {
-                val tensor = bitmapPixelsToNormalizedChwFloat(dPx, dw, dh)
-                val res = session.runFloatTensor("pixel_values", tensor, longArrayOf(1, 3, dh.toLong(), dw.toLong()))
-                if (res != null && res.size >= dw * dh) {
-                    val normD = normalizeDepthArray(res, dw * dh)
-                    return@runSequential resampleFloatGridBilinear(normD, dw, dh, targetWidth, targetHeight)
+                val (tensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, dw, dh)
+                val inName = session.inputNames.firstOrNull() ?: "pixel_values"
+                val outTensor = session.runTensorWithShape(
+                    floatInputs = mapOf(inName to Pair(tensor, longArrayOf(1, 3, dh.toLong(), dw.toLong())))
+                )
+                val data = outTensor?.data
+                val outH = outTensor?.shape?.getOrNull(outTensor.shape.size - 2)?.toInt() ?: dh
+                val outW = outTensor?.shape?.lastOrNull()?.toInt() ?: dw
+                if (data != null && data.size >= outW * outH) {
+                    val normD = normalizeDepthArray(data, outW * outH)
+                    return@runSequential unpadAndBilinearUpscale(normD, outW, outH, lb, targetWidth, targetHeight)
                 }
             }
+            null
+        } ?: run {
+            val subjectAlpha = segmentSubjectAlpha(bitmap, modelManager, targetWidth, targetHeight)
             estimateDepthFallback(bitmap, subjectAlpha, targetWidth, targetHeight)
         }
+
         if (depthFloatCache.size > 4) depthFloatCache.clear()
         depthFloatCache[sig] = targetWidth to computed
         return computed
     }
 
     /**
-     * Semantic AI Sky Segmentation combining DepthAnythingV2 far-depth plane + BiRefNet foreground
-     * exclusion + multi-seed connected & isolated sky pocket probability mapping.
+     * Semantic AI Sky Segmentation powered by SegFormer-B0 ADE20K INT8 (`segformer_b0_ade20k_int8.onnx`),
+     * with depth/prior fusion and Fast Guided Filter edge alignment (plus GPU GLSL Fast Guided Filter pass on render).
      */
     suspend fun segmentSkyAlpha(
         bitmap: Bitmap,
@@ -142,59 +329,80 @@ object AiVisionPipeline {
             return if (sw == targetW && sh == targetH) cached else resampleFloatGridBilinear(cached, sw, sh, targetW, targetH)
         }
 
-        val subjectAlpha = segmentSubjectAlpha(bitmap, modelManager, targetW, targetH)
-        val depthFloat = segmentDepthAlpha(bitmap, modelManager, targetW, targetH)
-            ?: estimateDepthFallback(bitmap, subjectAlpha, targetW, targetH)
-
-        val skyPriorMap = com.cleanlr.mask.LiteRTSegmentationHelper.segmentSkyWithPriors(
-            sourceBitmap = bitmap,
-            outWidth = targetW,
-            outHeight = targetH,
-            depthMap = depthFloat,
-            subjectAlpha = subjectAlpha
-        )
+        val sfSz = 512
+        val neuralSkyProb: FloatArray? = OnnxSessionManager.runSequential(
+            modelId = ModelRegistry.ID_SEGFORMER_SKY,
+            source = modelManager.resolveModelSource(ModelRegistry.ID_SEGFORMER_SKY),
+            context = modelManager.context
+        ) { session ->
+            if (session == null) return@runSequential null
+            val (tensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, sfSz, sfSz)
+            val inName = session.inputNames.firstOrNull() ?: "pixel_values"
+            val outTensor = session.runTensorWithShape(
+                floatInputs = mapOf(inName to Pair(tensor, longArrayOf(1, 3, sfSz.toLong(), sfSz.toLong())))
+            ) ?: return@runSequential null
+            val extracted = extractSegFormerSkyProbability(outTensor.data, outTensor.shape)
+                ?: return@runSequential null
+            val (skyProb, outW, outH) = extracted
+            unpadAndBilinearUpscale(skyProb, outW, outH, lb, targetW, targetH)
+        }
 
         val sBmp = if (bitmap.width == targetW && bitmap.height == targetH) bitmap else Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
         val sPx = IntArray(targetW * targetH)
         sBmp.getPixels(sPx, 0, targetW, 0, 0, targetW, targetH)
         if (sBmp !== bitmap) sBmp.recycle()
+        val guideLuma = FloatArray(targetW * targetH) { i ->
+            val p = sPx[i]
+            (0.2126f * Color.red(p) + 0.7152f * Color.green(p) + 0.0722f * Color.blue(p)) / 255f
+        }
 
-        // Adaptive far-plane threshold from upper-half non-subject depth distribution
-        var upperMaxD = 0.72f
-        val upperRows = (targetH * 0.55f).toInt().coerceIn(1, targetH)
-        for (i in 0 until upperRows * targetW) {
-            if (subjectAlpha[i] < 0.35f && depthFloat[i] > upperMaxD) {
-                upperMaxD = depthFloat[i]
+        val rawSky: FloatArray = if (neuralSkyProb != null && neuralSkyProb.size == targetW * targetH) {
+            neuralSkyProb
+        } else {
+            val subjectAlpha = segmentSubjectAlpha(bitmap, modelManager, targetW, targetH)
+            val depthFloat = segmentDepthAlpha(bitmap, modelManager, targetW, targetH)
+                ?: estimateDepthFallback(bitmap, subjectAlpha, targetW, targetH)
+
+            val skyPriorMap = com.cleanlr.mask.LiteRTSegmentationHelper.segmentSkyWithPriors(
+                sourceBitmap = bitmap,
+                outWidth = targetW,
+                outHeight = targetH,
+                depthMap = depthFloat,
+                subjectAlpha = subjectAlpha
+            )
+
+            var upperMaxD = 0.72f
+            val upperRows = (targetH * 0.55f).toInt().coerceIn(1, targetH)
+            for (i in 0 until upperRows * targetW) {
+                if (subjectAlpha[i] < 0.35f && depthFloat[i] > upperMaxD) {
+                    upperMaxD = depthFloat[i]
+                }
+            }
+            val farLow = (upperMaxD - 0.36f).coerceIn(0.38f, 0.56f)
+            val farHigh = (upperMaxD - 0.08f).coerceIn(farLow + 0.14f, 0.88f)
+
+            FloatArray(targetW * targetH) { i ->
+                val yNorm = (i / targetW).toFloat() / targetH
+                val luma = guideLuma[i]
+                val farPlane = smoothStep(farLow, farHigh, depthFloat[i])
+                val nonSubj = (1f - subjectAlpha[i] * 1.15f).coerceIn(0f, 1f)
+                val prior = skyPriorMap[i]
+                val branchGapBoost = if (prior > 0.68f && luma > 0.45f && depthFloat[i] > 0.32f) 0.25f else 0f
+                val depthGate = (farPlane + branchGapBoost).coerceIn(0f, 1f)
+                val horizonGate = (1f - ((yNorm - 0.76f).coerceAtLeast(0f) * 2.8f)).coerceIn(0f, 1f)
+                val rawScore = prior * (0.38f + 0.62f * depthGate) * nonSubj * horizonGate
+                ((rawScore - 0.14f) / 0.38f).coerceIn(0f, 1f)
             }
         }
-        val farLow = (upperMaxD - 0.36f).coerceIn(0.38f, 0.56f)
-        val farHigh = (upperMaxD - 0.08f).coerceIn(farLow + 0.14f, 0.88f)
 
-        val guideLuma = FloatArray(targetW * targetH)
-        val rawSky = FloatArray(targetW * targetH) { i ->
-            val yNorm = (i / targetW).toFloat() / targetH
-            val p = sPx[i]
-            val luma = (0.2126f * Color.red(p) + 0.7152f * Color.green(p) + 0.0722f * Color.blue(p)) / 255f
-            guideLuma[i] = luma
-            val farPlane = smoothStep(farLow, farHigh, depthFloat[i])
-            val nonSubj = (1f - subjectAlpha[i] * 1.15f).coerceIn(0f, 1f)
-            val prior = skyPriorMap[i]
-            // Preserve trapped sky pockets between foliage/branches even where depth blurs near foreground
-            val branchGapBoost = if (prior > 0.68f && luma > 0.45f && depthFloat[i] > 0.32f) 0.25f else 0f
-            val depthGate = (farPlane + branchGapBoost).coerceIn(0f, 1f)
-            val horizonGate = (1f - ((yNorm - 0.76f).coerceAtLeast(0f) * 2.8f)).coerceIn(0f, 1f)
-            val rawScore = prior * (0.38f + 0.62f * depthGate) * nonSubj * horizonGate
-            ((rawScore - 0.14f) / 0.38f).coerceIn(0f, 1f)
-        }
-
-        // Edge-aware guided filter refinement snaps depth/neural boundaries cleanly onto fine foliage & roofs
+        // Edge-aware guided filter refinement snaps boundaries onto foliage & rooflines cleanly
         val outSky = com.cleanlr.mask.LiteRTSegmentationHelper.fastGuidedFilter(
             guideLuma = guideLuma,
             srcMask = rawSky,
             width = targetW,
             height = targetH,
             radius = 5,
-            eps = 0.0035f
+            eps = 0.003f
         )
 
         if (skyFloatCache.size > 4) skyFloatCache.clear()
@@ -912,21 +1120,23 @@ object AiVisionPipeline {
             small.getPixels(pixels, 0, w, 0, 0, w, h)
             if (small !== bitmap) small.recycle()
 
-            // Native SAM 2.1 Tiny encoder tensor pass (fixed 1024x1024 input -> [1, 32, 256, 256] embeddings)
+            // Native SAM 2.1 / MobileSAM encoder tensor pass (aspect-preserving 1024x1024 -> [1, 32, 256, 256] embeddings)
             if (session != null) {
                 val samSz = 1024
-                val samBmp = Bitmap.createScaledBitmap(bitmap, samSz, samSz, true)
-                val samPx = IntArray(samSz * samSz)
-                samBmp.getPixels(samPx, 0, samSz, 0, 0, samSz, samSz)
-                if (samBmp !== bitmap) samBmp.recycle()
-
-                val inputTensor = bitmapPixelsToNormalizedChwFloat(samPx, samSz, samSz)
-                val emb = session.runFloatTensor("pixel_values", inputTensor, longArrayOf(1, 3, samSz.toLong(), samSz.toLong()))
+                val (inputTensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, samSz, samSz)
+                val inName = session.inputNames.firstOrNull() ?: "pixel_values"
+                val emb = session.runFloatTensor(inName, inputTensor, longArrayOf(1, 3, samSz.toLong(), samSz.toLong()))
                 val featDim = 256
                 val channels = 32
                 if (emb != null && emb.size >= channels * featDim * featDim) {
-                    val tx = (tapNormX.coerceIn(0f, 1f) * (featDim - 1)).toInt()
-                    val ty = (tapNormY.coerceIn(0f, 1f) * (featDim - 1)).toInt()
+                    val (tapLbX, tapLbY) = lb.imageNormToDstNorm(tapNormX, tapNormY)
+                    val tx = (tapLbX * (featDim - 1)).toInt().coerceIn(0, featDim - 1)
+                    val ty = (tapLbY * (featDim - 1)).toInt().coerceIn(0, featDim - 1)
+                    val lbBox = if (boxNorm != null && boxNorm.size == 4) {
+                        val (bx0, by0) = lb.imageNormToDstNorm(boxNorm[0], boxNorm[1])
+                        val (bx1, by1) = lb.imageNormToDstNorm(boxNorm[2], boxNorm[3])
+                        floatArrayOf(bx0, by0, bx1, by1)
+                    } else null
                     val plane = featDim * featDim
                     val seedFeat = FloatArray(channels) { c -> emb[c * plane + ty * featDim + tx] }
                     var seedNorm = 0f
@@ -937,10 +1147,10 @@ object AiVisionPipeline {
                     for (fy in 0 until featDim) {
                         for (fx in 0 until featDim) {
                             val fIdx = fy * featDim + fx
-                            val inBox = if (boxNorm != null && boxNorm.size == 4) {
+                            val inBox = if (lbBox != null) {
                                 val nx = fx.toFloat() / featDim
                                 val ny = fy.toFloat() / featDim
-                                nx in boxNorm[0]..boxNorm[2] && ny in boxNorm[1]..boxNorm[3]
+                                nx in lbBox[0]..lbBox[2] && ny in lbBox[1]..lbBox[3]
                             } else true
                             if (!inBox) continue
                             var dot = 0f
@@ -954,7 +1164,7 @@ object AiVisionPipeline {
                             featMask[fIdx] = ((cosSim - 0.55f) / 0.30f).coerceIn(0f, 1f)
                         }
                     }
-                    val resampled = resampleFloatGrid(featMask, featDim, featDim, w, h)
+                    val resampled = unpadAndBilinearUpscale(featMask, featDim, featDim, lb, w, h)
                     return@runSequential floatMaskToBitmap(resampled, w, h)
                 }
             }
@@ -1017,62 +1227,67 @@ object AiVisionPipeline {
         val workPixels = IntArray(w * h)
         workBmp.getPixels(workPixels, 0, w, 0, 0, w, h)
 
-        // ─── STEP 1: BiRefNet-Lite FP16 (Continuous 1024x1024 Hair-Level Alpha Matte 0.0..1.0) ───
-        onProgress?.invoke("Stage 1/4: BiRefNet-Lite FP16 1024px Hair Alpha Matting...")
-        val alphaFloat: FloatArray = SequentialOnnxRunner.runSequential(
+        // ─── STEP 1: BiRefNet-Lite FP16 (1024x1024 Aspect-Preserving Letterbox Hair Alpha Matte) ───
+        onProgress?.invoke("Stage 1/4: BiRefNet-Lite FP16 Hair Alpha Matting...")
+        val alphaFloat: FloatArray = OnnxSessionManager.runSequential(
             modelId = ModelRegistry.ID_BIREFNET_LITE,
             source = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE),
             context = modelManager.context,
             onStageLog = onProgress
         ) { session ->
             if (session != null) {
-                // BiRefNet-Lite ONNX requires fixed [1, 3, 1024, 1024] input for individual hair-strand precision
                 val brSz = 1024
-                val brBmp = Bitmap.createScaledBitmap(bitmap, brSz, brSz, true)
-                val brPx = IntArray(brSz * brSz)
-                brBmp.getPixels(brPx, 0, brSz, 0, 0, brSz, brSz)
-                if (brBmp !== bitmap) brBmp.recycle()
-
-                val tensor = bitmapPixelsToNormalizedChwFloat(brPx, brSz, brSz)
-                val res = session.runFloatTensor("input_image", tensor, longArrayOf(1, 3, brSz.toLong(), brSz.toLong()))
-                if (res != null && res.size >= brSz * brSz) {
+                val (tensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, brSz, brSz)
+                val inName = session.inputNames.firstOrNull() ?: "input_image"
+                val outTensor = session.runTensorWithShape(
+                    floatInputs = mapOf(inName to Pair(tensor, longArrayOf(1, 3, brSz.toLong(), brSz.toLong())))
+                )
+                val data = outTensor?.data
+                val outH = outTensor?.shape?.getOrNull(outTensor.shape.size - 2)?.toInt() ?: brSz
+                val outW = outTensor?.shape?.lastOrNull()?.toInt() ?: brSz
+                if (data != null && data.size >= outW * outH) {
                     usedNative.add(ModelRegistry.ID_BIREFNET_LITE)
-                    val fullAlpha = FloatArray(brSz * brSz) { sigmoid(res[it]) }
-                    return@runSequential resampleFloatGridBilinear(fullAlpha, brSz, brSz, w, h)
+                    val fullAlpha = FloatArray(outW * outH) { sigmoid(data[it]) }
+                    return@runSequential unpadAndBilinearUpscale(fullAlpha, outW, outH, lb, w, h)
                 }
             }
             computeContinuousAlphaMatteFallback(workPixels, w, h)
         }
 
-        // ─── STEP 2: Depth Anything V2 Small FP16 (16-bit Normalized Depth Map) ───
+        // ─── STEP 2: Depth Anything V2 Small FP16 (Aspect-Preserving Letterbox 16-bit Depth) ───
         onProgress?.invoke("Stage 2/4: Depth Anything V2 FP16 (16-bit Depth)...")
-        val depthFloat: FloatArray = SequentialOnnxRunner.runSequential(
+        val depthFloat: FloatArray = OnnxSessionManager.runSequential(
             modelId = ModelRegistry.ID_DEPTH_ANYTHING_V2,
             source = modelManager.resolveModelSource(ModelRegistry.ID_DEPTH_ANYTHING_V2),
             context = modelManager.context,
             onStageLog = onProgress
         ) { session ->
             if (session != null) {
-                // Depth Anything V2 ViT expects patch-divisible 518x518 or multiple-of-14 dims
                 val dw = ((w / 14).coerceAtLeast(4)) * 14
                 val dh = ((h / 14).coerceAtLeast(4)) * 14
-                val dBmp = Bitmap.createScaledBitmap(workBmp, dw, dh, true)
-                val dPx = IntArray(dw * dh)
-                dBmp.getPixels(dPx, 0, dw, 0, 0, dw, dh)
-                if (dBmp !== workBmp) dBmp.recycle()
-
-                val tensor = bitmapPixelsToNormalizedChwFloat(dPx, dw, dh)
-                val res = session.runFloatTensor("pixel_values", tensor, longArrayOf(1, 3, dh.toLong(), dw.toLong()))
-                if (res != null && res.size >= dw * dh) {
+                val (tensor, lb) = bitmapToLetterboxNormalizedChw(workBmp, dw, dh)
+                val inName = session.inputNames.firstOrNull() ?: "pixel_values"
+                val outTensor = session.runTensorWithShape(
+                    floatInputs = mapOf(inName to Pair(tensor, longArrayOf(1, 3, dh.toLong(), dw.toLong())))
+                )
+                val data = outTensor?.data
+                val outH = outTensor?.shape?.getOrNull(outTensor.shape.size - 2)?.toInt() ?: dh
+                val outW = outTensor?.shape?.lastOrNull()?.toInt() ?: dw
+                if (data != null && data.size >= outW * outH) {
                     usedNative.add(ModelRegistry.ID_DEPTH_ANYTHING_V2)
-                    val normD = normalizeDepthArray(res, dw * dh)
-                    return@runSequential resampleFloatGrid(normD, dw, dh, w, h)
+                    val normD = normalizeDepthArray(data, outW * outH)
+                    return@runSequential unpadAndBilinearUpscale(normD, outW, outH, lb, w, h)
                 }
             }
             computeGroundPlaneAwareDepthFallback(workPixels, alphaFloat, w, h)
         }
 
         val focalPlaneS = sampleSubjectFocalDepth(alphaFloat, depthFloat, w, h)
+        val sig = bitmapSignature(bitmap)
+        if (subjectFloatCache.size > 4) subjectFloatCache.clear()
+        subjectFloatCache[sig] = w to alphaFloat
+        if (depthFloatCache.size > 4) depthFloatCache.clear()
+        depthFloatCache[sig] = w to depthFloat
 
         // ─── STEP 3: LaMa FP16 Clean-Plate Background Reconstruction (Subtract A > 0.05) ───
         onProgress?.invoke("Stage 3/4: LaMa FP16 Clean-Plate Reconstruction...")
@@ -1257,20 +1472,22 @@ object AiVisionPipeline {
     }
 
     /**
-     * Phase 4: Offline Mobile AI Expand (`sd_turbo_inpaint_int8.onnx`).
-     * Default offline mobile outpainting engine when Desktop LAN Bridge is not connected:
+     * AI Expand / Outpaint (`LaMa FP16` Fast Mode default + `SD-Turbo Inpaint INT8` Generative Mode):
      *  1. Pad canvas with seamless mirror-reflection border initialization
-     *  2. Build 24px cosine-feathered border mask (`0.0 = original`, `1.0 = outpaint`)
-     *  3. Run 512x512 tiled 4-step inference on QNN/NNAPI/GPU via `SequentialOnnxRunner`
-     *  4. Border histogram (mean/std color transfer) & sensor grain (`sigma_noise`) matching
-     *  5. Composite onto full-res image preserving 100% original interior pixels
+     *  2. Build multi-band feathered boundary seam masks (`0.0 = interior original`, `1.0 = outpaint`)
+     *  3. Fast Mode: tiled 512x512 LaMa FP16 inference (clean skies, backgrounds, natural textures)
+     *     Generative Mode: sequential VAE Encoder -> 4-step SD-Turbo UNet -> VAE Decoder
+     *  4. Border histogram & sensor grain matching + soft multi-band seam composite preserving 100% interior pixels
      */
     suspend fun runOfflineMobileExpand(
         originalBitmap: Bitmap,
         region: GenerativeExpandEngine.ExpandRegion,
         modelManager: ModelManager,
+        expandMode: GenerativeExpandEngine.ExpandAiMode = GenerativeExpandEngine.ExpandAiMode.FAST_LAMA,
         onProgress: ((String) -> Unit)? = null
     ): ExpandOutput {
+        val callerCtx = currentCoroutineContext()
+        callerCtx.ensureActive()
         val fullW = region.originalWidth + region.padLeftPx + region.padRightPx
         val fullH = region.originalHeight + region.padTopPx + region.padBottomPx
         val origLeft = region.padLeftPx
@@ -1278,7 +1495,6 @@ object AiVisionPipeline {
         val origRight = region.padLeftPx + region.originalWidth
         val origBottom = region.padTopPx + region.originalHeight
 
-        // Resize source to match region.originalWidth x region.originalHeight if rotated/scaled
         val srcBmp = if (originalBitmap.width != region.originalWidth || originalBitmap.height != region.originalHeight) {
             Bitmap.createScaledBitmap(originalBitmap, region.originalWidth, region.originalHeight, true)
         } else originalBitmap
@@ -1286,7 +1502,6 @@ object AiVisionPipeline {
         val origPixels = IntArray(region.originalWidth * region.originalHeight)
         srcBmp.getPixels(origPixels, 0, region.originalWidth, 0, 0, region.originalWidth, region.originalHeight)
 
-        // Measure original camera sensor noise sigma for Step 4 grain re-injection
         val origLuma = FloatArray(origPixels.size) { i ->
             val p = origPixels[i]
             (0.2126f * Color.red(p) + 0.7152f * Color.green(p) + 0.0722f * Color.blue(p)) / 255f
@@ -1294,8 +1509,7 @@ object AiVisionPipeline {
         val onesAlpha = FloatArray(origPixels.size) { 1f }
         val sensorSigma = measureNoiseSigmaFromLuma(origLuma, onesAlpha, region.originalWidth, region.originalHeight)
 
-        // Step 1: Pad canvas with edge-mirrored context prior
-        onProgress?.invoke("Expand 1/4: Padding canvas (${fullW}×${fullH}) & 24px cosine mask...")
+        onProgress?.invoke("Expand 1/4: Preparing canvas (${fullW}×${fullH}) & multi-band seam masks...")
         val canvasPixels = buildMirrorPaddedCanvas(
             origPixels = origPixels,
             origW = region.originalWidth,
@@ -1306,7 +1520,6 @@ object AiVisionPipeline {
             fullH = fullH
         )
 
-        // Step 2: 24px cosine feathered border mask
         val featherMask = computeCosineFeatherMask(
             fullW = fullW,
             fullH = fullH,
@@ -1317,10 +1530,6 @@ object AiVisionPipeline {
             featherPx = 24
         )
 
-        // Step 3: End-to-End Sequential Latent Diffusion Outpainting:
-        //   Pass A: sd_vae_encoder_int8.onnx  -> encode 512x512 tiles into [1, 4, 64, 64] latents -> session.close()
-        //   Pass B: sd_turbo_inpaint_int8.onnx -> 4-step RePaint DDIM with precomputed CLIP embeds -> session.close()
-        //   Pass C: sd_vae_decoder_int8.onnx  -> decode denoised [1, 4, 64, 64] latents to RGB -> session.close()
         val tiles = computeExpandTiles(
             fullW = fullW,
             fullH = fullH,
@@ -1331,170 +1540,194 @@ object AiVisionPipeline {
             tileSize = 512,
             overlap = 64
         )
-        onProgress?.invoke("Expand 2/4: SDXS VAE Encoder -> 4-step UNet -> VAE Decoder (${tiles.size} tiles)...")
 
         var usedNativeOnnx = false
-        var activeDelegateName = SequentialOnnxRunner.lastActiveDelegate.providerName
+        var activeDelegateName = OnnxSessionManager.lastActiveDelegate.providerName
         val synthPixels = canvasPixels.copyOf()
-
-        val clipEmbeds = modelManager.loadSdPromptEmbeds()
-        val vaeEncSrc = modelManager.resolveModelSource(ModelRegistry.ID_SD_VAE_ENCODER)
-        val unetSrc = modelManager.resolveModelSource(ModelRegistry.ID_SD_TURBO_INPAINT)
-        val vaeDecSrc = modelManager.resolveModelSource(ModelRegistry.ID_SD_VAE_DECODER)
-
-        val canRunFullLatentDiffusion =
-            clipEmbeds != null &&
-                vaeEncSrc !is ModelSource.Missing &&
-                unetSrc !is ModelSource.Missing &&
-                vaeDecSrc !is ModelSource.Missing
-
         var decodedTiles: List<IntArray?>? = null
-        if (canRunFullLatentDiffusion) {
-            val latentSize = 64
-            val latentPlane = latentSize * latentSize
-            val latentCount = 4 * latentPlane
-            val vaeScale = 0.18215f
 
-            // ── PASS A: Sequential VAE Encoder (512x512 RGB [-1..1] -> [1, 4, 64, 64] latent) ──
-            val encodedOrigLatents = ArrayList<FloatArray?>(tiles.size)
-            val latentMasks = ArrayList<FloatArray>(tiles.size)
-            SequentialOnnxRunner.runSequential(
-                modelId = ModelRegistry.ID_SD_VAE_ENCODER,
-                source = vaeEncSrc,
-                context = modelManager.context,
-                onStageLog = onProgress
-            ) { vaeEnc ->
-                for ((tIdx, tile) in tiles.withIndex()) {
-                    onProgress?.invoke("Expand 2a/4: VAE Encoding tile ${tIdx + 1}/${tiles.size}...")
-                    val (tile512Chw, tileMask64) = extractTile512AndMask64(synthPixels, featherMask, fullW, fullH, tile)
-                    latentMasks.add(tileMask64)
-                    val zRaw = vaeEnc?.runFloatTensor("sample", tile512Chw, longArrayOf(1, 3, 512, 512))
-                    if (zRaw != null && zRaw.size >= latentCount) {
-                        // AutoencoderKL encoder returns either [1, 4, 64, 64] or [1, 8, 64, 64] (mean+logvar); first 4 ch = mean!
-                        encodedOrigLatents.add(FloatArray(latentCount) { i -> zRaw[i] * vaeScale })
-                    } else {
-                        encodedOrigLatents.add(null)
-                    }
-                }
-            }
-
-            // ── PASS B: Sequential 4-Step SDXS UNet RePaint Denoising with precomputed CLIP embedding ──
-            val denoisedLatents = ArrayList<FloatArray?>(tiles.size)
-            if (encodedOrigLatents.any { it != null }) {
-                val alphasCumprod = computeScaledLinearAlphasCumprod()
-                // 4-step image-guided outpaint trailing schedule (preserves border structure while synthesizing new detail)
-                val timesteps = longArrayOf(799L, 599L, 399L, 199L)
-                val posEmbed = clipEmbeds!!.first // [1, 77, 768] positive photographic extension prompt
-
-                SequentialOnnxRunner.runSequential(
-                    modelId = ModelRegistry.ID_SD_TURBO_INPAINT,
-                    source = unetSrc,
-                    context = modelManager.context,
-                    onStageLog = onProgress
-                ) { unet ->
-                    if (unet != null) activeDelegateName = unet.activeDelegate.providerName
-                    for ((tIdx, tile) in tiles.withIndex()) {
-                        val zOrig = encodedOrigLatents[tIdx]
-                        if (unet == null || zOrig == null) {
-                            denoisedLatents.add(null)
-                            continue
-                        }
-                        val mLat = latentMasks[tIdx]
-                        // Deterministic seeded Gaussian noise per tile
-                        val rng = java.util.Random(42L + tIdx * 1337L)
-                        val noise = FloatArray(latentCount) { rng.nextGaussian().toFloat() }
-                        val alphaStart = alphasCumprod[timesteps[0].toInt()]
-                        val sqrtAStart = sqrt(alphaStart)
-                        val sqrtOneMinusAStart = sqrt((1f - alphaStart).coerceAtLeast(1e-6f))
-                        var zt = FloatArray(latentCount) { i ->
-                            sqrtAStart * zOrig[i] + sqrtOneMinusAStart * noise[i]
-                        }
-
-                        var stepOk = true
-                        for (sIdx in timesteps.indices) {
-                            val tVal = timesteps[sIdx]
-                            onProgress?.invoke("Expand 2b/4: SD-Turbo UNet tile ${tIdx + 1}/${tiles.size} step ${sIdx + 1}/4...")
-                            val eps = unet.runMixedTensors(
-                                floatInputs = mapOf(
-                                    "sample" to Pair(zt, longArrayOf(1, 4, 64, 64)),
-                                    "encoder_hidden_states" to Pair(posEmbed, longArrayOf(1, 77, 768))
-                                ),
-                                longInputs = mapOf(
-                                    "timestep" to Pair(longArrayOf(tVal), longArrayOf(1))
-                                )
-                            )
-                            if (eps == null || eps.size < latentCount) {
-                                stepOk = false
-                                break
-                            }
-                            val aT = alphasCumprod[tVal.toInt()]
-                            val sqrtAT = sqrt(aT).coerceAtLeast(1e-5f)
-                            val sqrt1mAT = sqrt((1f - aT).coerceAtLeast(1e-6f))
-                            val z0Pred = FloatArray(latentCount) { i ->
-                                ((zt[i] - sqrt1mAT * eps[i]) / sqrtAT).coerceIn(-6f, 6f)
-                            }
-                            if (sIdx == timesteps.lastIndex) {
-                                // Final step: lock unmasked original latents, keep generated masked latents
-                                zt = FloatArray(latentCount) { i ->
-                                    val m = mLat[i % latentPlane]
-                                    zOrig[i] * (1f - m) + z0Pred[i] * m
-                                }
-                            } else {
-                                val nextT = timesteps[sIdx + 1].toInt()
-                                val aNext = alphasCumprod[nextT]
-                                val sqrtANext = sqrt(aNext)
-                                val sqrt1mANext = sqrt((1f - aNext).coerceAtLeast(1e-6f))
-                                zt = FloatArray(latentCount) { i ->
-                                    val m = mLat[i % latentPlane]
-                                    val zGenNext = sqrtANext * z0Pred[i] + sqrt1mANext * eps[i]
-                                    val zOrigNext = sqrtANext * zOrig[i] + sqrt1mANext * noise[i]
-                                    zOrigNext * (1f - m) + zGenNext * m
-                                }
-                            }
-                        }
-                        denoisedLatents.add(if (stepOk) zt else null)
-                    }
-                }
-            }
-
-            // ── PASS C: Sequential VAE Decoder ([1, 4, 64, 64] / 0.18215 -> 512x512 RGB) ──
-            if (denoisedLatents.any { it != null }) {
+        if (expandMode == GenerativeExpandEngine.ExpandAiMode.FAST_LAMA) {
+            val lamaSrc = modelManager.resolveModelSource(ModelRegistry.ID_LAMA)
+            if (lamaSrc !is ModelSource.Missing) {
+                onProgress?.invoke("Expand 2/4: Fast Mode (LaMa FP16) outpainting (${tiles.size} tiles)...")
                 val outTiles = ArrayList<IntArray?>(tiles.size)
-                SequentialOnnxRunner.runSequential(
-                    modelId = ModelRegistry.ID_SD_VAE_DECODER,
-                    source = vaeDecSrc,
+                OnnxSessionManager.runSequential(
+                    modelId = ModelRegistry.ID_LAMA,
+                    source = lamaSrc,
                     context = modelManager.context,
                     onStageLog = onProgress
-                ) { vaeDec ->
+                ) { session ->
+                    if (session != null) activeDelegateName = session.activeDelegate.providerName
                     for ((tIdx, tile) in tiles.withIndex()) {
-                        val zFinal = denoisedLatents[tIdx]
-                        if (vaeDec == null || zFinal == null) {
+                        callerCtx.ensureActive()
+                        if (session == null) {
                             outTiles.add(null)
                             continue
                         }
-                        onProgress?.invoke("Expand 3/4: VAE Decoding tile ${tIdx + 1}/${tiles.size} to 512×512 RGB...")
-                        val scaled = FloatArray(latentCount) { i -> zFinal[i] / vaeScale }
-                        val rgb = vaeDec.runFloatTensor("latent_sample", scaled, longArrayOf(1, 4, 64, 64))
-                        if (rgb != null && rgb.size >= 3 * 512 * 512) {
-                            val px512 = vaeRgbToPixels512(rgb)
-                            outTiles.add(px512)
-                            usedNativeOnnx = true
-                        } else {
-                            outTiles.add(null)
-                        }
+                        onProgress?.invoke("Expand 2/4: LaMa FP16 tile ${tIdx + 1}/${tiles.size}...")
+                        val tilePx = runLamaExpandTile512(session, synthPixels, featherMask, fullW, fullH, tile)
+                        if (tilePx != null) usedNativeOnnx = true
+                        outTiles.add(tilePx)
                     }
                 }
                 decodedTiles = outTiles
             }
+        } else {
+            val clipEmbeds = modelManager.loadSdPromptEmbeds()
+            val vaeEncSrc = modelManager.resolveModelSource(ModelRegistry.ID_SD_VAE_ENCODER)
+            val unetSrc = modelManager.resolveModelSource(ModelRegistry.ID_SD_TURBO_INPAINT)
+            val vaeDecSrc = modelManager.resolveModelSource(ModelRegistry.ID_SD_VAE_DECODER)
+
+            val canRunFullLatentDiffusion =
+                clipEmbeds != null &&
+                    vaeEncSrc !is ModelSource.Missing &&
+                    unetSrc !is ModelSource.Missing &&
+                    vaeDecSrc !is ModelSource.Missing
+
+            if (canRunFullLatentDiffusion) {
+                onProgress?.invoke("Expand 2/4: Generative Mode (SD-Turbo INT8) (${tiles.size} tiles)...")
+                val latentSize = 64
+                val latentPlane = latentSize * latentSize
+                val latentCount = 4 * latentPlane
+                val vaeScale = 0.18215f
+
+                val encodedOrigLatents = ArrayList<FloatArray?>(tiles.size)
+                val latentMasks = ArrayList<FloatArray>(tiles.size)
+                OnnxSessionManager.runSequential(
+                    modelId = ModelRegistry.ID_SD_VAE_ENCODER,
+                    source = vaeEncSrc,
+                    context = modelManager.context,
+                    onStageLog = onProgress
+                ) { vaeEnc ->
+                    for ((tIdx, tile) in tiles.withIndex()) {
+                        callerCtx.ensureActive()
+                        onProgress?.invoke("Expand 2a/4: VAE Encoding tile ${tIdx + 1}/${tiles.size}...")
+                        val (tile512Chw, tileMask64) = extractTile512AndMask64(synthPixels, featherMask, fullW, fullH, tile)
+                        latentMasks.add(tileMask64)
+                        val zRaw = vaeEnc?.runFloatTensor("sample", tile512Chw, longArrayOf(1, 3, 512, 512))
+                        if (zRaw != null && zRaw.size >= latentCount) {
+                            encodedOrigLatents.add(FloatArray(latentCount) { i -> zRaw[i] * vaeScale })
+                        } else {
+                            encodedOrigLatents.add(null)
+                        }
+                    }
+                }
+
+                val denoisedLatents = ArrayList<FloatArray?>(tiles.size)
+                if (encodedOrigLatents.any { it != null }) {
+                    val alphasCumprod = computeScaledLinearAlphasCumprod()
+                    val timesteps = longArrayOf(799L, 599L, 399L, 199L)
+                    val posEmbed = clipEmbeds!!.first
+
+                    OnnxSessionManager.runSequential(
+                        modelId = ModelRegistry.ID_SD_TURBO_INPAINT,
+                        source = unetSrc,
+                        context = modelManager.context,
+                        onStageLog = onProgress
+                    ) { unet ->
+                        if (unet != null) activeDelegateName = unet.activeDelegate.providerName
+                        for ((tIdx, tile) in tiles.withIndex()) {
+                            callerCtx.ensureActive()
+                            val zOrig = encodedOrigLatents[tIdx]
+                            if (unet == null || zOrig == null) {
+                                denoisedLatents.add(null)
+                                continue
+                            }
+                            val mLat = latentMasks[tIdx]
+                            val rng = java.util.Random(42L + tIdx * 1337L)
+                            val noise = FloatArray(latentCount) { rng.nextGaussian().toFloat() }
+                            val alphaStart = alphasCumprod[timesteps[0].toInt()]
+                            val sqrtAStart = sqrt(alphaStart)
+                            val sqrtOneMinusAStart = sqrt((1f - alphaStart).coerceAtLeast(1e-6f))
+                            var zt = FloatArray(latentCount) { i ->
+                                sqrtAStart * zOrig[i] + sqrtOneMinusAStart * noise[i]
+                            }
+
+                            var stepOk = true
+                            for (sIdx in timesteps.indices) {
+                                callerCtx.ensureActive()
+                                val tVal = timesteps[sIdx]
+                                onProgress?.invoke("Expand 2b/4: SD-Turbo UNet tile ${tIdx + 1}/${tiles.size} step ${sIdx + 1}/4...")
+                                val eps = unet.runMixedTensors(
+                                    floatInputs = mapOf(
+                                        "sample" to Pair(zt, longArrayOf(1, 4, 64, 64)),
+                                        "encoder_hidden_states" to Pair(posEmbed, longArrayOf(1, 77, 768))
+                                    ),
+                                    longInputs = mapOf(
+                                        "timestep" to Pair(longArrayOf(tVal), longArrayOf(1))
+                                    )
+                                )
+                                if (eps == null || eps.size < latentCount) {
+                                    stepOk = false
+                                    break
+                                }
+                                val aT = alphasCumprod[tVal.toInt()]
+                                val sqrtAT = sqrt(aT).coerceAtLeast(1e-5f)
+                                val sqrt1mAT = sqrt((1f - aT).coerceAtLeast(1e-6f))
+                                val z0Pred = FloatArray(latentCount) { i ->
+                                    ((zt[i] - sqrt1mAT * eps[i]) / sqrtAT).coerceIn(-6f, 6f)
+                                }
+                                if (sIdx == timesteps.lastIndex) {
+                                    zt = FloatArray(latentCount) { i ->
+                                        val m = mLat[i % latentPlane]
+                                        zOrig[i] * (1f - m) + z0Pred[i] * m
+                                    }
+                                } else {
+                                    val nextT = timesteps[sIdx + 1].toInt()
+                                    val aNext = alphasCumprod[nextT]
+                                    val sqrtANext = sqrt(aNext)
+                                    val sqrt1mANext = sqrt((1f - aNext).coerceAtLeast(1e-6f))
+                                    zt = FloatArray(latentCount) { i ->
+                                        val m = mLat[i % latentPlane]
+                                        val zGenNext = sqrtANext * z0Pred[i] + sqrt1mANext * eps[i]
+                                        val zOrigNext = sqrtANext * zOrig[i] + sqrt1mANext * noise[i]
+                                        zOrigNext * (1f - m) + zGenNext * m
+                                    }
+                                }
+                            }
+                            denoisedLatents.add(if (stepOk) zt else null)
+                        }
+                    }
+                }
+
+                if (denoisedLatents.any { it != null }) {
+                    val outTiles = ArrayList<IntArray?>(tiles.size)
+                    OnnxSessionManager.runSequential(
+                        modelId = ModelRegistry.ID_SD_VAE_DECODER,
+                        source = vaeDecSrc,
+                        context = modelManager.context,
+                        onStageLog = onProgress
+                    ) { vaeDec ->
+                        for ((tIdx, tile) in tiles.withIndex()) {
+                            callerCtx.ensureActive()
+                            val zFinal = denoisedLatents[tIdx]
+                            if (vaeDec == null || zFinal == null) {
+                                outTiles.add(null)
+                                continue
+                            }
+                            onProgress?.invoke("Expand 3/4: VAE Decoding tile ${tIdx + 1}/${tiles.size}...")
+                            val scaled = FloatArray(latentCount) { i -> zFinal[i] / vaeScale }
+                            val rgb = vaeDec.runFloatTensor("latent_sample", scaled, longArrayOf(1, 4, 64, 64))
+                            if (rgb != null && rgb.size >= 3 * 512 * 512) {
+                                outTiles.add(vaeRgbToPixels512(rgb))
+                                usedNativeOnnx = true
+                            } else {
+                                outTiles.add(null)
+                            }
+                        }
+                    }
+                    decodedTiles = outTiles
+                }
+            }
         }
 
-        // Write decoded neural tiles back into synthPixels (with graceful anisotropic diffusion fallback per tile)
         for ((tileIdx, tile) in tiles.withIndex()) {
+            callerCtx.ensureActive()
             val neuralPx512 = decodedTiles?.getOrNull(tileIdx)
             if (neuralPx512 != null) {
                 blitTile512IntoCanvas(synthPixels, featherMask, fullW, fullH, tile, neuralPx512)
             } else {
-                onProgress?.invoke("Expand 3/4: Structural outpaint tile ${tileIdx + 1}/${tiles.size} (4 steps)...")
+                onProgress?.invoke("Expand 3/4: Structural outpaint tile ${tileIdx + 1}/${tiles.size}...")
                 refineOutpaintTile4Steps(
                     pixels = synthPixels,
                     mask = featherMask,
@@ -1510,8 +1743,7 @@ object AiVisionPipeline {
             }
         }
 
-        // Step 4: Border histogram matching & sensor grain re-injection
-        onProgress?.invoke("Expand 4/4: Matching border histogram & sensor grain (σ=${String.format(java.util.Locale.US, "%.3f", sensorSigma)})...")
+        onProgress?.invoke("Expand 4/4: Multi-band seam blend & grain match (σ=${String.format(java.util.Locale.US, "%.3f", sensorSigma)})...")
         matchBorderHistogramAndGrain(
             synthPixels = synthPixels,
             origPixels = origPixels,
@@ -1525,28 +1757,16 @@ object AiVisionPipeline {
             noiseSigma = sensorSigma
         )
 
-        // Step 5: Composite onto full-res image preserving 100% original interior pixels
-        val outPixels = IntArray(fullW * fullH)
-        for (y in 0 until fullH) {
-            val row = y * fullW
-            for (x in 0 until fullW) {
-                val idx = row + x
-                val m = featherMask[idx]
-                val insideOrig = x in origLeft until origRight && y in origTop until origBottom
-                if (insideOrig && m <= 0.001f) {
-                    outPixels[idx] = origPixels[(y - origTop) * region.originalWidth + (x - origLeft)]
-                } else if (insideOrig) {
-                    val op = origPixels[(y - origTop) * region.originalWidth + (x - origLeft)]
-                    val sp = synthPixels[idx]
-                    val r = (Color.red(op) * (1f - m) + Color.red(sp) * m).roundToInt().coerceIn(0, 255)
-                    val g = (Color.green(op) * (1f - m) + Color.green(sp) * m).roundToInt().coerceIn(0, 255)
-                    val b = (Color.blue(op) * (1f - m) + Color.blue(sp) * m).roundToInt().coerceIn(0, 255)
-                    outPixels[idx] = Color.argb(255, r, g, b)
-                } else {
-                    outPixels[idx] = synthPixels[idx]
-                }
-            }
-        }
+        val outPixels = applyMultiBandFeatheredComposite(
+            origPixels = origPixels,
+            synthPixels = synthPixels,
+            fullW = fullW,
+            fullH = fullH,
+            origLeft = origLeft,
+            origTop = origTop,
+            origW = region.originalWidth,
+            origH = region.originalHeight
+        )
 
         if (srcBmp !== originalBitmap) srcBmp.recycle()
 
@@ -1560,6 +1780,129 @@ object AiVisionPipeline {
             matchedGrainSigma = sensorSigma,
             delegateName = activeDelegateName
         )
+    }
+
+    /**
+     * Soft Two-Band (Low-Frequency 40px + High-Frequency 16px) Laplacian Feathered Seam Blend.
+     * Guarantees 100% original interior pixels remain bit-exact outside the seam transition while
+     * hiding boundary illumination & texture seams seamlessly.
+     */
+    fun applyMultiBandFeatheredComposite(
+        origPixels: IntArray,
+        synthPixels: IntArray,
+        fullW: Int,
+        fullH: Int,
+        origLeft: Int,
+        origTop: Int,
+        origW: Int,
+        origH: Int
+    ): IntArray {
+        val total = fullW * fullH
+        val origRight = origLeft + origW
+        val origBottom = origTop + origH
+        val lowMask = computeCosineFeatherMask(fullW, fullH, origLeft, origTop, origRight, origBottom, featherPx = 40)
+        val highMask = computeCosineFeatherMask(fullW, fullH, origLeft, origTop, origRight, origBottom, featherPx = 16)
+
+        // Build full-canvas mirror-aligned original buffer for crisp low-band decomposition across seam
+        val baseFull = buildMirrorPaddedCanvas(origPixels, origW, origH, origLeft, origTop, fullW, fullH)
+        val outPixels = IntArray(total)
+
+        for (y in 0 until fullH) {
+            val row = y * fullW
+            val yUp = (y - 2).coerceAtLeast(0)
+            val yDn = (y + 2).coerceAtMost(fullH - 1)
+            for (x in 0 until fullW) {
+                val idx = row + x
+                val insideOrig = x in origLeft until origRight && y in origTop until origBottom
+                val mLow = lowMask[idx]
+                val mHigh = highMask[idx]
+                if (insideOrig && mLow <= 0.001f && mHigh <= 0.001f) {
+                    outPixels[idx] = origPixels[(y - origTop) * origW + (x - origLeft)]
+                    continue
+                }
+                if (!insideOrig) {
+                    outPixels[idx] = synthPixels[idx]
+                    continue
+                }
+                val xLt = (x - 2).coerceAtLeast(0)
+                val xRt = (x + 2).coerceAtMost(fullW - 1)
+
+                val bo = baseFull[idx]
+                val bs = synthPixels[idx]
+
+                fun lowAvg(buf: IntArray, shift: Int): Float {
+                    val c0 = (buf[idx] shr shift) and 0xFF
+                    val c1 = (buf[row + xLt] shr shift) and 0xFF
+                    val c2 = (buf[row + xRt] shr shift) and 0xFF
+                    val c3 = (buf[yUp * fullW + x] shr shift) and 0xFF
+                    val c4 = (buf[yDn * fullW + x] shr shift) and 0xFF
+                    return (c0 * 2f + c1 + c2 + c3 + c4) / 6f
+                }
+
+                val loR = lowAvg(baseFull, 16); val loG = lowAvg(baseFull, 8); val loB = lowAvg(baseFull, 0)
+                val lsR = lowAvg(synthPixels, 16); val lsG = lowAvg(synthPixels, 8); val lsB = lowAvg(synthPixels, 0)
+
+                val hiOR = ((bo shr 16) and 0xFF) - loR
+                val hiOG = ((bo shr 8) and 0xFF) - loG
+                val hiOB = (bo and 0xFF) - loB
+                val hiSR = ((bs shr 16) and 0xFF) - lsR
+                val hiSG = ((bs shr 8) and 0xFF) - lsG
+                val hiSB = (bs and 0xFF) - lsB
+
+                val r = ((loR * (1f - mLow) + lsR * mLow) + (hiOR * (1f - mHigh) + hiSR * mHigh)).roundToInt().coerceIn(0, 255)
+                val g = ((loG * (1f - mLow) + lsG * mLow) + (hiOG * (1f - mHigh) + hiSG * mHigh)).roundToInt().coerceIn(0, 255)
+                val b = ((loB * (1f - mLow) + lsB * mLow) + (hiOB * (1f - mHigh) + hiSB * mHigh)).roundToInt().coerceIn(0, 255)
+                outPixels[idx] = Color.argb(255, r, g, b)
+            }
+        }
+        return outPixels
+    }
+
+    private fun runLamaExpandTile512(
+        session: InferenceSessionHandle,
+        canvasPixels: IntArray,
+        featherMask: FloatArray,
+        fullW: Int,
+        fullH: Int,
+        tile: ExpandTile
+    ): IntArray? {
+        val sz = 512
+        val plane = sz * sz
+        val imgChw = FloatArray(plane * 3)
+        val mskChw = FloatArray(plane)
+        val tw = tile.width.coerceAtLeast(1)
+        val th = tile.height.coerceAtLeast(1)
+        for (y in 0 until sz) {
+            val sy = (tile.top + ((y.toFloat() / sz) * th).toInt()).coerceIn(0, fullH - 1)
+            val srcRow = sy * fullW
+            for (x in 0 until sz) {
+                val sx = (tile.left + ((x.toFloat() / sz) * tw).toInt()).coerceIn(0, fullW - 1)
+                val p = canvasPixels[srcRow + sx]
+                val idx = y * sz + x
+                imgChw[idx] = Color.red(p) / 255f
+                imgChw[plane + idx] = Color.green(p) / 255f
+                imgChw[2 * plane + idx] = Color.blue(p) / 255f
+                mskChw[idx] = if (featherMask[srcRow + sx] >= 0.08f) 1f else 0f
+            }
+        }
+        val inputs = LinkedHashMap<String, Pair<FloatArray, LongArray>>()
+        val imgKey = session.inputNames.firstOrNull { it.contains("image", ignoreCase = true) } ?: "image"
+        val mskKey = session.inputNames.firstOrNull { it.contains("mask", ignoreCase = true) } ?: "mask"
+        inputs[imgKey] = Pair(imgChw, longArrayOf(1, 3, sz.toLong(), sz.toLong()))
+        if (mskKey in session.inputNames) {
+            inputs[mskKey] = Pair(mskChw, longArrayOf(1, 1, sz.toLong(), sz.toLong()))
+        }
+        val out = session.runFloatTensors(inputs) ?: return null
+        if (out.size < plane * 3) return null
+        var maxV = 0f
+        for (i in 0 until min(out.size, 4096)) if (out[i] > maxV) maxV = out[i]
+        val normScale = if (maxV > 2.0f) 1f / 255f else 1f
+        return IntArray(plane) { i ->
+            val r = ((out[i] * normScale).coerceIn(0f, 1f) * 255f).roundToInt()
+            val g = ((out[plane + i] * normScale).coerceIn(0f, 1f) * 255f).roundToInt()
+            val b = ((out[2 * plane + i] * normScale).coerceIn(0f, 1f) * 255f).roundToInt()
+            Color.argb(255, r, g, b)
+        }
     }
 
     // ─── Pure JVM-Testable Mathematical Primitives ───────────────────────────
