@@ -23,6 +23,7 @@ class HeadlessGlRenderer(private val context: Context) {
     private var pboReader: AsyncPboReader? = null
     private var cachedPixelBuffer: ByteBuffer? = null
     private var cachedFlippedBuffer: ByteBuffer? = null
+    private var maxGlTextureSize: Int = 4096
     var isSessionActive: Boolean = false
         private set
 
@@ -33,6 +34,11 @@ class HeadlessGlRenderer(private val context: Context) {
     fun beginSession() {
         if (isSessionActive) return
         initEgl()
+        val texLim = IntArray(1)
+        GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, texLim, 0)
+        if (texLim[0] > 0) {
+            maxGlTextureSize = texLim[0]
+        }
         activePipeline = RenderPipeline(context).apply {
             initGL()
         }
@@ -87,10 +93,22 @@ class HeadlessGlRenderer(private val context: Context) {
         recipe: EditRecipe,
         targetGamut: Int = com.cleanlr.engine.stage.Stage9ColorManagement.GAMUT_SRGB
     ): Bitmap {
-        if (sourceBitmap.width > TileGeometry.TILE_SIZE || sourceBitmap.height > TileGeometry.TILE_SIZE) {
-            return TileProcessor(this).renderTiled(sourceBitmap, recipe, targetGamut = targetGamut)
+        val wasActive = isSessionActive
+        if (!wasActive) {
+            beginSession()
         }
-        return renderBitmap(sourceBitmap, recipe, targetGamut = targetGamut)
+        val singlePassLimit = minOf(maxGlTextureSize, 4096)
+        return try {
+            if (sourceBitmap.width > singlePassLimit || sourceBitmap.height > singlePassLimit) {
+                TileProcessor(this).renderTiled(sourceBitmap, recipe, targetGamut = targetGamut)
+            } else {
+                renderBitmap(sourceBitmap, recipe, targetGamut = targetGamut)
+            }
+        } finally {
+            if (!wasActive) {
+                endSession()
+            }
+        }
     }
 
     /**

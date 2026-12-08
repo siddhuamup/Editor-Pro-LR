@@ -205,6 +205,13 @@ fun EditorScreen(
     var showHistoryMenu by remember { mutableStateOf(false) }
     var showViewOptionsMenu by remember { mutableStateOf(false) }
     var showEditorOverflowMenu by remember { mutableStateOf(false) }
+    var showContextualHelpSheet by remember { mutableStateOf(false) }
+    if (showContextualHelpSheet) {
+        ContextualToolHelpSheet(
+            initialTopicId = "remove",
+            onDismiss = { showContextualHelpSheet = false }
+        )
+    }
     var showCopySettingsDialog by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
     var exportInitialC2pa by remember { mutableStateOf(false) }
@@ -276,6 +283,25 @@ fun EditorScreen(
 
     val activeBatchProgress by viewModel.activeBatchProgress.collectAsState()
     val isBatchExportDialogVisible by viewModel.isBatchExportDialogVisible.collectAsState()
+
+    DisposableEffect(recipe.isHdrEnabled) {
+        val window = (context as? android.app.Activity)?.window
+        val prevMode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            window?.colorMode
+        } else null
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && window != null) {
+            window.colorMode = if (recipe.isHdrEnabled) {
+                android.content.pm.ActivityInfo.COLOR_MODE_HDR
+            } else {
+                android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
+            }
+        }
+        onDispose {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && window != null && prevMode != null) {
+                window.colorMode = prevMode
+            }
+        }
+    }
 
     var pendingBatchConfig by remember { mutableStateOf<com.cleanlr.export.ExportConfig?>(null) }
 
@@ -547,20 +573,36 @@ fun EditorScreen(
                         val isMasking = selectedMobileTool == "Masking"
                         val isRemove = selectedMobileTool == "Remove"
 
-                        // HDR Mode Pill Badge (Screenshot 14)
+                        // HDR Mode Pill Badge (Screenshot 200801 - white outlined pill with color stop underline)
                         if (!isPresetsOrActions && recipe.isHdrEnabled) {
-                            Surface(
-                                color = SpectrumBlue,
-                                shape = RoundedCornerShape(4.dp),
-                                modifier = Modifier.padding(horizontal = 4.dp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable {
+                                        viewModel.updateRecipe("Toggle Visualize HDR") {
+                                            it.copy(visualizeHdr = !it.visualizeHdr)
+                                        }
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = "HDR",
-                                    color = Color.White,
+                                    color = if (recipe.visualizeHdr) SpectrumBlue else Color.White,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    fontWeight = FontWeight.Bold
                                 )
+                                Row(
+                                    modifier = Modifier
+                                        .width(24.dp)
+                                        .height(2.dp)
+                                ) {
+                                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF00D4FF)))
+                                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF2979FF)))
+                                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFFFD600)))
+                                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFFF1744)))
+                                }
                             }
                         }
 
@@ -644,21 +686,70 @@ fun EditorScreen(
                             )
                         }
 
-                        // Mask overlay toggle in Masking mode (Screenshot 083730 / 201028: slashed mask box icon)
+                        // Mask overlay toggle + long-press overlay color selector in Masking mode (201028)
+                        var showMaskOverlayModeMenu by remember { mutableStateOf(false) }
+                        val curMaskOverlayMode by viewModel.maskOverlayMode.collectAsState()
                         if (isMasking) {
-                            IconButton(onClick = { viewModel.toggleMaskOverlay() }) {
-                                Icon(
-                                    painter = painterResource(
-                                        if (isMaskOverlayVisible) R.drawable.ic_lr_mask_overlay_on else R.drawable.ic_lr_mask_overlay_off
-                                    ),
-                                    contentDescription = "Toggle mask overlay",
-                                    tint = if (recipe.masks.isEmpty()) Color(0xFF6E6E6E) else Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                            Box {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .pointerInput(Unit) {
+                                            detectTapGestures(
+                                                onTap = { viewModel.toggleMaskOverlay() },
+                                                onLongPress = {
+                                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                                    showMaskOverlayModeMenu = true
+                                                }
+                                            )
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (isMaskOverlayVisible) R.drawable.ic_lr_mask_overlay_on else R.drawable.ic_lr_mask_overlay_off
+                                        ),
+                                        contentDescription = "Toggle mask overlay",
+                                        tint = if (recipe.masks.isEmpty()) Color(0xFF6E6E6E) else Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showMaskOverlayModeMenu,
+                                    onDismissRequest = { showMaskOverlayModeMenu = false },
+                                    modifier = Modifier.spectrumMenuSurface()
+                                ) {
+                                    listOf(
+                                        "Ruby" to "Color Overlay • Ruby",
+                                        "Green" to "Color Overlay • Green",
+                                        "Blue" to "Color Overlay • Blue",
+                                        "White" to "Color Overlay • White",
+                                        "WhiteOnBlack" to "White on Black",
+                                        "ImageOnBlack" to "Image on Black",
+                                        "ImageOnWhite" to "Image on White"
+                                    ).forEach { (modeKey, modeLabel) ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = modeLabel,
+                                                    color = if (curMaskOverlayMode == modeKey) SpectrumBlue else SpectrumTextPrimary,
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = if (curMaskOverlayMode == modeKey) FontWeight.SemiBold else FontWeight.Normal
+                                                )
+                                            },
+                                            onClick = {
+                                                viewModel.setMaskOverlayMode(modeKey)
+                                                if (!isMaskOverlayVisible) viewModel.toggleMaskOverlay()
+                                                showMaskOverlayModeMenu = false
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
 
-                        // 3-dots Overflow Menu
+                        // 3-dots Overflow Menu (Exact 8 Lightroom items from Screenshot 083218, plus Mask Overlay Modes when Masking)
                         Box {
                             IconButton(onClick = { showEditorOverflowMenu = true }) {
                                 Icon(
@@ -713,21 +804,6 @@ fun EditorScreen(
                                         showSavePresetDialog = true
                                     }
                                 )
-                                if (onOpenCamera != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(painter = painterResource(R.drawable.ic_lr_camera_pro), contentDescription = null, tint = SpectrumTextPrimary, modifier = Modifier.size(18.dp))
-                                                Spacer(Modifier.width(12.dp))
-                                                Text("Pro Camera", color = SpectrumTextPrimary, fontSize = 14.sp)
-                                            }
-                                        },
-                                        onClick = {
-                                            showEditorOverflowMenu = false
-                                            onOpenCamera()
-                                        }
-                                    )
-                                }
                                 DropdownMenuItem(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -774,46 +850,16 @@ fun EditorScreen(
                                         viewModel.applyFromPrevious()
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(painter = painterResource(R.drawable.ic_lr_paste_settings), contentDescription = null, tint = SpectrumTextPrimary, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(12.dp))
-                                            Text("Paste Masking from Previous", color = SpectrumTextPrimary, fontSize = 14.sp)
+                                if (isMasking) {
+                                    HorizontalDivider(color = SpectrumInnerBorder)
+                                    DropdownMenuItem(
+                                        text = { Text("Overlay Color & Mode...", color = SpectrumBlue, fontSize = 13.5.sp, fontWeight = FontWeight.Medium) },
+                                        onClick = {
+                                            showEditorOverflowMenu = false
+                                            showMaskOverlayModeMenu = true
                                         }
-                                    },
-                                    onClick = {
-                                        showEditorOverflowMenu = false
-                                        viewModel.pasteMasksFromPrevious()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(painter = painterResource(R.drawable.ic_lr_share_export), contentDescription = null, tint = SpectrumTextPrimary, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(12.dp))
-                                            Text("Export as...", color = SpectrumTextPrimary, fontSize = 14.sp)
-                                        }
-                                    },
-                                    onClick = {
-                                        showEditorOverflowMenu = false
-                                        exportInitialC2pa = false
-                                        showExportConfigSheet = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(painter = painterResource(R.drawable.ic_lr_add_to_album), contentDescription = null, tint = SpectrumTextPrimary, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(12.dp))
-                                            Text("Add to album...", color = SpectrumTextPrimary, fontSize = 14.sp)
-                                        }
-                                    },
-                                    onClick = {
-                                        showEditorOverflowMenu = false
-                                        showAddToAlbumDialog = true
-                                    }
-                                )
+                                    )
+                                }
                                 HorizontalDivider(color = SpectrumInnerBorder)
                                 DropdownMenuItem(
                                     text = {
@@ -825,7 +871,7 @@ fun EditorScreen(
                                     },
                                     onClick = {
                                         showEditorOverflowMenu = false
-                                        activeHelpTopic = "Editor Help"
+                                        showContextualHelpSheet = true
                                     }
                                 )
                                 DropdownMenuItem(
@@ -1002,8 +1048,8 @@ fun EditorScreen(
                 EditorToastBanner(
                     viewModel = viewModel,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 16.dp)
+                        .align(Alignment.TopCenter)
+                        .padding(top = 14.dp)
                 )
 
                 // Full Adobe Lightroom Mobile Masking Canvas Overlay, Interactive Grids & Floating Docks
@@ -1311,14 +1357,58 @@ fun EditorScreen(
                         }
 
                         EditorToolTab.LIGHT -> {
-                            // Curve Navigation Button (Exact Lightroom v11.8.15 outlined button: Screenshot 083341)
+                            // Top Row: HDR Toggle Button + Curve Button (Exact Lightroom v11.8.15: Screenshots 083341 & 200801)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
-                                horizontalArrangement = Arrangement.End,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Surface(
+                                    color = Color(0xFF141414),
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (recipe.isHdrEnabled) SpectrumBlue else SpectrumButtonBorder
+                                    ),
+                                    modifier = Modifier.clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        viewModel.updateRecipe("Toggle HDR Mode") { r ->
+                                            val enabling = !r.isHdrEnabled
+                                            r.copy(
+                                                isHdrEnabled = enabling,
+                                                hdrLimitEv = if (enabling && r.hdrLimitEv <= 1.05f) 2.3f else r.hdrLimitEv
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = "HDR",
+                                                color = if (recipe.isHdrEnabled) SpectrumBlue else Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Spacer(Modifier.height(1.dp))
+                                            Row(
+                                                modifier = Modifier
+                                                    .width(24.dp)
+                                                    .height(2.dp)
+                                            ) {
+                                                Box(Modifier.weight(1f).fillMaxHeight().background(if (recipe.isHdrEnabled) Color(0xFF00D4FF) else Color(0xFF555555)))
+                                                Box(Modifier.weight(1f).fillMaxHeight().background(if (recipe.isHdrEnabled) Color(0xFF2979FF) else Color(0xFF666666)))
+                                                Box(Modifier.weight(1f).fillMaxHeight().background(if (recipe.isHdrEnabled) Color(0xFFFFD600) else Color(0xFF777777)))
+                                                Box(Modifier.weight(1f).fillMaxHeight().background(if (recipe.isHdrEnabled) Color(0xFFFF1744) else Color(0xFF888888)))
+                                            }
+                                        }
+                                    }
+                                }
+
                                 Surface(
                                     color = Color(0xFF141414),
                                     shape = RoundedCornerShape(6.dp),
@@ -1418,15 +1508,14 @@ fun EditorScreen(
                                 }
                             )
 
-                            // Edit in HDR Mode Card (Screenshot 14)
-                            Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalDivider(color = SpectrumGroupDivider, thickness = 1.dp)
-                            Spacer(modifier = Modifier.height(8.dp))
+                            // Edit in HDR Mode Card (Exact match to Screenshot 200801)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            var showSdrSettings by remember { mutableStateOf(false) }
 
                             Surface(
-                                color = Color(0xFF1E1E1E),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, if (recipe.isHdrEnabled) SpectrumBlue else SpectrumInnerBorder),
+                                color = Color(0xFF1A1A1C),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, if (recipe.isHdrEnabled) Color(0xFF3A3A3C) else SpectrumInnerBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -1437,56 +1526,156 @@ fun EditorScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Surface(
-                                                color = if (recipe.isHdrEnabled) SpectrumBlue else Color(0xFF333333),
-                                                shape = RoundedCornerShape(4.dp)
-                                            ) {
-                                                Text(
-                                                    text = "HDR",
-                                                    color = Color.White,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                            Spacer(Modifier.width(10.dp))
-                                            Column {
-                                                Text(
-                                                    text = "Edit in HDR Mode",
-                                                    color = SpectrumTextPrimary,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                Text(
-                                                    text = "Visualize and edit high dynamic range photos",
-                                                    color = SpectrumTextSecondary,
-                                                    fontSize = 11.sp
-                                                )
-                                            }
-                                        }
                                         SpectrumSwitch(
                                             checked = recipe.isHdrEnabled,
-                                            onCheckedChange = {
-                                                viewModel.updateRecipe("Toggle HDR Mode") { r -> r.copy(isHdrEnabled = it) }
+                                            onCheckedChange = { enabling ->
+                                                viewModel.updateRecipe("Toggle HDR Mode") { r ->
+                                                    r.copy(
+                                                        isHdrEnabled = enabling,
+                                                        hdrLimitEv = if (enabling && r.hdrLimitEv <= 1.05f) 2.3f else r.hdrLimitEv
+                                                    )
+                                                }
                                             }
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            text = "Edit in HDR Mode",
+                                            color = SpectrumTextPrimary,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.weight(1f)
                                         )
                                     }
 
-                                    if (recipe.isHdrEnabled) {
-                                        Spacer(Modifier.height(10.dp))
+                                    Spacer(Modifier.height(10.dp))
+                                    RampedSlider(
+                                        label = "HDR Limit",
+                                        value = recipe.hdrLimitEv,
+                                        minVal = 1.0f,
+                                        maxVal = 4.0f,
+                                        defaultValue = 2.3f,
+                                        isBipolar = false,
+                                        formatPattern = "%+.2f",
+                                        unitSuffix = "",
+                                        onValueChangeStart = { viewModel.onSliderTouchStart() },
+                                        onValueChange = { ev ->
+                                            viewModel.updateRecipe { r ->
+                                                r.copy(isHdrEnabled = true, hdrLimitEv = ev)
+                                            }
+                                        },
+                                        onValueChangeEnd = { viewModel.onSliderTouchEnd("HDR Limit") }
+                                    )
+
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = recipe.isHdrEnabled) {
+                                                viewModel.updateRecipe("Visualize HDR") { r ->
+                                                    r.copy(visualizeHdr = !r.visualizeHdr)
+                                                }
+                                            }
+                                            .padding(vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        SpectrumSwitch(
+                                            checked = recipe.visualizeHdr && recipe.isHdrEnabled,
+                                            onCheckedChange = { vis ->
+                                                if (recipe.isHdrEnabled) {
+                                                    viewModel.updateRecipe("Visualize HDR") { r ->
+                                                        r.copy(visualizeHdr = vis)
+                                                    }
+                                                }
+                                            }
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            text = "Visualize HDR",
+                                            color = if (recipe.isHdrEnabled) SpectrumTextPrimary else Color(0xFF666668),
+                                            fontSize = 14.sp
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = recipe.isHdrEnabled) {
+                                                viewModel.updateRecipe("Preview SDR") { r ->
+                                                    r.copy(previewSdrDisplay = !r.previewSdrDisplay)
+                                                }
+                                            }
+                                            .padding(vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        SpectrumSwitch(
+                                            checked = recipe.previewSdrDisplay && recipe.isHdrEnabled,
+                                            onCheckedChange = { previewSdr ->
+                                                if (recipe.isHdrEnabled) {
+                                                    viewModel.updateRecipe("Preview SDR") { r ->
+                                                        r.copy(previewSdrDisplay = previewSdr)
+                                                    }
+                                                }
+                                            }
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            text = "Preview for SDR display",
+                                            color = if (recipe.isHdrEnabled) SpectrumTextPrimary else Color(0xFF666668),
+                                            fontSize = 14.sp
+                                        )
+                                    }
+
+                                    Spacer(Modifier.height(6.dp))
+                                    val sdrEnabled = recipe.isHdrEnabled && recipe.previewSdrDisplay
+                                    Surface(
+                                        color = Color(0xFF222225),
+                                        shape = RoundedCornerShape(6.dp),
+                                        border = BorderStroke(1.dp, Color(0xFF343438)),
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.68f)
+                                            .clickable(enabled = sdrEnabled) { showSdrSettings = !showSdrSettings }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_lr_edit_sliders),
+                                                contentDescription = null,
+                                                tint = if (sdrEnabled) SpectrumTextPrimary else Color(0xFF666668),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = "SDR Settings",
+                                                color = if (sdrEnabled) SpectrumTextPrimary else Color(0xFF666668),
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+
+                                    if (showSdrSettings && sdrEnabled) {
+                                        Spacer(Modifier.height(8.dp))
                                         RampedSlider(
-                                            label = "HDR Limit",
-                                            value = recipe.hdrLimitEv,
-                                            minVal = 1.0f,
-                                            maxVal = 4.0f,
-                                            defaultValue = 1.0f,
-                                            isBipolar = false,
-                                            formatPattern = "+%.1f",
-                                            unitSuffix = "EV",
+                                            label = "SDR Highlights",
+                                            value = recipe.sdrHighlights,
+                                            minVal = -100f,
+                                            maxVal = 100f,
+                                            defaultValue = 0f,
                                             onValueChangeStart = { viewModel.onSliderTouchStart() },
-                                            onValueChange = { ev -> viewModel.updateRecipe { r -> r.copy(hdrLimitEv = ev) } },
-                                            onValueChangeEnd = { viewModel.onSliderTouchEnd("HDR Limit") }
+                                            onValueChange = { v -> viewModel.updateRecipe { r -> r.copy(sdrHighlights = v) } },
+                                            onValueChangeEnd = { viewModel.onSliderTouchEnd("SDR Highlights") }
+                                        )
+                                        RampedSlider(
+                                            label = "SDR Contrast",
+                                            value = recipe.sdrContrast,
+                                            minVal = -100f,
+                                            maxVal = 100f,
+                                            defaultValue = 0f,
+                                            onValueChangeStart = { viewModel.onSliderTouchStart() },
+                                            onValueChange = { v -> viewModel.updateRecipe { r -> r.copy(sdrContrast = v) } },
+                                            onValueChangeEnd = { viewModel.onSliderTouchEnd("SDR Contrast") }
                                         )
                                     }
                                 }
@@ -2800,7 +2989,15 @@ fun EditorScreen(
             com.cleanlr.ui.export.BatchExportProgressDialog(
                 progress = activeBatchProgress!!,
                 onCancel = { viewModel.cancelActiveBatch() },
-                onDismiss = { viewModel.dismissBatchExportDialog() }
+                onDismiss = { viewModel.dismissBatchExportDialog() },
+                onShareCompleted = { exportedUris ->
+                    val parsed = exportedUris.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+                    if (parsed.size == 1) {
+                        com.cleanlr.export.MediaStoreWriter.launchShare(context, parsed.first())
+                    } else if (parsed.size > 1) {
+                        com.cleanlr.export.MediaStoreWriter.launchShareMultiple(context, parsed)
+                    }
+                }
             )
         }
     }
@@ -4682,7 +4879,7 @@ private fun PortraitLoupeCanvasHost(
                 feather = blurUi.refineBrushFeather,
                 flow = blurUi.refineBrushFlow,
                 isFocusBrush = blurUi.isRefineFocus,
-                targetDepthOverride = if (blurUi.isRefineFocus) null else blurUi.refineBrushDepth,
+                targetDepthOverride = null,
                 autoMask = blurUi.isRefineAutoMask
             )
         },

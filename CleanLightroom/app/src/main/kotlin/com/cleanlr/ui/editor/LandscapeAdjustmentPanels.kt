@@ -601,14 +601,50 @@ internal fun LightLandscapeAdjustmentPanel(
                         value = hdrLimitEv,
                         minVal = 1.0f,
                         maxVal = 4.0f,
-                        defaultValue = 1.0f,
+                        defaultValue = 2.3f,
                         isBipolar = false,
-                        formatPattern = "+%.1f",
-                        unitSuffix = "EV",
+                        formatPattern = "%+.2f",
+                        unitSuffix = "",
                         onValueChangeStart = { viewModel.onSliderTouchStart() },
                         onValueChange = onHdrLimitChange,
                         onValueChangeEnd = { viewModel.onSliderTouchEnd("HDR Limit") }
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.updateRecipe("Visualize HDR") { it.copy(visualizeHdr = !it.visualizeHdr) }
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SpectrumSwitch(
+                            checked = recipe.visualizeHdr,
+                            onCheckedChange = { vis ->
+                                viewModel.updateRecipe("Visualize HDR") { it.copy(visualizeHdr = vis) }
+                            }
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("Visualize HDR", color = SpectrumTextPrimary, fontSize = 12.5.sp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.updateRecipe("Preview SDR") { it.copy(previewSdrDisplay = !it.previewSdrDisplay) }
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SpectrumSwitch(
+                            checked = recipe.previewSdrDisplay,
+                            onCheckedChange = { previewSdr ->
+                                viewModel.updateRecipe("Preview SDR") { it.copy(previewSdrDisplay = previewSdr) }
+                            }
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("Preview for SDR display", color = SpectrumTextPrimary, fontSize = 12.5.sp)
+                    }
                 }
             }
         }

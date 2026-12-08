@@ -15,6 +15,7 @@ import android.util.Size
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -753,6 +754,7 @@ private data class CommunityShowcasePost(
     val defaultFollowed: Boolean = false
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InteractiveCommunityWorkspace(
     photos: List<MediaAsset>,
@@ -762,14 +764,17 @@ fun InteractiveCommunityWorkspace(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("cleanlr_community_prefs", Context.MODE_PRIVATE) }
     var searchQuery by remember { mutableStateOf("") }
-    var activeFeedTab by remember { mutableStateOf("For You") }
-    var selectedCategory by remember { mutableStateOf("Featured") }
+    var activeFeedTab by remember { mutableStateOf("For you") }
+    var selectedCategory by remember { mutableStateOf("All") }
+    var showAllInspirationSheet by remember { mutableStateOf(false) }
     var remixedStatus by remember { mutableStateOf<String?>(null) }
+    var likedIds by remember { mutableStateOf(setOf<String>()) }
     var followedAuthors by remember {
         val saved = prefs.getStringSet("followed_authors", setOf("@arjun_raw", "@siddhu_lens", "@you")) ?: setOf("@arjun_raw", "@siddhu_lens", "@you")
         mutableStateOf(saved.toSet())
     }
-    val categories = listOf("Featured", "Portraits", "Cinematic", "Landscapes", "Vintage")
+    val feedTabs = listOf("For you", "Featured", "New", "Following", "Remixes")
+    val popularCategories = listOf("All", "Landscape", "Travel", "People", "Cinematic", "Vintage")
 
     val allPresets = remember { PresetManager.ALL_PRESETS }
     val userPublishedJson = remember { prefs.getString("user_published_posts", null) }
@@ -814,7 +819,7 @@ fun InteractiveCommunityWorkspace(
                 id = "c2",
                 title = "Editorial Skin & Soft Highlights",
                 author = "@meera.frames",
-                category = "Portraits",
+                category = "People",
                 gear = "85mm f/1.2 • ISO 160 • 1/400s",
                 preset = find("Portrait")
             ),
@@ -822,16 +827,16 @@ fun InteractiveCommunityWorkspace(
                 id = "c3",
                 title = "Alpine Contrast & Deep Sky",
                 author = "@siddhu_lens",
-                category = "Landscapes",
+                category = "Landscape",
                 gear = "24mm f/4 • ISO 64 • 1/250s",
                 preset = find("Landscape"),
                 defaultFollowed = true
             ),
             CommunityShowcasePost(
                 id = "c4",
-                title = "Kodak Matte Fade",
+                title = "Kyoto Torii & Lantern Film",
                 author = "@filmgrain.lab",
-                category = "Vintage",
+                category = "Travel",
                 gear = "50mm f/1.8 • ISO 400 • 1/500s",
                 preset = find("Vintage")
             ),
@@ -839,7 +844,7 @@ fun InteractiveCommunityWorkspace(
                 id = "c5",
                 title = "Velvia Twilight Ridge",
                 author = "@siddhu_lens",
-                category = "Landscapes",
+                category = "Landscape",
                 gear = "16-35mm f/2.8 • ISO 100 • 1/125s",
                 preset = find("Velvia"),
                 defaultFollowed = true
@@ -848,15 +853,15 @@ fun InteractiveCommunityWorkspace(
                 id = "c6",
                 title = "Studio Silver Monochrome",
                 author = "@noir_atelier",
-                category = "Portraits",
+                category = "People",
                 gear = "50mm f/1.2 • ISO 200 • 1/320s",
                 preset = find("B&W")
             ),
             CommunityShowcasePost(
                 id = "c7",
-                title = "Neon Rain Midnight",
+                title = "Monsoon Dusk Overpasses",
                 author = "@arjun_raw",
-                category = "Cinematic",
+                category = "Travel",
                 gear = "28mm f/1.4 • ISO 800 • 1/120s",
                 preset = find("Cyberpunk"),
                 defaultFollowed = true
@@ -866,8 +871,12 @@ fun InteractiveCommunityWorkspace(
 
     val filteredPosts = remember(selectedCategory, activeFeedTab, searchQuery, followedAuthors, posts) {
         posts.filter { post ->
-            val feedOk = activeFeedTab != "Following" || post.author in followedAuthors
-            val catOk = selectedCategory == "Featured" || post.category == selectedCategory
+            val feedOk = when (activeFeedTab) {
+                "Following" -> post.author in followedAuthors
+                "Remixes" -> true
+                else -> true
+            }
+            val catOk = selectedCategory == "All" || post.category.equals(selectedCategory, ignoreCase = true)
             val q = searchQuery.trim()
             val queryOk = q.isEmpty() ||
                 post.title.contains(q, ignoreCase = true) ||
@@ -879,108 +888,68 @@ fun InteractiveCommunityWorkspace(
         }
     }
 
+    if (showAllInspirationSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAllInspirationSheet = false },
+            containerColor = Color(0xFF141416),
+            contentColor = Color.White
+        ) {
+            Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
+                OfflineLearnWorkspace(
+                    photos = photos,
+                    onTryRecipeOnPhoto = { asset, preset ->
+                        showAllInspirationSheet = false
+                        onOpenWithPreset(asset, preset)
+                    },
+                    onPickPhoto = {
+                        showAllInspirationSheet = false
+                        onPickPhoto()
+                    }
+                )
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0F0F11))
+            .background(Color(0xFF0A0A0B))
     ) {
-        // Community Search Bar
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text("Search community edits, presets, gear...", color = Color(0xFF888890), fontSize = 13.sp) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_lr_search_bar),
-                    contentDescription = "Search",
-                    tint = Color(0xFF9A9AA2),
-                    modifier = Modifier.size(18.dp)
-                )
-            },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lr_close),
-                            contentDescription = "Clear search",
-                            tint = Color(0xFF9A9AA2),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color(0xFF1A1A1E),
-                unfocusedContainerColor = Color(0xFF1A1A1E),
-                focusedBorderColor = Color(0xFF1686FF),
-                unfocusedBorderColor = Color(0xFF2B2B32),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
-            )
-        )
-
-        // Following / For You Feed Filter Tabs
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            listOf("For You", "Following").forEach { tab ->
-                val isTabActive = activeFeedTab == tab
-                Column(
-                    modifier = Modifier
-                        .clickable { activeFeedTab = tab }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = if (tab == "Following") "Following (${followedAuthors.size})" else tab,
-                        color = if (isTabActive) Color.White else Color(0xFF8C8C94),
-                        fontSize = 13.5.sp,
-                        fontWeight = if (isTabActive) FontWeight.Bold else FontWeight.Medium
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(44.dp)
-                            .height(2.dp)
-                            .background(if (isTabActive) Color(0xFF1686FF) else Color.Transparent)
-                    )
-                }
-            }
-        }
-
-        // Category Filter Chips
+        // 1. Authentic Horizontal Underline Tab Strip: For you | Featured | New | Following | Remixes (Screenshot 201235)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(22.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            categories.forEach { cat ->
-                val sel = cat == selectedCategory
-                Surface(
-                    color = if (sel) Color(0xFF1686FF) else Color(0xFF222226),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.clickable { selectedCategory = cat }
+            feedTabs.forEach { tab ->
+                val isTabActive = activeFeedTab == tab
+                Column(
+                    modifier = Modifier
+                        .clickable { activeFeedTab = tab }
+                        .padding(top = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = cat,
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        text = tab,
+                        color = if (isTabActive) Color.White else Color(0xFFA0A0A6),
+                        fontSize = 15.sp,
+                        fontWeight = if (isTabActive) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(48.dp)
+                            .height(2.dp)
+                            .background(if (isTabActive) Color.White else Color.Transparent)
                     )
                 }
             }
         }
+
+        HorizontalDivider(color = Color(0xFF1E1E22), thickness = 0.7.dp)
 
         remixedStatus?.let { msg ->
             Surface(
@@ -988,33 +957,303 @@ fun InteractiveCommunityWorkspace(
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
                 Text(msg, color = Color(0xFF7CC0FF), fontSize = 12.sp, modifier = Modifier.padding(10.dp))
             }
         }
 
-        if (filteredPosts.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("No matching community edits", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = if (activeFeedTab == "Following") "Follow photographers in 'For You' or clear search filters."
-                        else "Try clearing your search filter or picking another category.",
-                        color = Color(0xFF9A9AA2),
-                        fontSize = 12.5.sp
-                    )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
+            if (activeFeedTab == "For you") {
+                item(key = "featured_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_star_filled),
+                                contentDescription = null,
+                                tint = Color(0xFF1686FF),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Featured",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = "View all",
+                            color = Color(0xFFB8B8BE),
+                            fontSize = 13.5.sp,
+                            modifier = Modifier.clickable { activeFeedTab = "Featured" }
+                        )
+                    }
                 }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+
+                item(key = "featured_carousel") {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        itemsIndexed(posts.take(5), key = { _, p -> "feat_${p.id}" }) { idx, post ->
+                            val cardWidth = if (idx % 2 == 0) 174.dp else 258.dp
+                            val samplePhoto = if (photos.isNotEmpty()) photos[idx % photos.size] else null
+                            val sampleBitmap by produceState<Bitmap?>(
+                                initialValue = null,
+                                key1 = samplePhoto?.uriString,
+                                key2 = "feat_${post.id}"
+                            ) {
+                                value = withContext(Dispatchers.IO) {
+                                    loadCommunityThumbnail(
+                                        context = context,
+                                        uri = samplePhoto?.uri,
+                                        postIndex = idx,
+                                        category = post.category
+                                    )
+                                }
+                            }
+                            val isLiked = post.id in likedIds
+                            Column(modifier = Modifier.width(cardWidth)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(242.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFF222225))
+                                        .clickable {
+                                            val firstPhoto = photos.firstOrNull()
+                                            if (firstPhoto != null) {
+                                                onOpenWithPreset(firstPhoto, post.preset)
+                                            } else {
+                                                remixedStatus = "Loaded '${post.preset.name}' — import a photo to apply"
+                                                onPickPhoto()
+                                            }
+                                        }
+                                ) {
+                                    sampleBitmap?.let { bmp ->
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = post.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .align(Alignment.BottomStart)
+                                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xBB000000))))
+                                            .padding(10.dp)
+                                    ) {
+                                        Text(
+                                            text = post.title,
+                                            color = Color.White,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp, bottom = 4.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.clickable {
+                                            val firstPhoto = photos.firstOrNull()
+                                            if (firstPhoto != null) onOpenWithPreset(firstPhoto, post.preset) else onPickPhoto()
+                                        }
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_community_remix_arrows),
+                                            contentDescription = "Remixes",
+                                            tint = Color(0xFFC8C8CE),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text("${10 + idx * 4}", color = Color(0xFFC8C8CE), fontSize = 12.sp)
+                                    }
+                                    Spacer(Modifier.width(18.dp))
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lr_star_filled),
+                                        contentDescription = "Favorite",
+                                        tint = if (isLiked) Color(0xFFFF4D6D) else Color(0xFFC8C8CE),
+                                        modifier = Modifier
+                                            .size(17.dp)
+                                            .clickable {
+                                                likedIds = if (isLiked) likedIds - post.id else likedIds + post.id
+                                            }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "get_inspired_block") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 22.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Get inspired",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "View all",
+                                color = Color(0xFFB8B8BE),
+                                fontSize = 13.5.sp,
+                                modifier = Modifier.clickable { showAllInspirationSheet = true }
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Explore what else is out there",
+                            color = Color(0xFFB4B4BA),
+                            fontSize = 13.5.sp
+                        )
+                        Spacer(Modifier.height(22.dp))
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OutlinedButton(
+                                onClick = { showAllInspirationSheet = true },
+                                shape = RoundedCornerShape(28.dp),
+                                border = BorderStroke(1.5.dp, Color.White),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp)
+                            ) {
+                                Text(
+                                    text = "All inspiration",
+                                    color = Color.White,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "popular_categories") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 14.dp)
+                    ) {
+                        Text(
+                            text = "Popular categories",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                        androidx.compose.foundation.lazy.LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            itemsIndexed(popularCategories, key = { _, c -> "pop_$c" }) { catIdx, cat ->
+                                val isSel = selectedCategory == cat
+                                val catThumb by produceState<Bitmap?>(initialValue = null, key1 = cat) {
+                                    value = withContext(Dispatchers.IO) {
+                                        renderCommunitySampleBitmap(category = cat, variantIndex = catIdx)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(114.dp)
+                                        .height(66.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .border(
+                                            width = if (isSel) 1.5.dp else 0.5.dp,
+                                            color = if (isSel) Color(0xFF1686FF) else Color(0xFF2E2E32),
+                                            shape = RoundedCornerShape(6.dp)
+                                        )
+                                        .clickable {
+                                            selectedCategory = cat
+                                            activeFeedTab = "Featured"
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    catThumb?.let { bmp ->
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = cat,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color(0x78000000)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = cat,
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                item(key = "category_chips_sub") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        popularCategories.forEach { cat ->
+                            val sel = cat == selectedCategory
+                            Surface(
+                                color = if (sel) Color(0xFF1686FF) else Color(0xFF222226),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.clickable { selectedCategory = cat }
+                            ) {
+                                Text(
+                                    text = cat,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 itemsIndexed(filteredPosts, key = { _, p -> p.id }) { idx, post ->
                     var showAfterPreview by remember { mutableStateOf(true) }
                     val samplePhoto = if (photos.isNotEmpty()) photos[idx % photos.size] else null
@@ -1059,9 +1298,11 @@ fun InteractiveCommunityWorkspace(
 
                     Surface(
                         color = Color(0xFF1B1B1E),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(0.8.dp, Color(0xFF2E2E34)),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
                         Column {
                             Box(

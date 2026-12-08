@@ -637,7 +637,7 @@ internal fun LandscapeCanvasWorkspace(
                     feather = blurRefineBrushFeather,
                     flow = blurRefineBrushFlow,
                     isFocusBrush = isBlurRefineFocusBrush,
-                    targetDepthOverride = if (isBlurRefineFocusBrush) null else blurRefineBrushDepth,
+                    targetDepthOverride = null,
                     autoMask = isBlurRefineAutoMask
                 )
             },
@@ -917,66 +917,6 @@ internal fun LandscapeCanvasWorkspace(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Paste Masking from Previous", color = Color.White, fontSize = 13.sp) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_lr_paste_settings),
-                                            contentDescription = null,
-                                            tint = SpectrumIconNormal,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        onDismissEditorOverflowMenu()
-                                        viewModel.pasteMasksFromPrevious()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Export as...", color = Color.White, fontSize = 13.sp) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_lr_share_export),
-                                            contentDescription = null,
-                                            tint = SpectrumIconNormal,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        onDismissEditorOverflowMenu()
-                                        onShowExportConfigSheet()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Add to album...", color = Color.White, fontSize = 13.sp) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_lr_add_to_album),
-                                            contentDescription = null,
-                                            tint = SpectrumIconNormal,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        onDismissEditorOverflowMenu()
-                                        onShowAddToAlbumDialog()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Create edit replay", color = Color.White, fontSize = 13.sp) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_lr_edit_replay_video),
-                                            contentDescription = null,
-                                            tint = SpectrumIconNormal,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        onDismissEditorOverflowMenu()
-                                        viewModel.createEditReplayVideo(context)
-                                    }
-                                )
-                                DropdownMenuItem(
                                     text = { Text("View Options...", color = Color.White, fontSize = 13.sp) },
                                     leadingIcon = {
                                         Icon(
@@ -1246,8 +1186,8 @@ internal fun LandscapeCanvasWorkspace(
             EditorToastBanner(
                 viewModel = viewModel,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 16.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(top = 14.dp)
             )
         }
 

@@ -140,12 +140,13 @@ void main() {
     // 9b. HDR Headroom Expansion (+1.0 to +4.0 EV highlight brilliance expansion)
     if (uIsHdrEnabled == 1) {
         float evAboveOne = clamp(uHdrLimitEv - 1.0, 0.0, 3.0);
-        float highlightMask = smoothstep(0.50, 0.98, normLum);
-        float hdrGain = mix(1.0, exp2(evAboveOne * 0.42), highlightMask);
+        // Expand upper-midtones & highlights proportionally to HDR Limit headroom
+        float highlightMask = smoothstep(0.38, 0.92, normLum);
+        float hdrGain = mix(1.0, exp2(evAboveOne * 0.58), highlightMask);
         newLum *= hdrGain;
-        float ceiling = mix(1.15, 1.0 + evAboveOne * 0.55, highlightMask);
+        float ceiling = mix(1.25, 1.0 + exp2(evAboveOne * 0.52), highlightMask);
         if (newLum > ceiling) {
-            newLum = ceiling + (newLum - ceiling) * 0.25;
+            newLum = ceiling + (newLum - ceiling) * 0.35;
         }
     }
 

@@ -648,7 +648,13 @@ class RenderPipeline(private val context: Context) {
             crop = activeRecipe.crop,
             isCropActive = isCropActive,
             blurAmount = 0f, // Handled with full 5-Stage Optical Lens Blur pass above
-            blurBoost = 0f
+            blurBoost = 0f,
+            isHdrEnabled = activeRecipe.isHdrEnabled,
+            hdrLimitEv = activeRecipe.hdrLimitEv,
+            visualizeHdr = !showOriginal && activeRecipe.isHdrEnabled && activeRecipe.visualizeHdr,
+            previewSdr = !showOriginal && activeRecipe.isHdrEnabled && activeRecipe.previewSdrDisplay,
+            sdrHighlights = activeRecipe.sdrHighlights,
+            sdrContrast = activeRecipe.sdrContrast
         )
     }
 

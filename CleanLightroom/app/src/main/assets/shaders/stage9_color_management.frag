@@ -28,6 +28,12 @@ uniform vec2 uGeoOffset;           // (geometryXOffset/100, geometryYOffset/100)
 uniform float uImageAspect;        // effectiveWidth / effectiveHeight after 90°/270° rotation
 uniform float uBlurAmount;         // 0.0..1.0 Lens Blur / Adaptive Blur Background
 uniform float uBlurBoost;          // 0.0..1.0 Bokeh highlights boost
+uniform int uIsHdrEnabled;         // 1 = HDR pipeline active
+uniform float uHdrLimitEv;         // +1.0..+4.0 EV HDR headroom limit
+uniform int uVisualizeHdr;         // 1 = False-color HDR EV stop map
+uniform int uPreviewSdr;           // 1 = Preview for SDR display tone-mapping
+uniform float uSdrHighlights;      // -100..+100 SDR preview highlight roll-off
+uniform float uSdrContrast;        // -100..+100 SDR preview contrast
 
 // Matrix: ProPhoto RGB Linear to sRGB Linear
 const mat3 M_proPhoto2sRGB = mat3(
@@ -192,6 +198,43 @@ void main() {
         : (uTargetGamut == 2)
             ? (M_proPhoto2AdobeRGB * proPhotoLinear)
             : (M_proPhoto2sRGB * proPhotoLinear);
+    // HDR Headroom Handling, Visualize HDR Heatmap, and Extended Shoulder Tone-Mapping
+    if (uIsHdrEnabled == 1) {
+        float maxComp = max(displayLinear.r, max(displayLinear.g, displayLinear.b));
+        float hdrStop = log2(max(maxComp, 0.0001));
+        if (uVisualizeHdr == 1) {
+            float luma = dot(max(displayLinear, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722));
+            vec3 sdrGray = lin2srgb(vec3(luma)) * 0.72;
+            vec3 heat = sdrGray;
+            if (hdrStop > 0.02) {
+                if (hdrStop < 0.75) {
+                    heat = mix(vec3(0.0, 0.83, 1.0), vec3(0.16, 0.47, 1.0), hdrStop / 0.75);
+                } else if (hdrStop < 1.55) {
+                    heat = mix(vec3(0.16, 0.47, 1.0), vec3(1.0, 0.84, 0.0), (hdrStop - 0.75) / 0.80);
+                } else {
+                    heat = mix(vec3(1.0, 0.84, 0.0), vec3(1.0, 0.12, 0.28), clamp((hdrStop - 1.55) / 1.45, 0.0, 1.0));
+                }
+            }
+            fragColor = vec4(heat, 1.0);
+            return;
+        }
+        // Soft photographic shoulder mapping so highlights >1.0 retain sparkle & detail without flat hard clipping
+        float headroomScale = exp2(clamp(uHdrLimitEv - 1.0, 0.0, 3.0) * 0.5);
+        if (uPreviewSdr == 1) {
+            // Preview SDR display applies customizable SDR highlight recovery & contrast roll-off
+            float sdrHi = clamp(1.0 - (uSdrHighlights / 100.0) * 0.35, 0.65, 1.45);
+            displayLinear = displayLinear / (1.0 + max(displayLinear - vec3(0.55), vec3(0.0)) * (1.25 / sdrHi));
+            float sdrC = 1.0 + (uSdrContrast / 100.0) * 0.35;
+            displayLinear = clamp((displayLinear - vec3(0.18)) * sdrC + vec3(0.18), vec3(0.0), vec3(1.0));
+        } else {
+            // Preserve crisp HDR brilliance: compress only extreme > 0.65 radiance into [0.65..1.0]
+            float wSq = max(headroomScale * headroomScale * 2.2, 1.5);
+            vec3 softComp = (displayLinear * (1.0 + displayLinear / wSq)) / (1.0 + displayLinear * 0.55);
+            float blendHi = smoothstep(0.55, 1.35, maxComp);
+            displayLinear = mix(displayLinear, softComp, blendHi);
+        }
+    }
+
     vec3 finalDisplayColor = (uTargetGamut == 2)
         ? pow(clamp(displayLinear, 0.0, 1.0), vec3(1.0 / 2.19921875))
         : lin2srgb(displayLinear);

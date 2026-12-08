@@ -44,6 +44,14 @@ data class EditRecipe(
     val updatedAt: Long = System.currentTimeMillis(),
     val isHdrEnabled: Boolean = false,
     val hdrLimitEv: Float = 1.0f,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val visualizeHdr: Boolean = false,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val previewSdrDisplay: Boolean = false,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val sdrHighlights: Float = 0f,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val sdrContrast: Float = 0f,
     val basic: BasicAdjustments = BasicAdjustments(),
     val effects: EffectsAdjustments = EffectsAdjustments(),
     val detail: DetailAdjustments = DetailAdjustments(),

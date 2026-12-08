@@ -72,7 +72,6 @@ import kotlin.math.abs
 private enum class LightroomWorkspace(val label: String) {
     GALLERY("Gallery"),
     LIGHTROOM("Lightroom"),
-    LEARN("Learn"),
     COMMUNITY("Community")
 }
 
@@ -165,6 +164,13 @@ fun LightroomLibraryScreen(
     var pendingDeleteForcePermanent by remember { mutableStateOf(false) }
     var pendingDeviceDeleteUris by remember { mutableStateOf<List<String>>(emptyList()) }
     var actionSheetItem by remember { mutableStateOf<LibraryGridItem?>(null) }
+    var pendingBatchExportItems by remember { mutableStateOf<List<LibraryGridItem>>(emptyList()) }
+    var showLibraryBatchExportConfig by remember { mutableStateOf(false) }
+    var activeLibraryBatchId by remember { mutableStateOf<String?>(null) }
+    val activeLibraryBatchProgress by remember(activeLibraryBatchId) {
+        activeLibraryBatchId?.let { com.cleanlr.export.BatchExportManager.instance.observeProgress(it) }
+            ?: kotlinx.coroutines.flow.MutableStateFlow(null)
+    }.collectAsState()
     var libraryStatusBanner by remember { mutableStateOf<String?>(null) }
 
     // AI Smart Search Index
@@ -588,13 +594,6 @@ fun LightroomLibraryScreen(
                         colors = libraryNavigationColors()
                     )
                     NavigationBarItem(
-                        selected = workspace == LightroomWorkspace.LEARN,
-                        onClick = { workspace = LightroomWorkspace.LEARN },
-                        icon = { Icon(painter = painterResource(R.drawable.ic_lr_learn_tab), contentDescription = null, modifier = Modifier.size(24.dp)) },
-                        label = { Text("Learn", fontSize = 11.sp) },
-                        colors = libraryNavigationColors()
-                    )
-                    NavigationBarItem(
                         selected = workspace == LightroomWorkspace.COMMUNITY,
                         onClick = { workspace = LightroomWorkspace.COMMUNITY },
                         icon = { Icon(painter = painterResource(R.drawable.ic_lr_community_tab), contentDescription = null, modifier = Modifier.size(24.dp)) },
@@ -629,7 +628,33 @@ fun LightroomLibraryScreen(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    if (workspace == LightroomWorkspace.LIGHTROOM) {
+                    if (workspace == LightroomWorkspace.COMMUNITY) {
+                        var communitySearchOpen by remember { mutableStateOf(false) }
+                        IconButton(onClick = { communitySearchOpen = !communitySearchOpen }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_search_bar),
+                                contentDescription = "Search Community",
+                                tint = if (communitySearchOpen) Color(0xFF1686FF) else Color(0xFFE3E3E3),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        IconButton(onClick = { showFilterMenu = true }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_filter_funnel),
+                                contentDescription = "Filter",
+                                tint = Color(0xFFE3E3E3),
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp)
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF16C0FF))
+                                .clickable { activeDrawerDialogTopic = "Account" }
+                        )
+                    } else if (workspace == LightroomWorkspace.LIGHTROOM) {
                         IconButton(onClick = {
                             searchOpen = !searchOpen
                             if (!searchOpen) {
@@ -660,18 +685,6 @@ fun LightroomLibraryScreen(
                     InteractiveCommunityWorkspace(
                         photos = photos,
                         onOpenWithPreset = { asset, preset ->
-                            val baseKey = LocalDocumentStore.recipeKeyForUri(asset.uriString)
-                            docStore.setActiveCopyRecipeKey(baseKey, null)
-                            val applied = com.cleanlr.preset.PresetManager.applyPresetWithAmount(com.cleanlr.model.EditRecipe(), preset, 100f)
-                            docStore.saveLastEditedRecipe(asset.uriString, applied)
-                            onPhotoSelected(asset.uri)
-                        },
-                        onPickPhoto = { importLauncher.launch("image/*") }
-                    )
-                } else if (workspace == LightroomWorkspace.LEARN) {
-                    OfflineLearnWorkspace(
-                        photos = photos,
-                        onTryRecipeOnPhoto = { asset, preset ->
                             val baseKey = LocalDocumentStore.recipeKeyForUri(asset.uriString)
                             docStore.setActiveCopyRecipeKey(baseKey, null)
                             val applied = com.cleanlr.preset.PresetManager.applyPresetWithAmount(com.cleanlr.model.EditRecipe(), preset, 100f)
@@ -1180,6 +1193,28 @@ fun LightroomLibraryScreen(
                                 TextButton(
                                     enabled = selectedItems.isNotEmpty(),
                                     onClick = {
+                                        pendingBatchExportItems = selectedItems
+                                        showLibraryBatchExportConfig = true
+                                    }
+                                ) { Text("Export", color = Color(0xFF4CD964), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+
+                                TextButton(
+                                    enabled = selectedItems.isNotEmpty(),
+                                    onClick = {
+                                        val uris = selectedItems.map { it.asset.uri }.distinct()
+                                        if (uris.size == 1) {
+                                            com.cleanlr.export.MediaStoreWriter.launchShare(context, uris.first())
+                                        } else if (uris.size > 1) {
+                                            com.cleanlr.export.MediaStoreWriter.launchShareMultiple(context, uris)
+                                        }
+                                        isMultiSelectMode = false
+                                        selectedItemKeys = emptySet()
+                                    }
+                                ) { Text("Share", color = Color(0xFF8CC8FF), fontSize = 12.sp) }
+
+                                TextButton(
+                                    enabled = selectedItems.isNotEmpty(),
+                                    onClick = {
                                         pendingMoveUris = selectedItems.map { it.asset.uriString }.distinct()
                                     }
                                 ) { Text("Album", color = Color(0xFF8CC8FF), fontSize = 12.sp) }
@@ -1435,33 +1470,35 @@ fun LightroomLibraryScreen(
                     Spacer(Modifier.width(16.dp))
                     Text(if (isMultiSelectMode) "Exit select mode" else "Select", color = Color.White, fontSize = 15.sp)
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showViewOptionsSheet = false
-                            showCreateAlbumDialog = true
-                        }
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(painter = painterResource(R.drawable.ic_lr_add_to_album), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Text("Create Album", color = Color.White, fontSize = 15.sp)
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showViewOptionsSheet = false
-                            showCreateFolderDialog = true
-                        }
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(painter = painterResource(R.drawable.ic_lr_folder), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Text("Create Folder", color = Color.White, fontSize = 15.sp)
+                if (workspace != LightroomWorkspace.GALLERY) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showViewOptionsSheet = false
+                                showCreateAlbumDialog = true
+                            }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(painter = painterResource(R.drawable.ic_lr_add_to_album), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Text("Create Album", color = Color.White, fontSize = 15.sp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showViewOptionsSheet = false
+                                showCreateFolderDialog = true
+                            }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(painter = painterResource(R.drawable.ic_lr_folder), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Text("Create Folder", color = Color.White, fontSize = 15.sp)
+                    }
                 }
 
                 HorizontalDivider(color = Color(0xFF333333), modifier = Modifier.padding(vertical = 4.dp))
@@ -1759,6 +1796,61 @@ fun LightroomLibraryScreen(
             photos = visibleGridItems.map { it.asset }.distinctBy { it.uriString },
             onClose = { showSlideshow = false }
         )
+    }
+
+    if (showLibraryBatchExportConfig && pendingBatchExportItems.isNotEmpty()) {
+        com.cleanlr.ui.export.ExportConfigBottomSheet(
+            onDismiss = {
+                showLibraryBatchExportConfig = false
+                pendingBatchExportItems = emptyList()
+            },
+            onExportConfirmed = { config ->
+                val items = pendingBatchExportItems.mapIndexed { idx, item ->
+                    val uriKey = LocalDocumentStore.recipeKeyForUri(item.asset.uriString)
+                    val recipeForItem = item.virtualCopy?.let { docStore.loadRecipeDirect(it.recipeKey) }
+                        ?: docStore.loadRecipe(uriKey)
+                        ?: com.cleanlr.model.EditRecipe()
+                    com.cleanlr.export.BatchExportItem(
+                        id = "lib_batch_${System.currentTimeMillis()}_$idx",
+                        sourceUriString = item.asset.uriString,
+                        recipe = recipeForItem,
+                        config = config
+                    )
+                }
+                showLibraryBatchExportConfig = false
+                pendingBatchExportItems = emptyList()
+                isMultiSelectMode = false
+                selectedItemKeys = emptySet()
+                val processor = com.cleanlr.export.DefaultBatchItemProcessor(context)
+                activeLibraryBatchId = com.cleanlr.export.BatchExportManager.instance.startBatch(
+                    items = items,
+                    processor = processor,
+                    scope = coroutineScope
+                )
+            }
+        )
+    }
+
+    activeLibraryBatchId?.let { batchId ->
+        activeLibraryBatchProgress?.let { progress ->
+            com.cleanlr.ui.export.BatchExportProgressDialog(
+                progress = progress,
+                onCancel = { com.cleanlr.export.BatchExportManager.instance.cancelBatch(batchId) },
+                onDismiss = {
+                    activeLibraryBatchId = null
+                    libraryStatusBanner = if (progress.isCancelled) "Batch export cancelled"
+                    else "Exported ${progress.completedCount} of ${progress.totalCount} photos to Pictures/CleanLightroom"
+                },
+                onShareCompleted = { exportedUris ->
+                    val parsed = exportedUris.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+                    if (parsed.size == 1) {
+                        com.cleanlr.export.MediaStoreWriter.launchShare(context, parsed.first())
+                    } else if (parsed.size > 1) {
+                        com.cleanlr.export.MediaStoreWriter.launchShareMultiple(context, parsed)
+                    }
+                }
+            )
+        }
     }
 }
 

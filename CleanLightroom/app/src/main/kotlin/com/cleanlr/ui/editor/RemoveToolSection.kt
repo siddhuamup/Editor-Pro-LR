@@ -337,49 +337,74 @@ fun RemoveToolPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Variations",
+                        text = if (useGenerativeAi) "Refine Variations" else "Variations",
                         color = Color(0xFFC8C8CC),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    Surface(
-                        color = Color(0xFF242428),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(0.8.dp, Color(0xFF424246))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        for (idx in 0 until variationCount.coerceAtMost(3)) {
+                            val sel = idx == selectedVariationIndex
+                            Surface(
+                                color = if (sel) Color(0xFF1473E6) else Color(0xFF242428),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(0.8.dp, if (sel) Color(0xFF38A9FF) else Color(0xFF424246)),
+                                modifier = Modifier.clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    onSelectVariation(idx)
+                                }
+                            ) {
+                                Text(
+                                    text = "Option ${idx + 1}",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            color = Color(0xFF242428),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(0.8.dp, Color(0xFF424246))
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lr_variation_prev),
-                                contentDescription = "Previous variation",
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clickable {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        onSelectVariation((selectedVariationIndex - 1 + variationCount) % variationCount)
-                                    }
-                            )
-                            Text(
-                                text = "${selectedVariationIndex + 1}/$variationCount",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lr_variation_next),
-                                contentDescription = "Next variation",
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clickable {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        onSelectVariation((selectedVariationIndex + 1) % variationCount)
-                                    }
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_variation_prev),
+                                    contentDescription = "Previous variation",
+                                    tint = Color.White,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clickable {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            onSelectVariation((selectedVariationIndex - 1 + variationCount) % variationCount)
+                                        }
+                                )
+                                Text(
+                                    text = "${selectedVariationIndex + 1}/$variationCount",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_variation_next),
+                                    contentDescription = "Next variation",
+                                    tint = Color.White,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clickable {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            onSelectVariation((selectedVariationIndex + 1) % variationCount)
+                                        }
+                                )
+                            }
                         }
                     }
                 }
@@ -430,7 +455,7 @@ fun RemoveToolPanel(
                     }
                 }
 
-                val refineEnabled = hasBrushStrokes && !isProcessing
+                val refineEnabled = (hasBrushStrokes || variationCount > 1) && !isProcessing
                 Surface(
                     color = if (isRefineMode && refineEnabled) Color(0xFF1E3A5F) else Color(0xFF1F1F22),
                     shape = RoundedCornerShape(6.dp),
@@ -444,7 +469,11 @@ fun RemoveToolPanel(
                     ),
                     modifier = Modifier.clickable(enabled = refineEnabled) {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onToggleRefineMode()
+                        if (!hasBrushStrokes && variationCount > 1 && onSelectVariation != null) {
+                            onSelectVariation((selectedVariationIndex + 1) % variationCount)
+                        } else {
+                            onToggleRefineMode()
+                        }
                     }
                 ) {
                     Row(
@@ -463,7 +492,11 @@ fun RemoveToolPanel(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (isRefineMode && refineEnabled) "Erasing" else "Refine",
+                            text = when {
+                                isRefineMode && hasBrushStrokes && refineEnabled -> "Erasing"
+                                !hasBrushStrokes && variationCount > 1 -> "Refine ${selectedVariationIndex + 1}/$variationCount"
+                                else -> "Refine"
+                            },
                             color = when {
                                 isRefineMode && refineEnabled -> Color(0xFF38A9FF)
                                 refineEnabled -> Color(0xFFE6E6E8)

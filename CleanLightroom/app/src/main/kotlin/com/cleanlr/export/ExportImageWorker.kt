@@ -65,28 +65,16 @@ class ExportImageWorker(
 
             setProgress(workDataOf("progress" to 10))
 
-            // Load source bitmap
-            val inputStream = applicationContext.contentResolver.openInputStream(sourceUri)
-                ?: return@withContext Result.failure()
-            var sourceBitmap = BitmapFactory.decodeStream(inputStream)
-            inputStream.close()
+            // Load source bitmap with EXIF orientation applied so canvas crop matches 1:1
+            val sourceBitmap = ExportBitmapHelper.loadOrientedBitmap(
+                context = applicationContext,
+                uri = sourceUri,
+                maxSourceEdge = 4096
+            )
 
             if (sourceBitmap == null) {
                 Log.e(TAG, "Failed to decode source bitmap")
                 return@withContext Result.failure()
-            }
-
-            // Downscale if maxDimension constraint is configured (e.g. 2048px for web export)
-            val maxDim = config.maxDimension
-            if (maxDim != null && kotlin.math.max(sourceBitmap.width, sourceBitmap.height) > maxDim) {
-                val scale = maxDim.toFloat() / kotlin.math.max(sourceBitmap.width, sourceBitmap.height)
-                val targetW = kotlin.math.round((sourceBitmap.width * scale)).toInt()
-                val targetH = kotlin.math.round((sourceBitmap.height * scale)).toInt()
-                val scaled = Bitmap.createScaledBitmap(sourceBitmap, targetW, targetH, true)
-                if (scaled != sourceBitmap) {
-                    sourceBitmap.recycle()
-                    sourceBitmap = scaled
-                }
             }
 
             try {

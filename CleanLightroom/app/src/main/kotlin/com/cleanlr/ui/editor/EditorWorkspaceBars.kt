@@ -886,14 +886,43 @@ internal fun EditorShareBottomSheet(
     LaunchedEffect(Unit) {
         viewModel.refreshFilmstrip()
     }
-    var selectAllCatalog by remember { mutableStateOf(false) }
-    var includeContentCredentials by remember { mutableStateOf(false) }
-    val catalogUris = remember(filmstripAssets) { filmstripAssets.map { it.uri } }
-    val effectiveShareUris = remember(selectAllCatalog, catalogUris, sourceUri) {
-        if (selectAllCatalog && catalogUris.isNotEmpty()) catalogUris
-        else listOfNotNull(sourceUri)
+    val carouselUris = remember(sourceUri, filmstripAssets) {
+        buildList {
+            if (sourceUri != null) add(sourceUri)
+            filmstripAssets.forEach { asset ->
+                if (asset.uri != sourceUri) add(asset.uri)
+            }
+        }
     }
-    val selectedCount = effectiveShareUris.size.coerceAtLeast(1)
+    var selectedUris by remember(sourceUri) {
+        mutableStateOf(setOfNotNull(sourceUri))
+    }
+    val effectiveSelectedUris = remember(selectedUris, carouselUris, sourceUri) {
+        val valid = carouselUris.filter { it in selectedUris }
+        if (valid.isNotEmpty()) valid else listOfNotNull(sourceUri)
+    }
+    val allSelected = carouselUris.isNotEmpty() && carouselUris.all { it in selectedUris }
+    var includeContentCredentials by remember { mutableStateOf(false) }
+    val selectedCount = effectiveSelectedUris.size.coerceAtLeast(1)
+    val thumbCache = remember { mutableStateMapOf<String, Bitmap?>() }
+
+    fun buildBatchItems(cfg: ExportConfig): List<BatchExportItem> {
+        val docStore = LocalDocumentStore(context)
+        return effectiveSelectedUris.mapIndexed { idx, uri ->
+            val key = LocalDocumentStore.recipeKeyForUri(uri.toString())
+            val itemRecipe = if (uri == sourceUri) {
+                recipe
+            } else {
+                docStore.loadRecipe(key) ?: EditRecipe()
+            }
+            BatchExportItem(
+                id = "share_batch_${System.currentTimeMillis()}_$idx",
+                sourceUriString = uri.toString(),
+                recipe = itemRecipe,
+                config = cfg
+            )
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -934,20 +963,20 @@ internal fun EditorShareBottomSheet(
                     modifier = Modifier.weight(1f)
                 )
                 Surface(
-                    color = if (selectAllCatalog) SpectrumBlue else Color(0xFF2C2C2E),
+                    color = if (allSelected) SpectrumBlue else Color(0xFF2C2C2E),
                     shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, if (selectAllCatalog) SpectrumBlue else Color(0xFF444444)),
+                    border = BorderStroke(1.dp, if (allSelected) SpectrumBlue else Color(0xFF444444)),
                     modifier = Modifier.clickable {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        if (catalogUris.isEmpty()) {
+                        if (carouselUris.isEmpty()) {
                             viewModel.showTransientToast("No additional catalog photos found")
                         } else {
-                            selectAllCatalog = !selectAllCatalog
+                            selectedUris = if (allSelected) setOfNotNull(sourceUri) else carouselUris.toSet()
                         }
                     }
                 ) {
                     Text(
-                        text = if (selectAllCatalog) "Deselect All" else "Select All",
+                        text = if (allSelected) "Deselect All" else "Select All",
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
@@ -956,42 +985,130 @@ internal fun EditorShareBottomSheet(
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
+            if (carouselUris.size <= 1) {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth(0.55f)
-                        .aspectRatio(16f / 10f)
-                        .clip(RoundedCornerShape(4.dp))
-                        .border(2.5.dp, Color(0xFF1473E6), RoundedCornerShape(4.dp))
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "Selected photo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.55f)
+                            .aspectRatio(16f / 10f)
+                            .clip(RoundedCornerShape(4.dp))
+                            .border(2.5.dp, Color(0xFF1473E6), RoundedCornerShape(4.dp))
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "Selected photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        color = Color(0xFF1473E6),
+                        shape = RoundedCornerShape(2.dp),
+                        modifier = Modifier.size(18.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_select_checkmark),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.padding(2.dp)
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Surface(
-                    color = Color(0xFF1473E6),
-                    shape = RoundedCornerShape(2.dp),
-                    modifier = Modifier.size(18.dp)
+            } else {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lr_select_checkmark),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.padding(2.dp)
-                    )
+                    items(carouselUris, key = { it.toString() }) { uri ->
+                        val uriStr = uri.toString()
+                        val isChecked = uri in selectedUris
+                        val thumbBmp = if (uri == sourceUri) bitmap else thumbCache[uriStr]
+                        if (uri != sourceUri && !thumbCache.containsKey(uriStr)) {
+                            LaunchedEffect(uriStr) {
+                                val loaded = withContext(Dispatchers.IO) {
+                                    runCatching { loadPhotoThumbnail(context, uri, 360) }.getOrNull()
+                                }
+                                thumbCache[uriStr] = loaded
+                            }
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(136.dp)
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    selectedUris = if (isChecked && selectedUris.size > 1) {
+                                        selectedUris - uri
+                                    } else {
+                                        selectedUris + uri
+                                    }
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(4f / 3f)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .border(
+                                        width = if (isChecked) 2.5.dp else 1.dp,
+                                        color = if (isChecked) Color(0xFF1473E6) else Color(0xFF3A3A3C),
+                                        shape = RoundedCornerShape(4.dp)
+                                    )
+                                    .background(Color(0xFF121214)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (thumbBmp != null) {
+                                    Image(
+                                        bitmap = thumbBmp.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color(0xFF666666)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(if (isChecked) Color(0xFF1473E6) else Color.Transparent)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = if (isChecked) Color(0xFF1473E6) else Color(0xFF777777),
+                                        shape = RoundedCornerShape(3.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isChecked) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lr_select_checkmark),
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1008,8 +1125,8 @@ internal fun EditorShareBottomSheet(
                     modifier = Modifier
                         .clickable {
                             onDismiss()
-                            if (selectAllCatalog && effectiveShareUris.size > 1) {
-                                viewModel.shareSelectedPhotos(context, effectiveShareUris)
+                            if (effectiveSelectedUris.size > 1) {
+                                viewModel.shareSelectedPhotos(context, effectiveSelectedUris)
                             } else {
                                 viewModel.shareLastExport(context)
                             }
@@ -1035,16 +1152,10 @@ internal fun EditorShareBottomSheet(
                     modifier = Modifier
                         .clickable {
                             onDismiss()
-                            if (selectAllCatalog && effectiveShareUris.size > 1) {
-                                val items = effectiveShareUris.mapIndexed { idx, uri ->
-                                    BatchExportItem(
-                                        id = "share_batch_${System.currentTimeMillis()}_$idx",
-                                        sourceUriString = uri.toString(),
-                                        recipe = recipe,
-                                        config = ExportConfig(includeContentCredentials = includeContentCredentials)
-                                    )
-                                }
-                                viewModel.startBatchExport(items)
+                            if (effectiveSelectedUris.size > 1) {
+                                viewModel.startBatchExport(
+                                    buildBatchItems(ExportConfig(includeContentCredentials = includeContentCredentials))
+                                )
                             } else {
                                 onOpenExportConfig(includeContentCredentials)
                             }
@@ -1093,7 +1204,12 @@ internal fun EditorShareBottomSheet(
                         .fillMaxWidth()
                         .clickable {
                             onDismiss()
-                            viewModel.exportImage(ExportConfig(includeContentCredentials = includeContentCredentials))
+                            val cfg = ExportConfig(includeContentCredentials = includeContentCredentials)
+                            if (effectiveSelectedUris.size > 1) {
+                                viewModel.startBatchExport(buildBatchItems(cfg))
+                            } else {
+                                viewModel.exportImage(cfg)
+                            }
                         }
                         .padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically

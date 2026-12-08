@@ -42,6 +42,7 @@ fun BatchExportProgressDialog(
     progress: BatchExportProgress,
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
+    onShareCompleted: ((List<String>) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val animatedProgress by animateFloatAsState(
@@ -169,9 +170,10 @@ fun BatchExportProgressDialog(
                 HorizontalDivider(color = SpectrumBorder, thickness = 0.5.dp)
 
                 // Actions Footer
+                val exportedUris = progress.itemStates.mapNotNull { it.outputUriString }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!progress.isFinished && !progress.isCancelled) {
@@ -186,6 +188,19 @@ fun BatchExportProgressDialog(
                             Text("Cancel Export", fontSize = 13.sp)
                         }
                     } else {
+                        if (exportedUris.isNotEmpty() && onShareCompleted != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    onShareCompleted(exportedUris)
+                                    onDismiss()
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = SpectrumBlue),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, SpectrumBlue.copy(alpha = 0.6f)),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("Share (${exportedUris.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                         Button(
                             onClick = onDismiss,
                             colors = ButtonDefaults.buttonColors(

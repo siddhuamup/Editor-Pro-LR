@@ -105,16 +105,24 @@ fun ToneCurveWidget(
         CurveChannel.BLUE -> curves.blue
     }
 
+    val latestPoints by rememberUpdatedState(currentPoints)
+    val latestChannel by rememberUpdatedState(selectedChannel)
+    val latestCurves by rememberUpdatedState(curves)
+    val latestOnCurveChanged by rememberUpdatedState(onCurveChanged)
+    val latestOnTouchStart by rememberUpdatedState(onTouchStart)
+    val latestOnTouchEnd by rememberUpdatedState(onTouchEnd)
+
     fun updateCurrentPoints(updatedPoints: List<CurvePoint>, actionName: String? = null) {
-        val updatedCurves = when (selectedChannel) {
-            CurveChannel.RGB -> curves.copy(composite = updatedPoints, pointCurve = updatedPoints)
-            CurveChannel.RED -> curves.copy(red = updatedPoints)
-            CurveChannel.GREEN -> curves.copy(green = updatedPoints)
-            CurveChannel.BLUE -> curves.copy(blue = updatedPoints)
+        val baseCurves = latestCurves
+        val updatedCurves = when (latestChannel) {
+            CurveChannel.RGB -> baseCurves.copy(composite = updatedPoints, pointCurve = updatedPoints)
+            CurveChannel.RED -> baseCurves.copy(red = updatedPoints)
+            CurveChannel.GREEN -> baseCurves.copy(green = updatedPoints)
+            CurveChannel.BLUE -> baseCurves.copy(blue = updatedPoints)
         }
-        onCurveChanged(updatedCurves)
+        latestOnCurveChanged(updatedCurves)
         if (actionName != null) {
-            onTouchEnd(actionName)
+            latestOnTouchEnd(actionName)
         }
     }
 
@@ -286,7 +294,7 @@ fun ToneCurveWidget(
                 .clip(RoundedCornerShape(8.dp))
                 .background(SpectrumElevated)
                 .border(1.dp, SpectrumInnerBorder, RoundedCornerShape(8.dp))
-                .pointerInput(currentPoints, selectedSubMode) {
+                .pointerInput(selectedSubMode) {
                     if (selectedSubMode != CurveSubMode.POINT) return@pointerInput
 
                     detectTapGestures(
@@ -294,32 +302,38 @@ fun ToneCurveWidget(
                             val insetPx = 14.dp.toPx() // Tip 181: 14dp inner padding
                             val effectiveW = size.width - insetPx * 2f
                             val effectiveH = size.height - insetPx * 2f
+                            val hitRadius = 28.dp.toPx().toDouble()
+                            val pts = latestPoints
 
                             val normX = ((offset.x - insetPx) / effectiveW * 255f).coerceIn(0f, 255f)
                             val normY = ((1f - (offset.y - insetPx) / effectiveH) * 255f).coerceIn(0f, 255f)
 
-                            // Check proximity to existing points
-                            val existingIdx = currentPoints.indexOfFirst { pt ->
+                            // Pick closest knot within generous 28dp touch radius
+                            val existingIdx = pts.indices.minByOrNull { idx ->
+                                val pt = pts[idx]
                                 val ptPxX = insetPx + (pt.x / 255f) * effectiveW
                                 val ptPxY = insetPx + (1f - pt.y / 255f) * effectiveH
-                                hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble()) < 36.0
-                            }
+                                hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble())
+                            }?.takeIf { idx ->
+                                val pt = pts[idx]
+                                val ptPxX = insetPx + (pt.x / 255f) * effectiveW
+                                val ptPxY = insetPx + (1f - pt.y / 255f) * effectiveH
+                                hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble()) < hitRadius
+                            } ?: -1
 
                             if (existingIdx != -1) {
                                 selectedPointIndex = existingIdx
-                                hudText = "In: ${currentPoints[existingIdx].x.toInt()} → Out: ${currentPoints[existingIdx].y.toInt()}"
+                                hudText = "In: ${pts[existingIdx].x.toInt()} -> Out: ${pts[existingIdx].y.toInt()}"
                             } else {
-                                // Tip 195: Max 16 points guard
-                                if (currentPoints.size < 16) {
-                                    // Tip 196: Minimum X-spacing guard (min 4 units)
-                                    val tooClose = currentPoints.any { abs(it.x - normX) < 4.0f }
+                                if (pts.size < 16) {
+                                    val tooClose = pts.any { abs(it.x - normX) < 4.0f }
                                     if (!tooClose) {
-                                        onTouchStart()
-                                        val newPoints = (currentPoints + CurvePoint(normX, normY)).sortedBy { it.x }
+                                        latestOnTouchStart()
+                                        val newPoints = (pts + CurvePoint(normX, normY)).sortedBy { it.x }
                                         updateCurrentPoints(newPoints, "Add Curve Point")
                                         selectedPointIndex = newPoints.indexOfFirst { it.x == normX }
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        hudText = "In: ${normX.toInt()} → Out: ${normY.toInt()}"
+                                        hudText = "In: ${normX.toInt()} -> Out: ${normY.toInt()}"
                                     }
                                 }
                             }
@@ -328,16 +342,24 @@ fun ToneCurveWidget(
                             val insetPx = 14.dp.toPx()
                             val effectiveW = size.width - insetPx * 2f
                             val effectiveH = size.height - insetPx * 2f
+                            val hitRadius = 28.dp.toPx().toDouble()
+                            val pts = latestPoints
 
-                            val deleteIdx = currentPoints.indexOfFirst { pt ->
+                            val deleteIdx = pts.indices.minByOrNull { idx ->
+                                val pt = pts[idx]
                                 val ptPxX = insetPx + (pt.x / 255f) * effectiveW
                                 val ptPxY = insetPx + (1f - pt.y / 255f) * effectiveH
-                                hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble()) < 36.0
-                            }
+                                hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble())
+                            }?.takeIf { idx ->
+                                val pt = pts[idx]
+                                val ptPxX = insetPx + (pt.x / 255f) * effectiveW
+                                val ptPxY = insetPx + (1f - pt.y / 255f) * effectiveH
+                                hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble()) < hitRadius
+                            } ?: -1
                             // Do not delete endpoints 0 and lastIndex
-                            if (deleteIdx > 0 && deleteIdx < currentPoints.lastIndex) {
-                                onTouchStart()
-                                val updated = currentPoints.toMutableList().apply { removeAt(deleteIdx) }
+                            if (deleteIdx > 0 && deleteIdx < pts.lastIndex) {
+                                latestOnTouchStart()
+                                val updated = pts.toMutableList().apply { removeAt(deleteIdx) }
                                 updateCurrentPoints(updated, "Delete Curve Point")
                                 selectedPointIndex = -1
                                 hudText = null
@@ -346,7 +368,7 @@ fun ToneCurveWidget(
                         }
                     )
                 }
-                .pointerInput(currentPoints, selectedSubMode) {
+                .pointerInput(selectedSubMode) {
                     if (selectedSubMode != CurveSubMode.POINT) return@pointerInput
 
                     detectDragGestures(
@@ -354,40 +376,60 @@ fun ToneCurveWidget(
                             val insetPx = 14.dp.toPx()
                             val effectiveW = size.width - insetPx * 2f
                             val effectiveH = size.height - insetPx * 2f
+                            val hitRadius = 28.dp.toPx().toDouble()
+                            val pts = latestPoints
 
-                            selectedPointIndex = currentPoints.indexOfFirst { pt ->
+                            selectedPointIndex = pts.indices.minByOrNull { idx ->
+                                val pt = pts[idx]
                                 val ptPxX = insetPx + (pt.x / 255f) * effectiveW
                                 val ptPxY = insetPx + (1f - pt.y / 255f) * effectiveH
-                                hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble()) < 40.0
+                                hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble())
+                            }?.takeIf { idx ->
+                                val pt = pts[idx]
+                                val ptPxX = insetPx + (pt.x / 255f) * effectiveW
+                                val ptPxY = insetPx + (1f - pt.y / 255f) * effectiveH
+                                hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble()) < hitRadius
+                            } ?: -1
+
+                            // If dragging from an empty point on curve, smoothly spawn & drag immediately
+                            if (selectedPointIndex == -1 && pts.size < 16) {
+                                val newX = ((offset.x - insetPx) / effectiveW * 255f).coerceIn(1f, 254f)
+                                if (pts.none { abs(it.x - newX) < 3.5f }) {
+                                    val newY = ((1f - (offset.y - insetPx) / effectiveH) * 255f).coerceIn(0f, 255f)
+                                    val newPoints = (pts + CurvePoint(newX, newY)).sortedBy { it.x }
+                                    latestOnTouchStart()
+                                    updateCurrentPoints(newPoints)
+                                    selectedPointIndex = newPoints.indexOfFirst { it.x == newX }
+                                }
+                            } else if (selectedPointIndex != -1) {
+                                latestOnTouchStart()
                             }
-                            if (selectedPointIndex != -1) {
-                                isDraggingPoint = true
-                                onTouchStart()
-                            }
+                            isDraggingPoint = selectedPointIndex != -1
                         },
                         onDragEnd = {
                             isDraggingPoint = false
                             hudText = null
                             deltaPercentage = null
-                            onTouchEnd("Tone Curve Drag")
+                            latestOnTouchEnd("Tone Curve Drag")
                         },
                         onDragCancel = {
                             isDraggingPoint = false
                             hudText = null
                             deltaPercentage = null
-                            onTouchEnd("Cancel")
+                            latestOnTouchEnd("Cancel")
                         },
                         onDrag = { change, _ ->
                             change.consume()
-                            if (selectedPointIndex != -1 && selectedPointIndex in currentPoints.indices) {
+                            val pts = latestPoints
+                            if (selectedPointIndex != -1 && selectedPointIndex in pts.indices) {
                                 val insetPx = 14.dp.toPx()
                                 val effectiveW = size.width - insetPx * 2f
                                 val effectiveH = size.height - insetPx * 2f
 
                                 // Tip 175: Drag off-canvas to delete point
-                                val isOffCanvas = change.position.y < -24.dp.toPx() || change.position.y > size.height + 24.dp.toPx()
-                                if (isOffCanvas && selectedPointIndex > 0 && selectedPointIndex < currentPoints.lastIndex) {
-                                    val updated = currentPoints.toMutableList().apply { removeAt(selectedPointIndex) }
+                                val isOffCanvas = change.position.y < -28.dp.toPx() || change.position.y > size.height + 28.dp.toPx()
+                                if (isOffCanvas && selectedPointIndex > 0 && selectedPointIndex < pts.lastIndex) {
+                                    val updated = pts.toMutableList().apply { removeAt(selectedPointIndex) }
                                     updateCurrentPoints(updated, "Delete Point")
                                     selectedPointIndex = -1
                                     isDraggingPoint = false
@@ -398,39 +440,35 @@ fun ToneCurveWidget(
                                 var newX = ((change.position.x - insetPx) / effectiveW * 255f).coerceIn(0f, 255f)
                                 var newY = ((1f - (change.position.y - insetPx) / effectiveH) * 255f).coerceIn(0f, 255f)
 
-                                // Tip 179: Snap to 45° diagonal line
-                                if (abs(newY - newX) < 3.5f) {
+                                if (abs(newY - newX) < 3.0f) {
                                     newY = newX
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 }
 
-                                // Tip 164 & 176: Stable dragging across neighbor points & endpoint clipping
                                 val isFirst = selectedPointIndex == 0
-                                val isLast = selectedPointIndex == currentPoints.lastIndex
+                                val isLast = selectedPointIndex == pts.lastIndex
 
                                 if (isFirst) {
-                                    val maxBoundX = maxOf(0f, if (currentPoints.size > 1) currentPoints[1].x - 1.0f else 128f)
+                                    val maxBoundX = maxOf(0f, if (pts.size > 1) pts[1].x - 1.5f else 128f)
                                     newX = newX.coerceIn(0f, maxBoundX)
                                     newY = newY.coerceIn(0f, 255f)
                                 } else if (isLast) {
-                                    val minBoundX = minOf(255f, if (currentPoints.size > 1) currentPoints[currentPoints.size - 2].x + 1.0f else 128f)
+                                    val minBoundX = minOf(255f, if (pts.size > 1) pts[pts.size - 2].x + 1.5f else 128f)
                                     newX = newX.coerceIn(minBoundX, 255f)
                                     newY = newY.coerceIn(0f, 255f)
                                 } else {
-                                    val minBoundX = currentPoints[selectedPointIndex - 1].x + 1.0f
-                                    val maxBoundX = maxOf(minBoundX, currentPoints[selectedPointIndex + 1].x - 1.0f)
+                                    val minBoundX = pts[selectedPointIndex - 1].x + 1.5f
+                                    val maxBoundX = maxOf(minBoundX, pts[selectedPointIndex + 1].x - 1.5f)
                                     newX = newX.coerceIn(minBoundX, maxBoundX)
                                     newY = newY.coerceIn(0f, 255f)
                                 }
 
-                                val updated = currentPoints.toMutableList()
+                                val updated = pts.toMutableList()
                                 updated[selectedPointIndex] = CurvePoint(newX, newY)
                                 updateCurrentPoints(updated)
 
-                                // Tip 171 & 199: Update HUD coordinate readouts
                                 val delta = ((newY - newX) / 255f * 100f).toInt()
                                 deltaPercentage = if (delta >= 0) "+$delta%" else "$delta%"
-                                hudText = "In: ${newX.toInt()} → Out: ${newY.toInt()} ($deltaPercentage)"
+                                hudText = "In: ${newX.toInt()} -> Out: ${newY.toInt()} ($deltaPercentage)"
                             }
                         }
                     )

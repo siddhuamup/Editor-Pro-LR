@@ -2170,350 +2170,345 @@ private fun ToneCurveCanvasOverlay(
     val currentOnTouchStart by rememberUpdatedState(onTouchStart)
     val currentOnTouchEnd by rememberUpdatedState(onTouchEnd)
 
-    Column(
+    Box(
         modifier = modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
-        // Floating In -> Out HUD Badge & Curve TAT Toggle
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Surface(
-                color = Color(0xE6141418),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(
-                    0.8.dp,
-                    if (dragInOutReadout != null) SpectrumBlue.copy(alpha = 0.85f) else Color(0xFF424246)
-                )
-            ) {
-                Text(
-                    text = dragInOutReadout ?: "Tap or drag curve • Double-tap reset",
-                    color = if (dragInOutReadout != null) Color.White else Color(0xFFB4B4B8),
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = if (dragInOutReadout != null) FontWeight.Bold else FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-            if (!isParametricMode) {
-                Surface(
-                    color = if (isCurveTatActive) SpectrumBlue else Color(0xCC1A1A1C),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(0.8.dp, if (isCurveTatActive) SpectrumBlue else Color(0xFF48484C)),
-                    modifier = Modifier.clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        isCurveTatActive = !isCurveTatActive
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lr_color_target_tool),
-                            contentDescription = "Curve TAT",
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text("TAT", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xB8141417))
-                .border(0.8.dp, Color(0x3DFFFFFF), RoundedCornerShape(10.dp))
-                .pointerInput(isParametricMode) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            val w = size.width
-                            val h = size.height
-                            val pts = currentCurvePoints
-                            if (isParametricMode) {
-                                val nx = (offset.x / w).coerceIn(0f, 1f)
-                                activeParamZone = when {
-                                    nx < splitLow -> 0
-                                    nx < splitMid -> 1
-                                    nx < splitHigh -> 2
-                                    else -> 3
-                                }
-                                isDragging = true
-                                currentOnTouchStart()
-                            } else {
-                                val existingIdx = pts.indexOfFirst { pt ->
-                                    val ptPxX = (pt.x / 255f) * w
-                                    val ptPxY = (1f - pt.y / 255f) * h
-                                    kotlin.math.hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble()) < 44.0
-                                }
-                                if (existingIdx != -1) {
-                                    selectedIndex = existingIdx
-                                    isDragging = true
-                                    val pt = pts[existingIdx]
-                                    dragInOutReadout = "In: ${pt.x.toInt()} -> Out: ${pt.y.toInt()}"
-                                    currentOnTouchStart()
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                } else if (pts.size < 16) {
-                                    val normX = (offset.x / w * 255f).coerceIn(0f, 255f)
-                                    val lut = SplineInterpolator.evaluateSpline(pts)
-                                    val lutY = lut[normX.toInt().coerceIn(0, 255)]
-                                    val newPoints = (pts + CurvePoint(normX, lutY)).sortedBy { it.x }
-                                    currentOnTouchStart()
-                                    currentOnCurvePointChanged(newPoints)
-                                    selectedIndex = newPoints.indexOfFirst { it.x == normX }
-                                    isDragging = true
-                                    dragInOutReadout = "In: ${normX.toInt()} -> Out: ${lutY.toInt()}"
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                }
-                            }
-                        },
-                        onDragEnd = {
-                            isDragging = false
-                            activeParamZone = -1
-                            dragInOutReadout = null
-                            currentOnTouchEnd(if (isParametricMode) "Parametric Curve" else "Curve Point")
-                        },
-                        onDragCancel = {
-                            isDragging = false
-                            activeParamZone = -1
-                            dragInOutReadout = null
-                            currentOnTouchEnd("Cancel")
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            val w = size.width
-                            val h = size.height
-                            val pts = currentCurvePoints
-                            if (isParametricMode && activeParamZone in 0..3) {
-                                val updatedZones = zoneOffsets.copyOf()
-                                updatedZones[activeParamZone] = (updatedZones[activeParamZone] - dragAmount.y / h * 90f).coerceIn(-60f, 60f)
-                                zoneOffsets = updatedZones
-                                val c0 = (splitLow * 0.5f) * 255f
-                                val c1 = ((splitLow + splitMid) * 0.5f) * 255f
-                                val c2 = ((splitMid + splitHigh) * 0.5f) * 255f
-                                val c3 = ((splitHigh + 1f) * 0.5f) * 255f
-                                val resPts = listOf(
-                                    CurvePoint(0f, 0f),
-                                    CurvePoint(c0, (c0 + updatedZones[0]).coerceIn(0f, 255f)),
-                                    CurvePoint(c1, (c1 + updatedZones[1]).coerceIn(0f, 255f)),
-                                    CurvePoint(c2, (c2 + updatedZones[2]).coerceIn(0f, 255f)),
-                                    CurvePoint(c3, (c3 + updatedZones[3]).coerceIn(0f, 255f)),
-                                    CurvePoint(255f, 255f)
-                                )
-                                val zoneLabel = when (activeParamZone) {
-                                    0 -> "Shadows"
-                                    1 -> "Darks"
-                                    2 -> "Lights"
-                                    else -> "Highlights"
-                                }
-                                dragInOutReadout = "$zoneLabel: ${if (updatedZones[activeParamZone] >= 0) "+" else ""}${updatedZones[activeParamZone].toInt()}"
-                                currentOnCurvePointChanged(resPts)
-                            } else if (selectedIndex != -1 && selectedIndex in pts.indices) {
-                                var newX = if (isCurveTatActive) pts[selectedIndex].x else (change.position.x / w * 255f).coerceIn(0f, 255f)
-                                var newY = if (isCurveTatActive) (pts[selectedIndex].y - (dragAmount.y / h) * 180f).coerceIn(0f, 255f) else ((1f - change.position.y / h) * 255f).coerceIn(0f, 255f)
-
-                                if (!isCurveTatActive) {
-                                    if (selectedIndex == 0) {
-                                        val maxBoundX = maxOf(0f, if (pts.size > 1) pts[1].x - 1.0f else 128f)
-                                        newX = newX.coerceIn(0f, maxBoundX)
-                                    } else if (selectedIndex == pts.lastIndex) {
-                                        val minBoundX = minOf(255f, if (pts.size > 1) pts[pts.size - 2].x + 1.0f else 128f)
-                                        newX = newX.coerceIn(minBoundX, 255f)
-                                    } else {
-                                        val minBoundX = pts[selectedIndex - 1].x + 1.0f
-                                        val maxBoundX = maxOf(minBoundX, pts[selectedIndex + 1].x - 1.0f)
-                                        newX = newX.coerceIn(minBoundX, maxBoundX)
-                                    }
-                                }
-
-                                dragInOutReadout = "In: ${newX.toInt()} -> Out: ${newY.toInt()}"
-                                val updated = pts.toMutableList()
-                                updated[selectedIndex] = CurvePoint(newX, newY)
-                                currentOnCurvePointChanged(updated)
-                            }
-                        }
-                    )
-                }
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-
-                // Live RGB + Luma Histogram Channels behind the 4x4 grid
-                if (histogramData != null) {
-                    var peak = 1
-                    for (i in 2..253) {
-                        if (i < histogramData.redBins.size) peak = max(peak, histogramData.redBins[i])
-                        if (i < histogramData.greenBins.size) peak = max(peak, histogramData.greenBins[i])
-                        if (i < histogramData.blueBins.size) peak = max(peak, histogramData.blueBins[i])
-                        if (i < histogramData.lumaBins.size) peak = max(peak, histogramData.lumaBins[i])
-                    }
-                    val maxBin = peak.toFloat()
-
-                    fun drawHistChannel(bins: IntArray, fillColor: Color, strokeColor: Color) {
-                        if (bins.isEmpty()) return
-                        val fillPath = androidx.compose.ui.graphics.Path()
-                        val strokePath = androidx.compose.ui.graphics.Path()
-                        fillPath.moveTo(0f, h)
-                        for (i in bins.indices step 2) {
-                            val hx = (i / 255f) * w
-                            val hy = h - ((bins[i].toFloat() / maxBin).coerceIn(0f, 1f) * h * 0.72f)
-                            if (i == 0) strokePath.moveTo(hx, hy) else strokePath.lineTo(hx, hy)
-                            fillPath.lineTo(hx, hy)
-                        }
-                        fillPath.lineTo(w, h)
-                        fillPath.close()
-                        drawPath(fillPath, color = fillColor)
-                        drawPath(strokePath, color = strokeColor, style = Stroke(width = 0.8.dp.toPx()))
-                    }
-
-                    drawHistChannel(histogramData.redBins, Color(0x38E53935), Color(0x88E53935))
-                    drawHistChannel(histogramData.greenBins, Color(0x3843A047), Color(0x8843A047))
-                    drawHistChannel(histogramData.blueBins, Color(0x381E88E5), Color(0x881E88E5))
-                    drawHistChannel(histogramData.lumaBins, Color(0x28FFFFFF), Color(0x66FFFFFF))
-                }
-
-                // 4x4 Grid (5 vertical, 5 horizontal lines) + subtle neutral diagonal baseline
-                val gridColor = Color.White.copy(alpha = 0.24f)
-                val gridStroke = 0.85.dp.toPx()
-                for (i in 0..4) {
-                    val x = (i / 4f) * w
-                    val y = (i / 4f) * h
-                    drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = gridStroke)
-                    drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = gridStroke)
-                }
-                drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, h), Offset(w, 0f), strokeWidth = 0.9.dp.toPx())
-
-                // Active parametric region subtle highlight while dragging
-                if (isParametricMode && activeParamZone in 0..3) {
-                    val x0 = when (activeParamZone) { 0 -> 0f; 1 -> splitLow; 2 -> splitMid; else -> splitHigh } * w
-                    val x1 = when (activeParamZone) { 0 -> splitLow; 1 -> splitMid; 2 -> splitHigh; else -> 1f } * w
-                    drawRect(
-                        color = Color.White.copy(alpha = 0.08f),
-                        topLeft = Offset(x0, 0f),
-                        size = Size(x1 - x0, h)
-                    )
-                }
-
-                // Spline curve with subtle dark outer outline for crisp contrast on bright/dark photos
-                if (curvePoints.isNotEmpty()) {
-                    val lut = SplineInterpolator.evaluateSpline(curvePoints)
-                    val curvePath = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(0f, h - (lut[0] / 255f) * h)
-                        for (i in 1..255) {
-                            val px = (i / 255f) * w
-                            val py = h - (lut[i] / 255f) * h
-                            lineTo(px, py)
-                        }
-                    }
-                    drawPath(
-                        path = curvePath,
-                        color = Color.Black.copy(alpha = 0.65f),
-                        style = Stroke(width = 3.4.dp.toPx())
-                    )
-                    drawPath(
-                        path = curvePath,
-                        color = if (isParametricMode) Color.White else curveChannelColor,
-                        style = Stroke(width = 1.8.dp.toPx())
-                    )
-
-                    // Point mode anchor knots (hidden in Parametric mode: exact match to Screenshot 083452!)
-                    if (!isParametricMode) {
-                        curvePoints.forEachIndexed { idx, pt ->
-                            val px = (pt.x / 255f) * w
-                            val py = h - (pt.y / 255f) * h
-                            val isSelected = idx == selectedIndex
-
-                            drawCircle(
-                                color = Color.Black.copy(alpha = 0.55f),
-                                radius = 7.2.dp.toPx(),
-                                center = Offset(px, py)
-                            )
-                            drawCircle(
-                                color = if (isSelected) curveChannelColor else Color(0xFFDCDCDC),
-                                radius = 6.dp.toPx(),
-                                center = Offset(px, py)
-                            )
-                            if (isSelected) {
-                                drawCircle(
-                                    color = Color.White,
-                                    radius = 2.dp.toPx(),
-                                    center = Offset(px, py)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Authentic Parametric 3-Handle Split-Point Slider Bar below grid (Exact Match to Screenshot 083452!)
-        if (isParametricMode) {
-            Spacer(Modifier.height(22.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
-                    .height(28.dp)
-                    .pointerInput(Unit) {
+                    .aspectRatio(1f)
+                    .border(0.8.dp, Color(0x38FFFFFF))
+                    .pointerInput(isParametricMode) {
+                        if (!isParametricMode) {
+                            detectTapGestures(
+                                onDoubleTap = { offset ->
+                                    val w = size.width
+                                    val h = size.height
+                                    val hitPx = 32.dp.toPx().toDouble()
+                                    val pts = currentCurvePoints
+                                    val hitIdx = pts.indices.minByOrNull { idx ->
+                                        val pt = pts[idx]
+                                        val px = (pt.x / 255f) * w
+                                        val py = (1f - pt.y / 255f) * h
+                                        kotlin.math.hypot((offset.x - px).toDouble(), (offset.y - py).toDouble())
+                                    }?.takeIf { idx ->
+                                        val pt = pts[idx]
+                                        val px = (pt.x / 255f) * w
+                                        val py = (1f - pt.y / 255f) * h
+                                        kotlin.math.hypot((offset.x - px).toDouble(), (offset.y - py).toDouble()) < hitPx
+                                    } ?: -1
+                                    if (hitIdx > 0 && hitIdx < pts.lastIndex) {
+                                        currentOnTouchStart()
+                                        val updated = pts.toMutableList().apply { removeAt(hitIdx) }
+                                        currentOnCurvePointChanged(updated)
+                                        selectedIndex = -1
+                                        currentOnTouchEnd("Delete Curve Point")
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    } else if (hitIdx == 0 || hitIdx == pts.lastIndex) {
+                                        currentOnTouchStart()
+                                        val updated = pts.toMutableList()
+                                        updated[hitIdx] = if (hitIdx == 0) CurvePoint(0f, 0f) else CurvePoint(255f, 255f)
+                                        currentOnCurvePointChanged(updated)
+                                        selectedIndex = -1
+                                        currentOnTouchEnd("Reset Curve Endpoint")
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    .pointerInput(isParametricMode) {
                         detectDragGestures(
                             onDragStart = { offset ->
-                                val nx = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                                val d0 = abs(nx - splitLow)
-                                val d1 = abs(nx - splitMid)
-                                val d2 = abs(nx - splitHigh)
-                                activeSplitKnob = when {
-                                    d0 <= d1 && d0 <= d2 -> 0
-                                    d1 <= d0 && d1 <= d2 -> 1
-                                    else -> 2
+                                val w = size.width
+                                val h = size.height
+                                val hitPx = 32.dp.toPx().toDouble()
+                                val pts = currentCurvePoints
+                                if (isParametricMode) {
+                                    val nx = (offset.x / w).coerceIn(0f, 1f)
+                                    activeParamZone = when {
+                                        nx < splitLow -> 0
+                                        nx < splitMid -> 1
+                                        nx < splitHigh -> 2
+                                        else -> 3
+                                    }
+                                    isDragging = true
+                                    currentOnTouchStart()
+                                } else {
+                                    val existingIdx = pts.indices.minByOrNull { idx ->
+                                        val pt = pts[idx]
+                                        val ptPxX = (pt.x / 255f) * w
+                                        val ptPxY = (1f - pt.y / 255f) * h
+                                        kotlin.math.hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble())
+                                    }?.takeIf { idx ->
+                                        val pt = pts[idx]
+                                        val ptPxX = (pt.x / 255f) * w
+                                        val ptPxY = (1f - pt.y / 255f) * h
+                                        kotlin.math.hypot((offset.x - ptPxX).toDouble(), (offset.y - ptPxY).toDouble()) < hitPx
+                                    } ?: -1
+                                    if (existingIdx != -1) {
+                                        selectedIndex = existingIdx
+                                        isDragging = true
+                                        val pt = pts[existingIdx]
+                                        dragInOutReadout = "${pt.x.toInt()} / ${pt.y.toInt()}"
+                                        currentOnTouchStart()
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    } else if (pts.size < 16) {
+                                        val normX = (offset.x / w * 255f).coerceIn(1f, 254f)
+                                        val lut = SplineInterpolator.evaluateSpline(pts)
+                                        val lutY = lut[normX.toInt().coerceIn(0, 255)]
+                                        if (pts.none { kotlin.math.abs(it.x - normX) < 3f }) {
+                                            val newPoints = (pts + CurvePoint(normX, lutY)).sortedBy { it.x }
+                                            currentOnTouchStart()
+                                            currentOnCurvePointChanged(newPoints)
+                                            selectedIndex = newPoints.indexOfFirst { it.x == normX }
+                                            isDragging = true
+                                            dragInOutReadout = "${normX.toInt()} / ${lutY.toInt()}"
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                    }
                                 }
                             },
-                            onDragEnd = { activeSplitKnob = -1 },
-                            onDragCancel = { activeSplitKnob = -1 },
-                            onDrag = { change, _ ->
+                            onDragEnd = {
+                                isDragging = false
+                                activeParamZone = -1
+                                dragInOutReadout = null
+                                currentOnTouchEnd(if (isParametricMode) "Parametric Curve" else "Curve Point")
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                activeParamZone = -1
+                                dragInOutReadout = null
+                                currentOnTouchEnd("Cancel")
+                            },
+                            onDrag = { change, dragAmount ->
                                 change.consume()
-                                val nx = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
-                                when (activeSplitKnob) {
-                                    0 -> splitLow = nx.coerceIn(0.10f, splitMid - 0.10f)
-                                    1 -> splitMid = nx.coerceIn(splitLow + 0.10f, splitHigh - 0.10f)
-                                    2 -> splitHigh = nx.coerceIn(splitMid + 0.10f, 0.90f)
+                                val w = size.width
+                                val h = size.height
+                                val pts = currentCurvePoints
+                                if (isParametricMode && activeParamZone in 0..3) {
+                                    val updatedZones = zoneOffsets.copyOf()
+                                    updatedZones[activeParamZone] = (updatedZones[activeParamZone] - dragAmount.y / h * 90f).coerceIn(-60f, 60f)
+                                    zoneOffsets = updatedZones
+                                    val c0 = (splitLow * 0.5f) * 255f
+                                    val c1 = ((splitLow + splitMid) * 0.5f) * 255f
+                                    val c2 = ((splitMid + splitHigh) * 0.5f) * 255f
+                                    val c3 = ((splitHigh + 1f) * 0.5f) * 255f
+                                    val resPts = listOf(
+                                        CurvePoint(0f, 0f),
+                                        CurvePoint(c0, (c0 + updatedZones[0]).coerceIn(0f, 255f)),
+                                        CurvePoint(c1, (c1 + updatedZones[1]).coerceIn(0f, 255f)),
+                                        CurvePoint(c2, (c2 + updatedZones[2]).coerceIn(0f, 255f)),
+                                        CurvePoint(c3, (c3 + updatedZones[3]).coerceIn(0f, 255f)),
+                                        CurvePoint(255f, 255f)
+                                    )
+                                    val zoneLabel = when (activeParamZone) {
+                                        0 -> "Shadows"
+                                        1 -> "Darks"
+                                        2 -> "Lights"
+                                        else -> "Highlights"
+                                    }
+                                    dragInOutReadout = "$zoneLabel ${if (updatedZones[activeParamZone] >= 0) "+" else ""}${updatedZones[activeParamZone].toInt()}"
+                                    currentOnCurvePointChanged(resPts)
+                                } else if (selectedIndex != -1 && selectedIndex in pts.indices) {
+                                    // Drag off top/bottom edge to smoothly delete an interior point
+                                    if (selectedIndex > 0 && selectedIndex < pts.lastIndex &&
+                                        (change.position.y < -28.dp.toPx() || change.position.y > h + 28.dp.toPx())
+                                    ) {
+                                        val updated = pts.toMutableList().apply { removeAt(selectedIndex) }
+                                        currentOnCurvePointChanged(updated)
+                                        selectedIndex = -1
+                                        isDragging = false
+                                        dragInOutReadout = null
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        return@detectDragGestures
+                                    }
+                                    var newX = if (isCurveTatActive) pts[selectedIndex].x else (change.position.x / w * 255f).coerceIn(0f, 255f)
+                                    var newY = if (isCurveTatActive) (pts[selectedIndex].y - (dragAmount.y / h) * 180f).coerceIn(0f, 255f) else ((1f - change.position.y / h) * 255f).coerceIn(0f, 255f)
+
+                                    if (!isCurveTatActive) {
+                                        if (selectedIndex == 0) {
+                                            val maxBoundX = maxOf(0f, if (pts.size > 1) pts[1].x - 1.5f else 128f)
+                                            newX = newX.coerceIn(0f, maxBoundX)
+                                        } else if (selectedIndex == pts.lastIndex) {
+                                            val minBoundX = minOf(255f, if (pts.size > 1) pts[pts.size - 2].x + 1.5f else 128f)
+                                            newX = newX.coerceIn(minBoundX, 255f)
+                                        } else {
+                                            val minBoundX = pts[selectedIndex - 1].x + 1.5f
+                                            val maxBoundX = maxOf(minBoundX, pts[selectedIndex + 1].x - 1.5f)
+                                            newX = newX.coerceIn(minBoundX, maxBoundX)
+                                        }
+                                    }
+
+                                    dragInOutReadout = "${newX.toInt()} / ${newY.toInt()}"
+                                    val updated = pts.toMutableList()
+                                    updated[selectedIndex] = CurvePoint(newX, newY)
+                                    currentOnCurvePointChanged(updated)
                                 }
                             }
                         )
                     }
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val cy = size.height / 2f
-                    val trackH = 2.dp.toPx()
-                    drawRoundRect(
-                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF424244), Color(0xFF8A8A8E), Color(0xFFDCDCE0))),
-                        topLeft = Offset(0f, cy - trackH / 2f),
-                        size = Size(size.width, trackH),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackH / 2f)
-                    )
-                    val knobs = listOf(
-                        splitLow to Color(0xFF222224),
-                        splitMid to Color(0xFF5A5A5E),
-                        splitHigh to Color(0xFF8E8E92)
-                    )
-                    val r = 8.5.dp.toPx()
-                    knobs.forEach { (pos, fill) ->
-                        val kx = pos * size.width
-                        drawCircle(color = fill, radius = r, center = Offset(kx, cy))
-                        drawCircle(color = Color.White, radius = r, center = Offset(kx, cy), style = Stroke(width = 1.8.dp.toPx()))
+                    val w = size.width
+                    val h = size.height
+
+                    // 4x4 Grid directly over photo + faint diagonal baseline (exact match to 083439/083443/083447)
+                    val gridColor = Color.White.copy(alpha = 0.24f)
+                    val gridStroke = 0.8.dp.toPx()
+                    for (i in 0..4) {
+                        val x = (i / 4f) * w
+                        val y = (i / 4f) * h
+                        drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = gridStroke)
+                        drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = gridStroke)
+                    }
+                    drawLine(Color.White.copy(alpha = 0.16f), Offset(0f, h), Offset(w, 0f), strokeWidth = 0.75.dp.toPx())
+
+                    if (isParametricMode && activeParamZone in 0..3) {
+                        val x0 = when (activeParamZone) { 0 -> 0f; 1 -> splitLow; 2 -> splitMid; else -> splitHigh } * w
+                        val x1 = when (activeParamZone) { 0 -> splitLow; 1 -> splitMid; 2 -> splitHigh; else -> 1f } * w
+                        drawRect(
+                            color = Color.White.copy(alpha = 0.08f),
+                            topLeft = Offset(x0, 0f),
+                            size = Size(x1 - x0, h)
+                        )
+                    }
+
+                    if (curvePoints.isNotEmpty()) {
+                        val lut = SplineInterpolator.evaluateSpline(curvePoints)
+                        val curvePath = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(0f, h - (lut[0] / 255f) * h)
+                            for (i in 1..255) {
+                                val px = (i / 255f) * w
+                                val py = h - (lut[i] / 255f) * h
+                                lineTo(px, py)
+                            }
+                        }
+                        drawPath(
+                            path = curvePath,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            style = Stroke(width = 3.0.dp.toPx())
+                        )
+                        drawPath(
+                            path = curvePath,
+                            color = if (isParametricMode) Color.White else curveChannelColor,
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+
+                        if (!isParametricMode) {
+                            curvePoints.forEachIndexed { idx, pt ->
+                                val px = (pt.x / 255f) * w
+                                val py = h - (pt.y / 255f) * h
+                                val isSelected = idx == selectedIndex
+                                val radiusPx = if (isSelected) 6.5.dp.toPx() else 5.2.dp.toPx()
+
+                                drawCircle(
+                                    color = Color.Black.copy(alpha = 0.45f),
+                                    radius = radiusPx + 1.2.dp.toPx(),
+                                    center = Offset(px, py)
+                                )
+                                drawCircle(
+                                    color = Color(0xFFE6E6E6),
+                                    radius = radiusPx,
+                                    center = Offset(px, py)
+                                )
+                                if (isSelected) {
+                                    drawCircle(
+                                        color = curveChannelColor,
+                                        radius = 2.6.dp.toPx(),
+                                        center = Offset(px, py)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
+            }
+
+            if (isParametricMode) {
+                Spacer(Modifier.height(18.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .height(28.dp)
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragStart = { offset ->
+                                    val nx = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                    val d0 = abs(nx - splitLow)
+                                    val d1 = abs(nx - splitMid)
+                                    val d2 = abs(nx - splitHigh)
+                                    activeSplitKnob = when {
+                                        d0 <= d1 && d0 <= d2 -> 0
+                                        d1 <= d0 && d1 <= d2 -> 1
+                                        else -> 2
+                                    }
+                                },
+                                onDragEnd = { activeSplitKnob = -1 },
+                                onDragCancel = { activeSplitKnob = -1 },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    val nx = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                                    when (activeSplitKnob) {
+                                        0 -> splitLow = nx.coerceIn(0.10f, splitMid - 0.10f)
+                                        1 -> splitMid = nx.coerceIn(splitLow + 0.10f, splitHigh - 0.10f)
+                                        2 -> splitHigh = nx.coerceIn(splitMid + 0.10f, 0.90f)
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cy = size.height / 2f
+                        val trackH = 2.dp.toPx()
+                        drawRoundRect(
+                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF424244), Color(0xFF8A8A8E), Color(0xFFDCDCE0))),
+                            topLeft = Offset(0f, cy - trackH / 2f),
+                            size = Size(size.width, trackH),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackH / 2f)
+                        )
+                        val knobs = listOf(
+                            splitLow to Color(0xFF222224),
+                            splitMid to Color(0xFF5A5A5E),
+                            splitHigh to Color(0xFF8E8E92)
+                        )
+                        val r = 8.5.dp.toPx()
+                        knobs.forEach { (pos, fill) ->
+                            val kx = pos * size.width
+                            drawCircle(color = fill, radius = r, center = Offset(kx, cy))
+                            drawCircle(color = Color.White, radius = r, center = Offset(kx, cy), style = Stroke(width = 1.8.dp.toPx()))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Transient minimal In / Out pill ONLY while dragging a knot
+        val activeReadout = dragInOutReadout
+        if (isDragging && activeReadout != null) {
+            Surface(
+                color = Color(0xD9141418),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+            ) {
+                Text(
+                    text = activeReadout,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
             }
         }
     }

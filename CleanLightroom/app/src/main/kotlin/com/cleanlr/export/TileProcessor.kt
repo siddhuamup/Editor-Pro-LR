@@ -122,6 +122,12 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
     ): Bitmap {
         val width = sourceBitmap.width
         val height = sourceBitmap.height
+        val hasCropOrGeo = ExportBitmapHelper.hasActiveCropOrGeometry(recipe.crop)
+        val tileRecipe = if (hasCropOrGeo) {
+            recipe.copy(crop = com.cleanlr.model.CropAdjustments())
+        } else {
+            recipe
+        }
 
         if (width <= TileGeometry.TILE_SIZE && height <= TileGeometry.TILE_SIZE) {
             onProgress?.invoke(1, 1)
@@ -129,11 +135,14 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
         }
 
         val tiles = TileGeometry.calculateTiles(width, height)
-        val outputBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(outputBitmap)
+        val gradedBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(gradedBitmap)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-        renderer.beginSession()
+        val wasSessionActive = renderer.isSessionActive
+        if (!wasSessionActive) {
+            renderer.beginSession()
+        }
         try {
             tiles.forEachIndexed { index, tile ->
                 // 1. Extract tile slice including halo padding
@@ -145,8 +154,8 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
                     tile.srcHeight
                 )
 
-                // 2. Render tile through 9-stage GLSL pipeline
-                val renderedTile = renderer.renderBitmap(tileSlice, recipe, targetGamut)
+                // 2. Render tile through 9-stage GLSL pipeline (crop applied once at end)
+                val renderedTile = renderer.renderBitmap(tileSlice, tileRecipe, targetGamut)
                 tileSlice.recycle()
 
                 // 3. Crop halo margin and blit valid interior into output canvas
@@ -169,10 +178,19 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
                 onProgress?.invoke(index + 1, tiles.size)
             }
         } finally {
-            renderer.endSession()
+            if (!wasSessionActive) {
+                renderer.endSession()
+            }
         }
 
-        return outputBitmap
+        if (!hasCropOrGeo) {
+            return gradedBitmap
+        }
+        val cropped = ExportBitmapHelper.applyCropAndGeometryToBitmap(gradedBitmap, recipe.crop)
+        if (cropped !== gradedBitmap && !gradedBitmap.isRecycled) {
+            gradedBitmap.recycle()
+        }
+        return cropped
     }
 
     /**
@@ -186,19 +204,28 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
         onProgress: ((completedTiles: Int, totalTiles: Int) -> Unit)? = null,
         targetGamut: Int = com.cleanlr.engine.stage.Stage9ColorManagement.GAMUT_SRGB
     ): Bitmap {
+        val hasCropOrGeo = ExportBitmapHelper.hasActiveCropOrGeometry(recipe.crop)
+        val tileRecipe = if (hasCropOrGeo) {
+            recipe.copy(crop = com.cleanlr.model.CropAdjustments())
+        } else {
+            recipe
+        }
         val tiles = TileGeometry.calculateTiles(imageWidth, imageHeight)
-        val outputBitmap = Bitmap.createBitmap(imageWidth, imageHeight, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(outputBitmap)
+        val gradedBitmap = Bitmap.createBitmap(imageWidth, imageHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(gradedBitmap)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-        renderer.beginSession()
+        val wasSessionActive = renderer.isSessionActive
+        if (!wasSessionActive) {
+            renderer.beginSession()
+        }
         try {
             tiles.forEachIndexed { index, tile ->
                 val regionRect = Rect(tile.srcX, tile.srcY, tile.srcX + tile.srcWidth, tile.srcY + tile.srcHeight)
                 val tileSlice = decoder.decodeRegion(regionRect, null)
                     ?: throw IllegalStateException("Failed to decode region $regionRect")
 
-                val renderedTile = renderer.renderBitmap(tileSlice, recipe)
+                val renderedTile = renderer.renderBitmap(tileSlice, tileRecipe, targetGamut)
                 tileSlice.recycle()
 
                 val srcRect = Rect(
@@ -220,9 +247,18 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
                 onProgress?.invoke(index + 1, tiles.size)
             }
         } finally {
-            renderer.endSession()
+            if (!wasSessionActive) {
+                renderer.endSession()
+            }
         }
 
-        return outputBitmap
+        if (!hasCropOrGeo) {
+            return gradedBitmap
+        }
+        val cropped = ExportBitmapHelper.applyCropAndGeometryToBitmap(gradedBitmap, recipe.crop)
+        if (cropped !== gradedBitmap && !gradedBitmap.isRecycled) {
+            gradedBitmap.recycle()
+        }
+        return cropped
     }
 }

@@ -94,7 +94,7 @@ fun ColorGradingWheelWidget(
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 1. Top Header Bar: "Color Grading" + Quick "Mix" jump + "DONE" button (Screenshot 083519)
+        // 1. Header Bar: "Color Grading" + dark flat "DONE" (Exact match to 083519 / 200814)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -102,55 +102,15 @@ fun ColorGradingWheelWidget(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Color Grading",
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (onToggleTat != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            onToggleTat()
-                        },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(com.cleanlr.R.drawable.ic_lr_color_target_tool),
-                            contentDescription = "Targeted Color Grading",
-                            tint = if (isTatActive) SpectrumBlue else Color(0xFFA2A2A2),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-                if (onSwitchToMixer != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        color = Color(0xFF1E1E1E),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(0.8.dp, Color(0xFF3A3A3C)),
-                        modifier = Modifier.clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            onSwitchToMixer()
-                        }
-                    ) {
-                        Text(
-                            text = "Mix",
-                            color = SpectrumBlue,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
+            Text(
+                text = "Color Grading",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Normal
+            )
 
-            // Authentic DONE Button (Screenshot 083519)
             Surface(
-                color = Color(0xFF262626),
+                color = Color(0xFF1A1A1C),
                 shape = RoundedCornerShape(4.dp),
                 modifier = Modifier.clickable {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -159,40 +119,38 @@ fun ColorGradingWheelWidget(
             ) {
                 Text(
                     text = "DONE",
-                    color = Color.White,
+                    color = Color(0xFFC8C8CC),
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.5.sp,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp)
                 )
             }
         }
 
-        // 2. Authentic 4-Target Switcher Row: Shadows ○ | Midtones ◎ | Highlights ● | Global ◑
+        // 2. Authentic 4-Target Switcher Row: Shadows ○ | Midtones ◎ | Highlights ● | Global ◐
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 10.dp),
+                .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val threeTargets = listOf(
-                GradingTarget.SHADOWS,
-                GradingTarget.MIDTONES,
-                GradingTarget.HIGHLIGHTS
-            )
-
-            threeTargets.forEach { target ->
-                val isSelected = target == activeTarget && !is3UpMode
-                val iconRes = when (target) {
-                    GradingTarget.SHADOWS -> R.drawable.ic_lr_cg_shadows_wheel
-                    GradingTarget.MIDTONES -> R.drawable.ic_lr_cg_midtones_wheel
-                    GradingTarget.HIGHLIGHTS -> R.drawable.ic_lr_cg_highlights_wheel
-                    else -> R.drawable.ic_lr_cg_global_wheel
+            GradingTarget.entries.forEachIndexed { idx, target ->
+                if (idx == 3) {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .width(1.dp)
+                            .height(14.dp)
+                            .background(Color(0xFF3A3A3E))
+                    )
                 }
+                val isSelected = target == activeTarget && !is3UpMode
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .size(26.dp)
+                        .padding(horizontal = 11.dp)
+                        .size(28.dp)
                         .clickable {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             is3UpMode = false
@@ -200,49 +158,52 @@ fun ColorGradingWheelWidget(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painter = painterResource(iconRes),
-                        contentDescription = target.label,
-                        tint = if (isSelected) Color.White else Color(0xFF727272),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Canvas(modifier = Modifier.size(18.dp)) {
+                        val r = size.minDimension / 2f
+                        when (target) {
+                            GradingTarget.SHADOWS -> {
+                                drawCircle(
+                                    color = if (isSelected) Color.White else Color(0xFF626266),
+                                    radius = r * 0.72f,
+                                    style = Stroke(width = if (isSelected) 2.6.dp.toPx() else 1.8.dp.toPx())
+                                )
+                            }
+                            GradingTarget.MIDTONES -> {
+                                drawCircle(color = Color(0xFF6A6A6E), radius = r * 0.72f)
+                                drawCircle(
+                                    color = if (isSelected) Color.White else Color(0xFF98989E),
+                                    radius = r * 0.72f,
+                                    style = Stroke(width = if (isSelected) 2.2.dp.toPx() else 1.4.dp.toPx())
+                                )
+                            }
+                            GradingTarget.HIGHLIGHTS -> {
+                                drawCircle(
+                                    color = if (isSelected) Color.White else Color(0xFFD8D8DC),
+                                    radius = r * 0.72f
+                                )
+                            }
+                            GradingTarget.GLOBAL -> {
+                                drawArc(
+                                    color = Color(0xFFDCDCE0),
+                                    startAngle = -90f,
+                                    sweepAngle = 180f,
+                                    useCenter = true
+                                )
+                                drawCircle(
+                                    color = if (isSelected) Color.White else Color(0xFF8E8E92),
+                                    radius = r * 0.76f,
+                                    style = Stroke(width = if (isSelected) 2.dp.toPx() else 1.4.dp.toPx())
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            // Divider |
+            // Optional compact overview toggle only (kept minimal like Lightroom)
             Box(
                 modifier = Modifier
-                    .padding(horizontal = 6.dp)
-                    .width(1.dp)
-                    .height(14.dp)
-                    .background(Color(0xFF383838))
-            )
-
-            // Global Target ◑
-            val isGlobalSelected = activeTarget == GradingTarget.GLOBAL && !is3UpMode
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .size(26.dp)
-                    .clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        is3UpMode = false
-                        activeTarget = GradingTarget.GLOBAL
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_lr_cg_global_wheel),
-                    contentDescription = "Global",
-                    tint = if (isGlobalSelected) Color.White else Color(0xFF727272),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            // 4-Wheel Overview Switcher Icon
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = 8.dp)
                     .size(26.dp)
                     .clickable {
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -253,8 +214,8 @@ fun ColorGradingWheelWidget(
                 Icon(
                     painter = painterResource(R.drawable.ic_lr_cg_3way_wheels),
                     contentDescription = "Overview Wheels",
-                    tint = if (is3UpMode) SpectrumBlue else Color(0xFF727272),
-                    modifier = Modifier.size(18.dp)
+                    tint = if (is3UpMode) SpectrumBlue else Color(0xFF727276),
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
@@ -262,7 +223,6 @@ fun ColorGradingWheelWidget(
         Spacer(modifier = Modifier.height(2.dp))
 
         if (is3UpMode) {
-            // 4-Wheel Simultaneous Overview Grid (Shadows, Midtones, Highlights, Global)
             val allWheels = listOf(
                 listOf(GradingTarget.SHADOWS to colorGrading.shadows, GradingTarget.MIDTONES to colorGrading.midtones),
                 listOf(GradingTarget.HIGHLIGHTS to colorGrading.highlights, GradingTarget.GLOBAL to colorGrading.global)
@@ -300,15 +260,13 @@ fun ColorGradingWheelWidget(
                                 SingleColorGradingWheelCanvas(
                                     wheel = wheel,
                                     diameterDp = 86,
-                                    onWheelChanged = { updated ->
-                                        updateWheelForTarget(target, updated)
-                                    },
+                                    onWheelChanged = { updated -> updateWheelForTarget(target, updated) },
                                     onTouchStart = onTouchStart,
                                     onTouchEnd = { onTouchEnd("${target.label} Wheel") }
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (wheel.saturation > 0.01f) "${wheel.hue.toInt()}° • ${wheel.saturation.toInt()}%" else "Neutral",
+                                    text = if (wheel.saturation > 0.01f) "${wheel.hue.toInt()}° • ${wheel.saturation.toInt()}" else "Neutral",
                                     color = SpectrumTextTertiary,
                                     fontSize = 10.sp
                                 )
@@ -318,27 +276,94 @@ fun ColorGradingWheelWidget(
                 }
             }
         } else {
-            // Authentic Centered Single Wheel Layout (Screenshot 083519)
+            // Authentic Centered Wheel + Peeking Next Wheel Carousel (Screenshot 083519 & 200814)
+            var isPrecisionHold by remember { mutableStateOf(false) }
+            val nextTarget = when (activeTarget) {
+                GradingTarget.SHADOWS -> GradingTarget.MIDTONES
+                GradingTarget.MIDTONES -> GradingTarget.HIGHLIGHTS
+                GradingTarget.HIGHLIGHTS -> GradingTarget.GLOBAL
+                GradingTarget.GLOBAL -> GradingTarget.SHADOWS
+            }
+            val nextWheel = when (nextTarget) {
+                GradingTarget.SHADOWS -> colorGrading.shadows
+                GradingTarget.MIDTONES -> colorGrading.midtones
+                GradingTarget.HIGHLIGHTS -> colorGrading.highlights
+                GradingTarget.GLOBAL -> colorGrading.global
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(166.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .wrapContentWidth(unbounded = true)
+                        .offset(x = 64.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SingleColorGradingWheelCanvas(
+                        wheel = activeWheel,
+                        diameterDp = 158,
+                        precisionScale = if (isPrecisionHold) 0.4f else 1f,
+                        onWheelChanged = { updated -> updateActiveWheel(updated) },
+                        onTouchStart = onTouchStart,
+                        onTouchEnd = { onTouchEnd("${activeTarget.label} Wheel") }
+                    )
+
+                    Spacer(Modifier.width(4.dp))
+
+                    // Fine-tune dot toggle right of center wheel (matches Screenshot 083519)
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                isPrecisionHold = !isPrecisionHold
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(13.dp)
+                                .clip(CircleShape)
+                                .background(if (isPrecisionHold) SpectrumBlue else Color(0xFF7D7D82))
+                        )
+                    }
+
+                    Spacer(Modifier.width(42.dp))
+
+                    // Peeking right-side wheel (tap or swipe advances target!)
+                    Box(
+                        modifier = Modifier
+                            .size(144.dp)
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                activeTarget = nextTarget
+                            }
+                    ) {
+                        SingleColorGradingWheelCanvas(
+                            wheel = nextWheel,
+                            diameterDp = 144,
+                            dimmedAlpha = 0.42f,
+                            onWheelChanged = {},
+                            onTouchStart = {},
+                            onTouchEnd = {}
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Large Centered 210dp Wheel Canvas
-                SingleColorGradingWheelCanvas(
-                    wheel = activeWheel,
-                    diameterDp = 210,
-                    onWheelChanged = { updated ->
-                        updateActiveWheel(updated)
-                    },
-                    onTouchStart = onTouchStart,
-                    onTouchEnd = { onTouchEnd("${activeTarget.label} Wheel") }
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Target Name Row with expandable chevron (▼) for Hue, Sat, Lum sliders
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -347,51 +372,58 @@ fun ColorGradingWheelWidget(
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             isDetailSlidersExpanded = !isDetailSlidersExpanded
                         }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                        .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${activeTarget.label} •••",
+                        text = "${activeTarget.label}   •••",
                         color = Color.White,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Normal
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = if (isDetailSlidersExpanded) "▲" else "▼",
-                            color = if (isDetailSlidersExpanded) SpectrumBlue else Color(0xFFA2A2A2),
-                            fontSize = 11.sp
-                        )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lr_chevron_down),
-                            contentDescription = if (isDetailSlidersExpanded) "Collapse sliders" else "Expand sliders",
-                            tint = if (isDetailSlidersExpanded) SpectrumBlue else Color(0xFFA2A2A2),
-                            modifier = Modifier
-                                .size(14.dp)
-                                .rotate(if (isDetailSlidersExpanded) 180f else 0f)
-                        )
-                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lr_back_chevron),
+                        contentDescription = if (isDetailSlidersExpanded) "Hide extra sliders" else "Show Blending and Balance",
+                        tint = if (isDetailSlidersExpanded) SpectrumBlue else Color(0xFFB4B4B8),
+                        modifier = Modifier
+                            .size(15.dp)
+                            .rotate(if (isDetailSlidersExpanded) -90f else 0f)
+                    )
                 }
 
-                // Live Parameter Readout: "Hue 0°  Sat 0  Lum 0"
+                // Live Hue & Sat Readout matching 083519 ("Hue  0   Sat  0")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            isDetailSlidersExpanded = !isDetailSlidersExpanded
+                        }
+                        .padding(vertical = 3.dp),
                     horizontalArrangement = Arrangement.Start
                 ) {
                     Text(
-                        text = "Hue  ${activeWheel.hue.toInt()}°   Sat  ${activeWheel.saturation.toInt()}   Lum  ${activeWheel.luminance.toInt()}",
-                        color = Color(0xFFA2A2A2),
-                        fontSize = 12.sp,
+                        text = "Hue   ${activeWheel.hue.toInt()}    Sat   ${activeWheel.saturation.toInt()}",
+                        color = Color(0xFFC0C0C4),
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Normal
                     )
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                // Direct Luminance slider visible right at bottom like Lightroom 083519
+                RampedSlider(
+                    label = "Luminance",
+                    value = activeWheel.luminance,
+                    minVal = -100f,
+                    maxVal = 100f,
+                    defaultValue = 0f,
+                    isBipolar = true,
+                    onValueChangeStart = onTouchStart,
+                    onValueChange = { updateActiveWheel(activeWheel.copy(luminance = it)) },
+                    onValueChangeEnd = { onTouchEnd("${activeTarget.label} Luminance") }
+                )
 
-                // Collapsible Individual HSL Fine Tuning Sliders (Hue 0°-360°, Saturation 0-100, Luminance -100..+100)
                 AnimatedVisibility(visible = isDetailSlidersExpanded) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         RampedSlider(
@@ -406,7 +438,6 @@ fun ColorGradingWheelWidget(
                             onValueChange = { updateActiveWheel(activeWheel.copy(hue = it)) },
                             onValueChangeEnd = { onTouchEnd("${activeTarget.label} Hue") }
                         )
-
                         RampedSlider(
                             label = "Saturation",
                             value = activeWheel.saturation,
@@ -419,99 +450,31 @@ fun ColorGradingWheelWidget(
                             onValueChange = { updateActiveWheel(activeWheel.copy(saturation = it)) },
                             onValueChangeEnd = { onTouchEnd("${activeTarget.label} Saturation") }
                         )
-
-                        RampedSlider(
-                            label = "Luminance",
-                            value = activeWheel.luminance,
-                            minVal = -100f,
-                            maxVal = 100f,
-                            defaultValue = 0f,
-                            isBipolar = true,
-                            onValueChangeStart = onTouchStart,
-                            onValueChange = { updateActiveWheel(activeWheel.copy(luminance = it)) },
-                            onValueChangeEnd = { onTouchEnd("${activeTarget.label} Luminance") }
-                        )
+                        if (activeTarget != GradingTarget.GLOBAL) {
+                            RampedSlider(
+                                label = "Blending",
+                                value = colorGrading.blending,
+                                minVal = 0f,
+                                maxVal = 100f,
+                                defaultValue = 50f,
+                                isBipolar = false,
+                                onValueChangeStart = onTouchStart,
+                                onValueChange = { onColorGradingChanged(colorGrading.copy(blending = it)) },
+                                onValueChangeEnd = { onTouchEnd("Grading Blending") }
+                            )
+                            RampedSlider(
+                                label = "Balance",
+                                value = colorGrading.balance,
+                                minVal = -100f,
+                                maxVal = 100f,
+                                defaultValue = 0f,
+                                isBipolar = true,
+                                onValueChangeStart = onTouchStart,
+                                onValueChange = { onColorGradingChanged(colorGrading.copy(balance = it)) },
+                                onValueChangeEnd = { onTouchEnd("Grading Balance") }
+                            )
+                        }
                     }
-                }
-
-                if (activeTarget != GradingTarget.GLOBAL) {
-                    RampedSlider(
-                        label = "Blending",
-                        value = colorGrading.blending,
-                        minVal = 0f,
-                        maxVal = 100f,
-                        defaultValue = 50f,
-                        isBipolar = false,
-                        onValueChangeStart = onTouchStart,
-                        onValueChange = { onColorGradingChanged(colorGrading.copy(blending = it)) },
-                        onValueChangeEnd = { onTouchEnd("Grading Blending") }
-                    )
-
-                    RampedSlider(
-                        label = "Balance",
-                        value = colorGrading.balance,
-                        minVal = -100f,
-                        maxVal = 100f,
-                        defaultValue = 0f,
-                        isBipolar = true,
-                        onValueChangeStart = onTouchStart,
-                        onValueChange = { onColorGradingChanged(colorGrading.copy(balance = it)) },
-                        onValueChangeEnd = { onTouchEnd("Grading Balance") }
-                    )
-                }
-            }
-        }
-
-        // Split-Tone Preset Chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            val presets = listOf(
-                "Teal & Orange" to ColorGrading(
-                    shadows = ColorGradingWheel(hue = 195f, saturation = 35f, luminance = -5f),
-                    highlights = ColorGradingWheel(hue = 35f, saturation = 30f, luminance = 5f),
-                    blending = 65f, balance = 10f
-                ),
-                "Warm Gold" to ColorGrading(
-                    shadows = ColorGradingWheel(hue = 45f, saturation = 25f, luminance = 0f),
-                    highlights = ColorGradingWheel(hue = 55f, saturation = 40f, luminance = 10f),
-                    blending = 50f, balance = 0f
-                ),
-                "Cool Blue" to ColorGrading(
-                    shadows = ColorGradingWheel(hue = 220f, saturation = 35f, luminance = -10f),
-                    highlights = ColorGradingWheel(hue = 200f, saturation = 20f, luminance = 0f),
-                    blending = 55f, balance = -15f
-                ),
-                "Sepia" to ColorGrading(
-                    shadows = ColorGradingWheel(hue = 30f, saturation = 30f, luminance = -10f),
-                    midtones = ColorGradingWheel(hue = 38f, saturation = 25f, luminance = 0f),
-                    highlights = ColorGradingWheel(hue = 45f, saturation = 20f, luminance = 5f),
-                    blending = 70f, balance = 0f
-                )
-            )
-
-            presets.forEach { (name, presetGrading) ->
-                Surface(
-                    color = SpectrumElevated,
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, SpectrumBorder),
-                    modifier = Modifier.clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onTouchStart()
-                        onColorGradingChanged(presetGrading)
-                        onTouchEnd("Preset: $name")
-                    }
-                ) {
-                    Text(
-                        text = name,
-                        color = SpectrumTextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
                 }
             }
         }
@@ -519,7 +482,8 @@ fun ColorGradingWheelWidget(
 }
 /**
  * Dedicated Canvas for a Single Color Grading Wheel
- * Implements Tips 254 (Fine-tune), 255 (Radial line), 256 (Hue lock ring), 260 (Puck fill), 264 (Crosshair)
+ * Authentic Lightroom appearance: bright vivid spectrum sweep fading into clean neutral gray center
+ * and white double-ring reticle puck.
  */
 @Composable
 fun SingleColorGradingWheelCanvas(
@@ -528,59 +492,67 @@ fun SingleColorGradingWheelCanvas(
     onWheelChanged: (ColorGradingWheel) -> Unit,
     onTouchStart: () -> Unit = {},
     onTouchEnd: () -> Unit = {},
+    dimmedAlpha: Float = 1f,
+    precisionScale: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
-    // Tip 281 & 282: rememberUpdatedState prevents gesture interruption on state re-emission
     val currentWheel by rememberUpdatedState(wheel)
     var cachedHue by remember { mutableFloatStateOf(wheel.hue) }
 
     Box(
         modifier = modifier
             .size(diameterDp.dp)
-            .pointerInput(diameterDp) {
+            .pointerInput(diameterDp, precisionScale) {
                 detectTapGestures(
                     onDoubleTap = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         onTouchStart()
-                        // Tip 272 & 273: Double tap resets saturation but retains hue angle
                         onWheelChanged(currentWheel.copy(saturation = 0f))
                         onTouchEnd()
                     }
                 )
             }
-            .pointerInput(diameterDp) {
+            .pointerInput(diameterDp, precisionScale) {
                 detectDragGestures(
                     onDragStart = { onTouchStart() },
                     onDragEnd = { onTouchEnd() },
                     onDragCancel = { onTouchEnd() },
-                    onDrag = { change, _ ->
+                    onDrag = { change, dragAmount ->
                         change.consume()
                         val w = size.width.toFloat()
                         val h = size.height.toFloat()
                         val cx = w / 2f
                         val cy = h / 2f
-                        val radius = min(cx, cy) - 6.dp.toPx()
+                        val radius = min(cx, cy) - 4.dp.toPx()
 
-                        val dx = change.position.x - cx
-                        val dy = change.position.y - cy
-                        val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtMost(radius)
-
-                        // Tip 265: Magnetic snap to center within 4dp
-                        if (dist < 4.dp.toPx()) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onWheelChanged(currentWheel.copy(saturation = 0f))
+                        if (precisionScale < 0.9f) {
+                            // Precision micro-step relative dragging
+                            val curAng = Math.toRadians(currentWheel.hue.toDouble())
+                            val curR = (currentWheel.saturation / 100f).coerceIn(0f, 1f).pow(1.0f / 1.3f) * radius
+                            val nx = (curR * cos(curAng).toFloat() + dragAmount.x * precisionScale)
+                            val ny = (curR * sin(curAng).toFloat() + dragAmount.y * precisionScale)
+                            val nDist = hypot(nx.toDouble(), ny.toDouble()).toFloat().coerceAtMost(radius)
+                            val sat = if (nDist < 3.dp.toPx()) 0f else (nDist / radius).coerceIn(0f, 1f).pow(1.3f) * 100f
+                            var ang = atan2(ny.toDouble(), nx.toDouble())
+                            if (ang < 0) ang += 2 * Math.PI
+                            onWheelChanged(currentWheel.copy(hue = Math.toDegrees(ang).toFloat(), saturation = sat))
                         } else {
-                            // Tip 254: Non-linear fine tuning near center: (dist / radius)^1.3 * 100
-                            val normalizedDist = (dist / radius).coerceIn(0f, 1f)
-                            val sat = normalizedDist.pow(1.3f) * 100f
+                            val dx = change.position.x - cx
+                            val dy = change.position.y - cy
+                            val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtMost(radius)
 
-                            var angleRad = atan2(dy.toDouble(), dx.toDouble())
-                            if (angleRad < 0) angleRad += 2 * Math.PI
-                            val hueDeg = Math.toDegrees(angleRad).toFloat()
-                            cachedHue = hueDeg
-
-                            onWheelChanged(currentWheel.copy(hue = hueDeg, saturation = sat))
+                            if (dist < 4.dp.toPx()) {
+                                onWheelChanged(currentWheel.copy(saturation = 0f))
+                            } else {
+                                val normalizedDist = (dist / radius).coerceIn(0f, 1f)
+                                val sat = normalizedDist.pow(1.3f) * 100f
+                                var angleRad = atan2(dy.toDouble(), dx.toDouble())
+                                if (angleRad < 0) angleRad += 2 * Math.PI
+                                val hueDeg = Math.toDegrees(angleRad).toFloat()
+                                cachedHue = hueDeg
+                                onWheelChanged(currentWheel.copy(hue = hueDeg, saturation = sat))
+                            }
                         }
                     }
                 )
@@ -589,9 +561,8 @@ fun SingleColorGradingWheelCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width / 2f
             val cy = size.height / 2f
-            val radius = min(cx, cy) - 6.dp.toPx()
+            val radius = min(cx, cy) - 4.dp.toPx()
 
-            // 1. Full Spectrum Sweep Gradient Ring
             val sweepColors = listOf(
                 Color.Red, Color.Yellow, Color.Green,
                 Color.Cyan, Color.Blue, Color.Magenta, Color.Red
@@ -600,88 +571,57 @@ fun SingleColorGradingWheelCanvas(
                 brush = Brush.sweepGradient(sweepColors, Offset(cx, cy)),
                 radius = radius,
                 center = Offset(cx, cy),
-                alpha = 0.88f
+                alpha = 0.96f * dimmedAlpha
             )
 
-            // 2. Radial Gradient: neutral gray at center to transparent at rim (Tip 287)
+            // Clean light neutral center gradient matching Lightroom wheel aesthetic
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF282828), Color(0x66282828), Color.Transparent),
+                    colors = listOf(Color(0xFFE0E0E4), Color(0x88CCCCCC), Color.Transparent),
                     center = Offset(cx, cy),
-                    radius = radius
+                    radius = radius * 0.92f
                 ),
                 radius = radius,
-                center = Offset(cx, cy)
-            )
-
-            // 3. Outer Border (Tinted if active) (Tip 280)
-            val isWheelActive = currentWheel.saturation > 0.01f
-            val rimColor = if (isWheelActive) {
-                val h = (currentWheel.hue % 360f) / 360f
-                val s = (currentWheel.saturation / 100f).coerceIn(0f, 1f)
-                Color.hsl(h * 360f, s, 0.5f).copy(alpha = 0.8f)
-            } else {
-                Color(0xFF484848)
-            }
-            drawCircle(
-                color = rimColor,
-                radius = radius,
                 center = Offset(cx, cy),
-                style = Stroke(width = if (isWheelActive) 2.dp.toPx() else 1.5.dp.toPx())
+                alpha = dimmedAlpha
             )
 
-            // 4. Center Crosshair (Tip 264)
-            val crossSize = 3.dp.toPx()
-            drawLine(
-                color = Color(0x88FFFFFF),
-                start = Offset(cx - crossSize, cy),
-                end = Offset(cx + crossSize, cy),
-                strokeWidth = 1.dp.toPx()
-            )
-            drawLine(
-                color = Color(0x88FFFFFF),
-                start = Offset(cx, cy - crossSize),
-                end = Offset(cx, cy + crossSize),
-                strokeWidth = 1.dp.toPx()
-            )
-
-            // 5. Puck indicator & Hue-lock radial line (Tip 255 & 260)
+            val isWheelActive = currentWheel.saturation > 0.01f
             val angleRad = Math.toRadians(currentWheel.hue.toDouble())
             val normalizedSat = (currentWheel.saturation / 100f).coerceIn(0f, 1f)
             val visualDist = (normalizedSat.pow(1.0f / 1.3f) * radius).coerceAtMost(radius)
             val puckX = (cx + visualDist * cos(angleRad).toFloat()).coerceIn(cx - radius, cx + radius)
             val puckY = (cy + visualDist * sin(angleRad).toFloat()).coerceIn(cy - radius, cy + radius)
 
-            if (isWheelActive) {
-                // Radial guide line from center to puck (Tip 255)
-                drawLine(
-                    color = Color(0x66FFFFFF),
-                    start = Offset(cx, cy),
-                    end = Offset(puckX, puckY),
-                    strokeWidth = 1.dp.toPx()
+            val puckFill = if (isWheelActive) {
+                Color.hsl((currentWheel.hue % 360f), (currentWheel.saturation / 100f).coerceIn(0f, 1f), 0.52f)
+            } else {
+                Color.White
+            }
+
+            if (dimmedAlpha > 0.7f) {
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.35f),
+                    radius = 9.5.dp.toPx(),
+                    center = Offset(puckX, puckY)
+                )
+                drawCircle(
+                    color = puckFill,
+                    radius = 8.5.dp.toPx(),
+                    center = Offset(puckX, puckY)
+                )
+                drawCircle(
+                    color = Color(0xFF646468),
+                    radius = 8.5.dp.toPx(),
+                    center = Offset(puckX, puckY),
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+                drawCircle(
+                    color = if (isWheelActive) Color.White else Color(0xFF5C5C60),
+                    radius = 2.dp.toPx(),
+                    center = Offset(puckX, puckY)
                 )
             }
-
-            // Puck fill with selected Hue/Saturation (Tip 260)
-            val puckFillColor = if (isWheelActive) {
-                val h = (currentWheel.hue % 360f) / 360f
-                val s = (currentWheel.saturation / 100f).coerceIn(0f, 1f)
-                Color.hsl(h * 360f, s, 0.5f)
-            } else {
-                Color(0xFF808080)
-            }
-
-            drawCircle(
-                color = puckFillColor,
-                radius = 5.dp.toPx(),
-                center = Offset(puckX, puckY)
-            )
-            drawCircle(
-                color = Color.White,
-                radius = 5.5.dp.toPx(),
-                center = Offset(puckX, puckY),
-                style = Stroke(width = 1.5.dp.toPx())
-            )
         }
     }
 }

@@ -1505,6 +1505,20 @@ fun MaskingSlidersPanel(
         )
         HorizontalDivider(color = Color(0xFF323236), thickness = 0.8.dp)
 
+        // Mask Layer Master Amount Slider (0..200%, scales overall mask opacity/strength like Lightroom)
+        RampedSlider(
+            label = "Amount",
+            value = activeLayer.opacity * 100f,
+            minVal = 0f,
+            maxVal = 200f,
+            defaultValue = 100f,
+            isBipolar = false,
+            formatPattern = "%.0f",
+            onValueChange = { pct ->
+                onUpdateLayerAdjustments(currentLayer.copy(opacity = (pct / 100f).coerceIn(0f, 2f)))
+            }
+        )
+
         if (showCategoryTabs) {
         // 3. Category Header & Tab Selector Strip (Light | Color | Effects | Detail | Optics)
         Row(
@@ -1771,7 +1785,7 @@ fun MaskingSlidersPanel(
                     }
                 )
 
-                // Use Fine Adjustment switch (Screenshot 201109)
+                // Use Fine Adjustment switch (Screenshot 201109) + dedicated Fine Adjustment micro-slider when enabled
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1789,6 +1803,24 @@ fun MaskingSlidersPanel(
                         checked = activeLayer.localHueFine,
                         onCheckedChange = { fine ->
                             onUpdateLayerAdjustments(currentLayer.copy(localHueFine = fine))
+                        }
+                    )
+                }
+
+                if (activeLayer.localHueFine) {
+                    val baseHue = (currentLayer.localHue / 5f).roundToInt() * 5f
+                    val fineDelta = (currentLayer.localHue - baseHue).coerceIn(-10f, 10f)
+                    RampedSlider(
+                        label = "Fine Adjustment",
+                        value = fineDelta,
+                        minVal = -10f,
+                        maxVal = 10f,
+                        defaultValue = 0f,
+                        isBipolar = true,
+                        formatPattern = "%+.1f",
+                        onValueChange = { d ->
+                            val next = ((baseHue + d).coerceIn(0f, 360f) * 10f).roundToInt() / 10f
+                            onUpdateLayerAdjustments(currentLayer.copy(localHue = next))
                         }
                     )
                 }

@@ -140,15 +140,13 @@ fun EditorMaskingOverlayHost(
 
         // 2. Overlay toggle lives cleanly in Top Bar (matching Lightroom Screenshots 201028, 201040, 201104)
 
-        // 3. Top-Left Active Sub-Mask Quick Parameter Strip
+        // 3. Top-Left Active Sub-Mask Quick Parameter Strip (only tools with active sliders/brush params; no "Object • Tap" noise)
         if (activeSubMask != null && (
                 activeSubMask is SubMask.Brush ||
                     activeSubMask is SubMask.RadialGradient ||
                     activeSubMask is SubMask.ColorRange ||
                     activeSubMask is SubMask.LuminanceRange ||
-                    activeSubMask is SubMask.DepthRange ||
-                    activeSubMask is SubMask.SelectPeople ||
-                    activeSubMask is SubMask.Objects
+                    activeSubMask is SubMask.DepthRange
                 )
         ) {
             ActiveSubMaskMiniControls(
@@ -307,18 +305,7 @@ fun EditorMaskingOverlayHost(
             }
         }
 
-        // 4b. Mask Overlay Color & Display Mode Selector Pill (Ruby / Green / Blue / White / B&W / On Black / On White)
-        if (activeMask != null && showMaskOverlay) {
-            MaskOverlayModeSelectorPill(
-                overlayMode = maskOverlayMode,
-                onSelectMode = { viewModel.setMaskOverlayMode(it) },
-                overlayAlpha = maskOverlayAlpha,
-                onOverlayAlphaChange = { viewModel.setMaskOverlayAlpha(it) },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 18.dp)
-            )
-        }
+        // 4b. Overlay mode & color live cleanly in top-bar Eye toggle / Overflow (matching Lightroom 201028/201104)
 
         // 5. Floating "Add to / Subtract from" Callout Card (Exact Match to Screenshot 201040!)
         if (showAddSubtractCallout && activeMask != null) {
@@ -703,7 +690,11 @@ private fun InteractiveMaskOverlayCanvas(
         // LAYER A: Real Evaluated Ruby-Red / Green / White-on-Black Mask Alpha Overlay (Pixel-Aligned!)
         if (showOverlay) {
             val imgBitmap = remember(previewAlphaBitmap) { previewAlphaBitmap?.asImageBitmap() }
-            Canvas(modifier = Modifier.fillMaxSize()) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            ) {
                 val disp = CropGeometryEngine.computeImageDisplayRect(
                     size.width, size.height, imageWidth, imageHeight, crop, false
                 )
@@ -725,6 +716,22 @@ private fun InteractiveMaskOverlayCanvas(
                         topLeft = Offset(disp.left, disp.top),
                         size = Size(disp.width, disp.height)
                     )
+                    else -> {
+                        // Subtle neutral dimming outside the mask so Lightroom Ruby overlay pops cleanly over muted unmasked background
+                        if (imgBitmap != null) {
+                            drawRect(
+                                color = Color(0x52121216),
+                                topLeft = Offset(disp.left, disp.top),
+                                size = Size(disp.width, disp.height)
+                            )
+                            drawImage(
+                                image = imgBitmap,
+                                dstOffset = IntOffset(disp.left.roundToInt(), disp.top.roundToInt()),
+                                dstSize = IntSize(disp.width.roundToInt().coerceAtLeast(1), disp.height.roundToInt().coerceAtLeast(1)),
+                                blendMode = BlendMode.DstOut
+                            )
+                        }
+                    }
                 }
 
                 if (imgBitmap != null) {

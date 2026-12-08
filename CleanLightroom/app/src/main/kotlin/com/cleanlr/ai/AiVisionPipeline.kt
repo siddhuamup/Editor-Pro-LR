@@ -1133,14 +1133,26 @@ object AiVisionPipeline {
         feather: Float,
         flow: Float,
         targetDepthZ: Float,
+        isFocusBrush: Boolean = targetDepthZ > 0.35f,
         sourceBitmap: Bitmap? = null,
         autoMask: Boolean = false
     ): OpticalBlurPack {
-        val oldBmp = pack.depthMap16Bit
-        val w = oldBmp.width
-        val h = oldBmp.height
+        val oldDepth = pack.depthMap16Bit
+        val oldAlpha = pack.alphaMatte
+        val w = oldDepth.width
+        val h = oldDepth.height
         val px = IntArray(w * h)
-        oldBmp.getPixels(px, 0, w, 0, 0, w, h)
+        oldDepth.getPixels(px, 0, w, 0, 0, w, h)
+
+        val alphaPx = IntArray(w * h)
+        val sameAlphaDims = (oldAlpha.width == w && oldAlpha.height == h)
+        if (sameAlphaDims) {
+            oldAlpha.getPixels(alphaPx, 0, w, 0, 0, w, h)
+        } else {
+            val scaledAlpha = Bitmap.createScaledBitmap(oldAlpha, w, h, true)
+            scaledAlpha.getPixels(alphaPx, 0, w, 0, 0, w, h)
+            if (scaledAlpha !== oldAlpha) scaledAlpha.recycle()
+        }
 
         val srcPx: IntArray? = if (autoMask && sourceBitmap != null) {
             val scaled = if (sourceBitmap.width == w && sourceBitmap.height == h) sourceBitmap
@@ -1163,7 +1175,8 @@ object AiVisionPipeline {
         val cy = normY * h
         val rPx = (radiusNorm * max(w, h)).coerceAtLeast(6f)
         val innerR = rPx * (1f - (feather / 100f).coerceIn(0.05f, 0.95f))
-        val flowAlpha = (flow / 100f).coerceIn(0.05f, 1f) * 0.65f
+        val flowAlpha = (flow / 100f).coerceIn(0.08f, 1f) * 0.85f
+        val targetAlphaByte = if (isFocusBrush) 255f else 0f
         val x0 = max(0, (cx - rPx).toInt())
         val x1 = min(w - 1, (cx + rPx).toInt())
         val y0 = max(0, (cy - rPx).toInt())
@@ -1182,17 +1195,24 @@ object AiVisionPipeline {
                 } else 1f
                 val blend = (falloff * falloff * (3f - 2f * falloff) * flowAlpha * edgeGate).coerceIn(0f, 1f)
                 val oldZ = ((Color.red(px[row + x]) shl 8) or Color.green(px[row + x])) / 65535f
-                val newZ = (oldZ * (1f - blend) + targetDepthZ * blend).coerceIn(0.05f, 1f)
+                val newZ = (oldZ * (1f - blend) + targetDepthZ * blend).coerceIn(0.04f, 1f)
                 val v16 = (newZ * 65535f).roundToInt().coerceIn(0, 65535)
                 val hi = (v16 shr 8) and 0xFF
                 val lo = v16 and 0xFF
                 px[row + x] = Color.argb(255, hi, lo, hi)
+
+                val curAlpha = Color.red(alphaPx[row + x]).toFloat()
+                val newAlpha = (curAlpha * (1f - blend) + targetAlphaByte * blend).roundToInt().coerceIn(0, 255)
+                alphaPx[row + x] = Color.argb(255, newAlpha, newAlpha, newAlpha)
             }
         }
-        val newBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+        val newDepthBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
             setPixels(px, 0, w, 0, 0, w, h)
         }
-        return pack.copy(depthMap16Bit = newBmp)
+        val newAlphaBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+            setPixels(alphaPx, 0, w, 0, 0, w, h)
+        }
+        return pack.copy(depthMap16Bit = newDepthBmp, alphaMatte = newAlphaBmp)
     }
 
     data class OpticalBlurPack(
@@ -1536,9 +1556,22 @@ object AiVisionPipeline {
         variationSeed: Int = 0,
         dilateShadows: Boolean = false
     ): Bitmap {
-        val shiftedStrokes = if (variationSeed == 0) strokes else strokes.map {
-            val shift = (variationSeed % 3) * 0.004f - 0.004f
-            it.copy(x = (it.x + shift).coerceIn(0f, 1f), radius = (it.radius * (1f + variationSeed * 0.08f)).coerceIn(4f, 110f))
+        val shiftedStrokes = when (variationSeed) {
+            0 -> strokes
+            1 -> strokes.map {
+                it.copy(
+                    x = (it.x + 0.009f).coerceIn(0f, 1f),
+                    y = (it.y - 0.005f).coerceIn(0f, 1f),
+                    radius = (it.radius * 1.14f).coerceIn(4f, 120f)
+                )
+            }
+            else -> strokes.map {
+                it.copy(
+                    x = (it.x - 0.008f).coerceIn(0f, 1f),
+                    y = (it.y + 0.007f).coerceIn(0f, 1f),
+                    radius = (it.radius * 1.26f).coerceIn(4f, 125f)
+                )
+            }
         }
         val extracted = RoiPatchExtractor.extractRemoveRoi(
             originalBitmap = originalBitmap,
@@ -1561,14 +1594,26 @@ object AiVisionPipeline {
             ) { session ->
                 if (session != null) {
                     val lamaOut = runLama512Session(session, extracted.croppedImage, workingMask)
-                    if (lamaOut != null) return@runSequential lamaOut
+                    if (lamaOut != null) {
+                        if (variationSeed == 0) return@runSequential lamaOut
+                        // Blend distinct texture/smoothness synthesis pass for variations 2 & 3
+                        val blendAlt = PoissonBlender.localContentAwareRemove(
+                            originalBitmap = lamaOut,
+                            maskBitmap = workingMask,
+                            offsetX = if (variationSeed == 1) 4 else -4,
+                            offsetY = if (variationSeed == 1) -3 else 4,
+                            iterations = 90 + variationSeed * 50
+                        )
+                        lamaOut.recycle()
+                        return@runSequential blendAlt
+                    }
                 }
                 PoissonBlender.localContentAwareRemove(
                     originalBitmap = extracted.croppedImage,
                     maskBitmap = workingMask,
-                    offsetX = 0,
-                    offsetY = 0,
-                    iterations = 180 + variationSeed * 40
+                    offsetX = when (variationSeed) { 1 -> 5; 2 -> -5; else -> 0 },
+                    offsetY = when (variationSeed) { 1 -> -4; 2 -> 5; else -> 0 },
+                    iterations = 180 + variationSeed * 75
                 )
             }
             PoissonBlender.blendPatchIntoOriginal(
@@ -1577,7 +1622,7 @@ object AiVisionPipeline {
                 maskBitmap = workingMask,
                 offsetX = extracted.roiBounds.left,
                 offsetY = extracted.roiBounds.top,
-                iterations = 100
+                iterations = 100 + variationSeed * 25
             ).also {
                 generatedPatch.recycle()
             }

@@ -48,6 +48,12 @@ class Stage9ColorManagement(private val context: Context) {
     private var locImageAspect = -1
     private var locBlurAmount = -1
     private var locBlurBoost = -1
+    private var locIsHdrEnabled = -1
+    private var locHdrLimitEv = -1
+    private var locVisualizeHdr = -1
+    private var locPreviewSdr = -1
+    private var locSdrHighlights = -1
+    private var locSdrContrast = -1
 
     var isInitialized = false
         private set
@@ -87,6 +93,12 @@ class Stage9ColorManagement(private val context: Context) {
         locImageAspect = GLES30.glGetUniformLocation(programId, "uImageAspect")
         locBlurAmount = GLES30.glGetUniformLocation(programId, "uBlurAmount")
         locBlurBoost = GLES30.glGetUniformLocation(programId, "uBlurBoost")
+        locIsHdrEnabled = GLES30.glGetUniformLocation(programId, "uIsHdrEnabled")
+        locHdrLimitEv = GLES30.glGetUniformLocation(programId, "uHdrLimitEv")
+        locVisualizeHdr = GLES30.glGetUniformLocation(programId, "uVisualizeHdr")
+        locPreviewSdr = GLES30.glGetUniformLocation(programId, "uPreviewSdr")
+        locSdrHighlights = GLES30.glGetUniformLocation(programId, "uSdrHighlights")
+        locSdrContrast = GLES30.glGetUniformLocation(programId, "uSdrContrast")
 
         isInitialized = true
         Log.d(TAG, "Stage 9 Color Management & GPU Geometry initialized successfully")
@@ -110,7 +122,13 @@ class Stage9ColorManagement(private val context: Context) {
         crop: CropAdjustments = CropAdjustments(),
         isCropActive: Boolean = false,
         blurAmount: Float = 0.0f,
-        blurBoost: Float = 0.0f
+        blurBoost: Float = 0.0f,
+        isHdrEnabled: Boolean = false,
+        hdrLimitEv: Float = 1.0f,
+        visualizeHdr: Boolean = false,
+        previewSdr: Boolean = false,
+        sdrHighlights: Float = 0.0f,
+        sdrContrast: Float = 0.0f
     ) {
         if (!isInitialized || inputTextureId <= 0) return
 
@@ -168,6 +186,12 @@ class Stage9ColorManagement(private val context: Context) {
         GLES30.glUniform1f(locImageAspect, effectiveAspect)
         GLES30.glUniform1f(locBlurAmount, (blurAmount / 100f).coerceIn(0f, 1f))
         GLES30.glUniform1f(locBlurBoost, (blurBoost / 100f).coerceIn(0f, 1f))
+        if (locIsHdrEnabled >= 0) GLES30.glUniform1i(locIsHdrEnabled, if (isHdrEnabled) 1 else 0)
+        if (locHdrLimitEv >= 0) GLES30.glUniform1f(locHdrLimitEv, hdrLimitEv.coerceIn(1f, 4f))
+        if (locVisualizeHdr >= 0) GLES30.glUniform1i(locVisualizeHdr, if (visualizeHdr) 1 else 0)
+        if (locPreviewSdr >= 0) GLES30.glUniform1i(locPreviewSdr, if (previewSdr) 1 else 0)
+        if (locSdrHighlights >= 0) GLES30.glUniform1f(locSdrHighlights, sdrHighlights)
+        if (locSdrContrast >= 0) GLES30.glUniform1f(locSdrContrast, sdrContrast)
 
         // Draw full-viewport quad
         GLES30.glBindVertexArray(vaoId)

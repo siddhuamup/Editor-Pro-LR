@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -408,7 +409,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _isFilmstripLoading = MutableStateFlow(false)
     val isFilmstripLoading: StateFlow<Boolean> = _isFilmstripLoading.asStateFlow()
 
-    private val _showReviewBar = MutableStateFlow(editorPrefs.getBoolean("editor_show_review_bar", true))
+    private val _showReviewBar = MutableStateFlow(editorPrefs.getBoolean("editor_show_review_bar", false))
     val showReviewBar: StateFlow<Boolean> = _showReviewBar.asStateFlow()
 
     // Tools & Modes States
@@ -920,10 +921,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _isCanvasMattingActive.value = false
         _aspectRatioGuide.value = null
         _showFilmstrip.value = false
-        _showReviewBar.value = true
+        _showReviewBar.value = false
         editorPrefs.edit()
             .putBoolean("editor_show_filmstrip", false)
-            .putBoolean("editor_show_review_bar", true)
+            .putBoolean("editor_show_review_bar", false)
             .apply()
     }
 
@@ -2195,6 +2196,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                             feather = s.feather,
                             flow = s.flow,
                             targetDepthZ = s.targetDepth,
+                            isFocusBrush = kotlin.math.abs(s.targetDepth - ((_recipe.value.blur.focalRangeStart + _recipe.value.blur.focalRangeEnd) * 0.5f)) < 0.25f,
                             sourceBitmap = bmp,
                             autoMask = s.autoMask
                         )
@@ -2716,7 +2718,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     _isGenAiProcessing.value = false
                     _exportStatus.value = when {
                         usedRemote -> "FLUX LAN + Poisson Blend complete!"
-                        useGenAi -> "Generative AI Remove (Offline LaMa FP16) applied!"
+                        useGenAi -> "Generative AI Remove: preparing 3 variations..."
                         else -> "Content-Aware Remove applied!"
                     }
                 }
@@ -2724,36 +2726,38 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 withContext(Dispatchers.IO) {
                     documentStore.saveRetouchedBitmap(key, updatedBitmap)
                 }
-                if (!usedRemote) {
-                    val v1 = if (useGenAi) {
-                        com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(bmp, strokes, modelManager, variationSeed = 1, dilateShadows = includeShadows)
-                    } else {
-                        val altEx = com.cleanlr.engine.RoiPatchExtractor.extractRemoveRoi(bmp, strokes)
-                        if (altEx != null) {
-                            val altMask = if (includeShadows) com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(altEx.croppedImage, altEx.binaryMask) else altEx.binaryMask
-                            val altPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(altEx.croppedImage, altMask, 0, 0, iterations = 260)
-                            val altRes = com.cleanlr.engine.PoissonBlender.blendPatchIntoOriginal(bmp, altPatch, altMask, altEx.roiBounds.left, altEx.roiBounds.top, iterations = 140)
-                            altPatch.recycle(); if (altMask !== altEx.binaryMask && !altMask.isRecycled) altMask.recycle()
-                            altEx.croppedImage.recycle(); altEx.binaryMask.recycle()
-                            altRes
-                        } else updatedBitmap
-                    }
-                    val v2 = if (useGenAi) {
-                        com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(bmp, strokes, modelManager, variationSeed = 2, dilateShadows = includeShadows)
-                    } else {
-                        val altEx = com.cleanlr.engine.RoiPatchExtractor.extractRemoveRoi(bmp, strokes)
-                        if (altEx != null) {
-                            val altMask = if (includeShadows) com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(altEx.croppedImage, altEx.binaryMask) else altEx.binaryMask
-                            val altPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(altEx.croppedImage, altMask, 2, 2, iterations = 120)
-                            val altRes = com.cleanlr.engine.PoissonBlender.blendPatchIntoOriginal(bmp, altPatch, altMask, altEx.roiBounds.left, altEx.roiBounds.top, iterations = 60)
-                            altPatch.recycle(); if (altMask !== altEx.binaryMask && !altMask.isRecycled) altMask.recycle()
-                            altEx.croppedImage.recycle(); altEx.binaryMask.recycle()
-                            altRes
-                        } else updatedBitmap
-                    }
-                    withContext(Dispatchers.Main) {
-                        if (_bitmap.value === updatedBitmap) {
-                            _removeVariations.value = listOf(updatedBitmap, v1, v2)
+                // Generate Variation 2 & 3 for both Generative AI (including remote FLUX) and Content-Aware Remove
+                val v1 = if (useGenAi) {
+                    com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(bmp, strokes, modelManager, variationSeed = 1, dilateShadows = includeShadows)
+                } else {
+                    val altEx = com.cleanlr.engine.RoiPatchExtractor.extractRemoveRoi(bmp, strokes)
+                    if (altEx != null) {
+                        val altMask = if (includeShadows) com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(altEx.croppedImage, altEx.binaryMask) else altEx.binaryMask
+                        val altPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(altEx.croppedImage, altMask, 4, -3, iterations = 260)
+                        val altRes = com.cleanlr.engine.PoissonBlender.blendPatchIntoOriginal(bmp, altPatch, altMask, altEx.roiBounds.left, altEx.roiBounds.top, iterations = 140)
+                        altPatch.recycle(); if (altMask !== altEx.binaryMask && !altMask.isRecycled) altMask.recycle()
+                        altEx.croppedImage.recycle(); altEx.binaryMask.recycle()
+                        altRes
+                    } else updatedBitmap
+                }
+                val v2 = if (useGenAi) {
+                    com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(bmp, strokes, modelManager, variationSeed = 2, dilateShadows = includeShadows)
+                } else {
+                    val altEx = com.cleanlr.engine.RoiPatchExtractor.extractRemoveRoi(bmp, strokes)
+                    if (altEx != null) {
+                        val altMask = if (includeShadows) com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(altEx.croppedImage, altEx.binaryMask) else altEx.binaryMask
+                        val altPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(altEx.croppedImage, altMask, -4, 4, iterations = 140)
+                        val altRes = com.cleanlr.engine.PoissonBlender.blendPatchIntoOriginal(bmp, altPatch, altMask, altEx.roiBounds.left, altEx.roiBounds.top, iterations = 80)
+                        altPatch.recycle(); if (altMask !== altEx.binaryMask && !altMask.isRecycled) altMask.recycle()
+                        altEx.croppedImage.recycle(); altEx.binaryMask.recycle()
+                        altRes
+                    } else updatedBitmap
+                }
+                withContext(Dispatchers.Main) {
+                    if (_bitmap.value === updatedBitmap) {
+                        _removeVariations.value = listOf(updatedBitmap, v1, v2)
+                        if (useGenAi) {
+                            _exportStatus.value = "Generative AI Remove • 3 variations ready in Refine"
                         }
                     }
                 }
@@ -3526,6 +3530,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    private val depthRefineMutex = kotlinx.coroutines.sync.Mutex()
+
     fun applyDepthRefineStroke(
         normX: Float,
         normY: Float,
@@ -3536,39 +3542,58 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         targetDepthOverride: Float? = null,
         autoMask: Boolean = false
     ) {
-        val pack = _opticalBlurPack.value ?: return
-        val blur = _recipe.value.blur
-        val inFocusZ = ((blur.focalRangeStart + blur.focalRangeEnd) * 0.5f).coerceIn(0.05f, 0.95f)
-        val outOfFocusZ = if (inFocusZ > 0.5f) 0.12f else 0.92f
-        val targetZ = targetDepthOverride?.coerceIn(0.05f, 0.95f)
-            ?: if (isFocusBrush) inFocusZ else outOfFocusZ
-        val updatedPack = com.cleanlr.ai.AiVisionPipeline.paintDepthRefinement(
-            pack = pack,
-            normX = normX,
-            normY = normY,
-            radiusNorm = (radius / 250f).coerceIn(0.02f, 0.25f),
-            feather = feather.coerceIn(0f, 100f),
-            flow = flow.coerceIn(5f, 100f),
-            targetDepthZ = targetZ,
-            sourceBitmap = _bitmap.value,
-            autoMask = autoMask
-        )
-        _opticalBlurPack.value = updatedPack
-        _depthHistogramBins.value = com.cleanlr.ai.AiVisionPipeline.computeDepthHistogramBins(updatedPack.depthMap16Bit)
-
-        val stroke = com.cleanlr.model.DepthRefinementStroke(
-            normX = normX.coerceIn(0f, 1f),
-            normY = normY.coerceIn(0f, 1f),
-            radius = radius,
-            feather = feather,
-            flow = flow,
-            targetDepth = targetZ,
-            autoMask = autoMask
-        )
-        val updatedStrokes = (blur.depthRefinements + stroke).takeLast(200)
-        val updatedRecipe = _recipe.value.copy(blur = blur.copy(depthRefinements = updatedStrokes))
-        _recipe.value = updatedRecipe
-        autoSaver.scheduleSave(currentPhotoKey(), updatedRecipe)
+        val curBlur = _recipe.value.blur
+        if (!isFocusBrush && curBlur.amount <= 0.5f) {
+            updateRecipe("Enable Lens Blur") { it.copy(blur = it.blur.copy(amount = 50f)) }
+        }
+        if (_opticalBlurPack.value == null) {
+            buildOpticalCleanPlateAndDepth()
+            return
+        }
+        val bmp = _bitmap.value
+        viewModelScope.launch(Dispatchers.Default) {
+            depthRefineMutex.withLock {
+                val pack = _opticalBlurPack.value ?: return@withLock
+                val blur = _recipe.value.blur
+                val inFocusZ = ((blur.focalRangeStart + blur.focalRangeEnd) * 0.5f).coerceIn(0.05f, 0.95f)
+                val distNear = kotlin.math.abs(0.04f - blur.focalRangeStart)
+                val distFar = kotlin.math.abs(0.96f - blur.focalRangeEnd)
+                val outOfFocusZ = if (distFar >= distNear) 0.96f else 0.04f
+                val targetZ = targetDepthOverride?.coerceIn(0.04f, 0.96f)
+                    ?: if (isFocusBrush) inFocusZ else outOfFocusZ
+                val updatedPack = com.cleanlr.ai.AiVisionPipeline.paintDepthRefinement(
+                    pack = pack,
+                    normX = normX,
+                    normY = normY,
+                    radiusNorm = (radius / 250f).coerceIn(0.02f, 0.25f),
+                    feather = feather.coerceIn(0f, 100f),
+                    flow = flow.coerceIn(5f, 100f),
+                    targetDepthZ = targetZ,
+                    isFocusBrush = isFocusBrush,
+                    sourceBitmap = bmp,
+                    autoMask = autoMask
+                )
+                val bins = com.cleanlr.ai.AiVisionPipeline.computeDepthHistogramBins(updatedPack.depthMap16Bit)
+                withContext(Dispatchers.Main) {
+                    _opticalBlurPack.value = updatedPack
+                    _depthHistogramBins.value = bins
+                    val stroke = com.cleanlr.model.DepthRefinementStroke(
+                        normX = normX.coerceIn(0f, 1f),
+                        normY = normY.coerceIn(0f, 1f),
+                        radius = radius,
+                        feather = feather,
+                        flow = flow,
+                        targetDepth = targetZ,
+                        autoMask = autoMask
+                    )
+                    val cur = _recipe.value
+                    val updatedStrokes = (cur.blur.depthRefinements + stroke).takeLast(200)
+                    val updatedRecipe = cur.copy(blur = cur.blur.copy(depthRefinements = updatedStrokes))
+                    _recipe.value = updatedRecipe
+                    autoSaver.scheduleSave(currentPhotoKey(), updatedRecipe)
+                }
+            }
+        }
     }
 
     fun clearDepthRefinements() {

@@ -48,42 +48,24 @@ class DefaultBatchItemProcessor(private val context: Context) : BatchItemProcess
 
         onItemProgress(10)
 
-        // 1. Load source bitmap
-        val inputStream = context.contentResolver.openInputStream(item.sourceUri)
-            ?: throw IllegalStateException("Could not open source URI: ${item.sourceUriString}")
-        var sourceBitmap = BitmapFactory.decodeStream(inputStream)
-        inputStream.close()
-
-        if (sourceBitmap == null) {
-            throw IllegalStateException("Failed to decode source bitmap")
-        }
+        // 1. Load source bitmap with EXIF orientation applied (crop ratios match live editor)
+        val sourceBitmap = ExportBitmapHelper.loadOrientedBitmap(
+            context = context,
+            uri = item.sourceUri,
+            maxSourceEdge = 4096
+        ) ?: throw IllegalStateException("Failed to decode source bitmap: ${item.sourceUriString}")
 
         if (isCancelled()) {
             sourceBitmap.recycle()
             throw CancellationException("Item export cancelled before rendering")
         }
 
-        onItemProgress(25)
+        onItemProgress(30)
 
-        // 2. Downscale if maxDimension constraint is configured
-        val maxDim = item.config.maxDimension
-        if (maxDim != null && max(sourceBitmap.width, sourceBitmap.height) > maxDim) {
-            val scale = maxDim.toFloat() / max(sourceBitmap.width, sourceBitmap.height)
-            val targetW = (sourceBitmap.width * scale).roundToInt()
-            val targetH = (sourceBitmap.height * scale).roundToInt()
-            val scaled = Bitmap.createScaledBitmap(sourceBitmap, targetW, targetH, true)
-            if (scaled != sourceBitmap) {
-                sourceBitmap.recycle()
-                sourceBitmap = scaled
-            }
-        }
-
-        onItemProgress(35)
-
-        // 3. Render via HeadlessGlRenderer & TileProcessor
+        // 2. Render via HeadlessGlRenderer & TileProcessor (post-crop sizing runs in MediaStoreWriter)
         val renderer = HeadlessGlRenderer(context)
         val renderedBitmap = try {
-            renderer.renderFullResolution(sourceBitmap, item.recipe)
+            renderer.renderFullResolution(sourceBitmap, item.recipe, targetGamut = item.config.colorSpace.gamutCode)
         } finally {
             sourceBitmap.recycle()
         }
