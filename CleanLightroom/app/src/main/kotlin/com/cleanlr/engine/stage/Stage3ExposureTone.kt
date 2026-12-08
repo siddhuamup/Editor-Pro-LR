@@ -34,6 +34,8 @@ class Stage3ExposureTone(private val context: Context) {
     private var locShadows = -1
     private var locWhites = -1
     private var locBlacks = -1
+    private var locIsHdrEnabled = -1
+    private var locHdrLimitEv = -1
 
     var isInitialized = false
         private set
@@ -60,6 +62,8 @@ class Stage3ExposureTone(private val context: Context) {
         locShadows = GLES30.glGetUniformLocation(programId, "uShadows")
         locWhites = GLES30.glGetUniformLocation(programId, "uWhites")
         locBlacks = GLES30.glGetUniformLocation(programId, "uBlacks")
+        locIsHdrEnabled = GLES30.glGetUniformLocation(programId, "uIsHdrEnabled")
+        locHdrLimitEv = GLES30.glGetUniformLocation(programId, "uHdrLimitEv")
 
         isInitialized = true
         Log.i(TAG, "Stage 3 Exposure Tone initialized successfully")
@@ -74,9 +78,11 @@ class Stage3ExposureTone(private val context: Context) {
         highlights: Float,
         shadows: Float,
         whites: Float,
-        blacks: Float
+        blacks: Float,
+        isHdrEnabled: Boolean = false
     ): Boolean {
-        return abs(exposure) < EPSILON &&
+        return !isHdrEnabled &&
+               abs(exposure) < EPSILON &&
                abs(contrast) < EPSILON &&
                abs(highlights) < EPSILON &&
                abs(shadows) < EPSILON &&
@@ -96,11 +102,13 @@ class Stage3ExposureTone(private val context: Context) {
         whites: Float,
         blacks: Float,
         pingPong: PingPongFbo,
-        vaoId: Int
+        vaoId: Int,
+        isHdrEnabled: Boolean = false,
+        hdrLimitEv: Float = 1.0f
     ): Boolean {
         if (!isInitialized) return false
 
-        if (shouldSkip(exposure, contrast, highlights, shadows, whites, blacks)) {
+        if (shouldSkip(exposure, contrast, highlights, shadows, whites, blacks, isHdrEnabled)) {
             // Skipped to maintain 120 FPS!
             return false
         }
@@ -126,6 +134,8 @@ class Stage3ExposureTone(private val context: Context) {
         GLES30.glUniform1f(locShadows, shadows)
         GLES30.glUniform1f(locWhites, whites)
         GLES30.glUniform1f(locBlacks, blacks)
+        if (locIsHdrEnabled >= 0) GLES30.glUniform1i(locIsHdrEnabled, if (isHdrEnabled) 1 else 0)
+        if (locHdrLimitEv >= 0) GLES30.glUniform1f(locHdrLimitEv, hdrLimitEv.coerceIn(1.0f, 4.0f))
 
         // Draw Quad
         GLES30.glBindVertexArray(vaoId)

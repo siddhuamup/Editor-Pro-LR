@@ -52,6 +52,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 @Composable
 fun LibraryDrawerDetailDialog(
@@ -557,32 +560,60 @@ fun MoveToAlbumDialog(
 fun ConfirmPermanentDeleteDialog(
     devicePhotoCount: Int,
     virtualCopyCount: Int,
+    inTrashView: Boolean = false,
+    onMoveToTrash: (() -> Unit)? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val canSoftDelete = !inTrashView && onMoveToTrash != null
     val msg = buildString {
-        if (devicePhotoCount > 0) {
-            append("Permanently delete $devicePhotoCount ")
-            append(if (devicePhotoCount == 1) "photo" else "photos")
-            append(" from your device? This action cannot be undone.")
-        }
-        if (virtualCopyCount > 0) {
-            if (isNotEmpty()) append("\n\n")
-            append("Also removes $virtualCopyCount virtual ")
-            append(if (virtualCopyCount == 1) "copy" else "copies")
-            append(" (original device photos for virtual-copy-only selections remain untouched).")
+        if (canSoftDelete) {
+            append("Move ${devicePhotoCount + virtualCopyCount} selected ")
+            append(if (devicePhotoCount + virtualCopyCount == 1) "item" else "items")
+            append(" to Recently Deleted (Trash)? Items stay recoverable for 60 days before permanent removal.")
+            if (devicePhotoCount > 0) {
+                append("\n\nYou can also permanently delete from device storage immediately.")
+            }
+        } else {
+            if (devicePhotoCount > 0) {
+                append("Permanently delete $devicePhotoCount ")
+                append(if (devicePhotoCount == 1) "photo" else "photos")
+                append(" from your device? This action cannot be undone.")
+            }
+            if (virtualCopyCount > 0) {
+                if (isNotEmpty()) append("\n\n")
+                append("Permanently remove $virtualCopyCount virtual ")
+                append(if (virtualCopyCount == 1) "copy" else "copies")
+                append(" (original device photos for virtual-copy-only selections remain untouched).")
+            }
         }
     }
 
     SpectrumModalDialog(
-        title = if (devicePhotoCount > 0) "Permanent Delete from Device" else "Delete Virtual Copy",
+        title = when {
+            canSoftDelete -> "Move to Recently Deleted?"
+            devicePhotoCount > 0 -> "Permanent Delete from Device"
+            else -> "Delete Virtual Copy"
+        },
         onDismiss = onDismiss,
-        confirmLabel = "Delete",
-        isDestructive = true,
+        confirmLabel = if (canSoftDelete) "Move to Trash (60d)" else "Delete",
+        isDestructive = !canSoftDelete,
         onConfirm = {
-            onConfirm()
+            if (canSoftDelete) {
+                onMoveToTrash?.invoke()
+            } else {
+                onConfirm()
+            }
             onDismiss()
-        }
+        },
+        secondaryActionLabel = if (canSoftDelete) "Permanent Delete" else null,
+        secondaryActionDestructive = canSoftDelete,
+        onSecondaryAction = if (canSoftDelete) {
+            {
+                onConfirm()
+                onDismiss()
+            }
+        } else null
     ) {
         Text(text = msg, color = Color(0xFFD0D0D6), fontSize = 13.sp, lineHeight = 18.sp)
     }
@@ -702,6 +733,16 @@ fun LibrarySlideshowDialog(
     }
 }
 
+@Serializable
+data class PublishedCommunityPost(
+    val id: String,
+    val title: String,
+    val author: String = "@you",
+    val category: String = "Cinematic",
+    val gear: String = "CleanLightroom Darkroom",
+    val recipe: com.cleanlr.model.EditRecipe
+)
+
 private data class CommunityShowcasePost(
     val id: String,
     val title: String,
@@ -725,17 +766,41 @@ fun InteractiveCommunityWorkspace(
     var selectedCategory by remember { mutableStateOf("Featured") }
     var remixedStatus by remember { mutableStateOf<String?>(null) }
     var followedAuthors by remember {
-        val saved = prefs.getStringSet("followed_authors", setOf("@arjun_raw", "@siddhu_lens")) ?: setOf("@arjun_raw", "@siddhu_lens")
+        val saved = prefs.getStringSet("followed_authors", setOf("@arjun_raw", "@siddhu_lens", "@you")) ?: setOf("@arjun_raw", "@siddhu_lens", "@you")
         mutableStateOf(saved.toSet())
     }
     val categories = listOf("Featured", "Portraits", "Cinematic", "Landscapes", "Vintage")
 
     val allPresets = remember { PresetManager.ALL_PRESETS }
-    val posts = remember(allPresets) {
+    val userPublishedJson = remember { prefs.getString("user_published_posts", null) }
+    val posts = remember(allPresets, userPublishedJson) {
+        val communityJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val userPosts = runCatching {
+            if (userPublishedJson.isNullOrBlank()) emptyList()
+            else communityJson.decodeFromString<List<PublishedCommunityPost>>(userPublishedJson).map { p ->
+                CommunityShowcasePost(
+                    id = p.id,
+                    title = p.title,
+                    author = p.author,
+                    category = p.category,
+                    gear = p.gear,
+                    preset = Preset(
+                        id = "preset_${p.id}",
+                        name = p.title,
+                        group = p.category,
+                        recipe = p.recipe,
+                        description = "Shared from CleanLightroom (${p.category})",
+                        isCustom = true
+                    ),
+                    defaultFollowed = true
+                )
+            }
+        }.getOrDefault(emptyList())
+
         val find: (String) -> Preset = { key ->
             allPresets.firstOrNull { it.name.contains(key, ignoreCase = true) } ?: allPresets.first()
         }
-        listOf(
+        userPosts + listOf(
             CommunityShowcasePost(
                 id = "c1",
                 title = "Golden Hour Anamorphic Glow",
@@ -1368,4 +1433,351 @@ private fun renderCommunitySampleBitmap(category: String, variantIndex: Int): Bi
         }
     }
     return bmp
+}
+
+private data class OfflineLearnStep(
+    val toolName: String,
+    val instruction: String,
+    val exposureDelta: Float = 0f,
+    val contrastDelta: Float = 0f,
+    val warmthDelta: Float = 0f,
+    val saturationFactor: Float = 1f
+)
+
+private data class OfflineLearnTutorial(
+    val id: String,
+    val title: String,
+    val category: String,
+    val durationLabel: String,
+    val summary: String,
+    val presetCategory: String,
+    val sceneTheme: String,
+    val steps: List<OfflineLearnStep>
+)
+
+private fun buildLearnStepPreview(base: Bitmap, steps: List<OfflineLearnStep>, upToStep: Int): Bitmap {
+    val w = base.width
+    val h = base.height
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    var exp = 0f
+    var con = 0f
+    var warm = 0f
+    var sat = 1f
+    val activeCount = (upToStep + 1).coerceIn(0, steps.size)
+    for (i in 0 until activeCount) {
+        exp += steps[i].exposureDelta
+        con += steps[i].contrastDelta
+        warm += steps[i].warmthDelta
+        sat *= steps[i].saturationFactor
+    }
+    val pixels = IntArray(w * h)
+    base.getPixels(pixels, 0, w, 0, 0, w, h)
+    val gain = Math.pow(2.0, exp.toDouble()).toFloat()
+    val conScale = 1f + con * 0.5f
+    for (i in pixels.indices) {
+        val c = pixels[i]
+        var r = ((c shr 16) and 0xFF) / 255f * gain
+        var g = ((c shr 8) and 0xFF) / 255f * gain
+        var b = (c and 0xFF) / 255f * gain
+        r = ((r - 0.5f) * conScale + 0.5f) + warm * 0.14f
+        g = ((g - 0.5f) * conScale + 0.5f) + warm * 0.03f
+        b = ((b - 0.5f) * conScale + 0.5f) - warm * 0.14f
+        val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+        r = luma + (r - luma) * sat
+        g = luma + (g - luma) * sat
+        b = luma + (b - luma) * sat
+        val ri = (r.coerceIn(0f, 1f) * 255f).toInt()
+        val gi = (g.coerceIn(0f, 1f) * 255f).toInt()
+        val bi = (b.coerceIn(0f, 1f) * 255f).toInt()
+        pixels[i] = (0xFF shl 24) or (ri shl 16) or (gi shl 8) or bi
+    }
+    out.setPixels(pixels, 0, w, 0, 0, w, h)
+    return out
+}
+
+@Composable
+fun OfflineLearnWorkspace(
+    photos: List<MediaAsset>,
+    onTryRecipeOnPhoto: (MediaAsset, Preset) -> Unit,
+    onPickPhoto: () -> Unit
+) {
+    val tutorials = remember {
+        listOf(
+            OfflineLearnTutorial(
+                id = "learn_portrait_glow",
+                title = "Portrait Glow & Eye Pop",
+                category = "Portrait",
+                durationLabel = "3 Steps • Offline",
+                summary = "Lift skin shadows smoothly, isolate Subject eyes via Select People, and soften highlights.",
+                presetCategory = "Portrait",
+                sceneTheme = "Portraits",
+                steps = listOf(
+                    OfflineLearnStep("Light", "Increase Exposure +0.28 and lift Shadows +26 for balanced skin midtones.", exposureDelta = 0.25f),
+                    OfflineLearnStep("Color", "Warm Temp slightly and enhance Vibrance +15 without over-saturating skin.", warmthDelta = 0.30f, saturationFactor = 1.12f),
+                    OfflineLearnStep("Masking", "Add Select People -> Iris & Pupil (+0.30 Clarity, +12 Exposure) & smooth Face Skin.", contrastDelta = 0.22f)
+                )
+            ),
+            OfflineLearnTutorial(
+                id = "learn_golden_sky",
+                title = "Golden Hour Sky & Cliff Contrast",
+                category = "Landscape",
+                durationLabel = "3 Steps • Offline",
+                summary = "Recover sunlit highlights and shape dramatic foreground silhouettes with Select Sky + Linear Mask.",
+                presetCategory = "Landscape",
+                sceneTheme = "Landscapes",
+                steps = listOf(
+                    OfflineLearnStep("Light", "Recover Highlights -45 and open Shadows +20 for cliff texture.", exposureDelta = 0.12f, contrastDelta = 0.18f),
+                    OfflineLearnStep("Color", "Push Warmth +0.45 and Vibrance +20 for sunset amber glow.", warmthDelta = 0.45f, saturationFactor = 1.24f),
+                    OfflineLearnStep("Masking", "Use Select Sky with Dehaze +18 to deepen upper sky gradient contrast.", contrastDelta = 0.20f)
+                )
+            ),
+            OfflineLearnTutorial(
+                id = "learn_teal_orange",
+                title = "Cinema Teal & Orange Grading",
+                category = "Color Grading",
+                durationLabel = "3 Steps • Offline",
+                summary = "Balance cool azure shadows with crisp warm highlights using 3-Way Color Grading wheels.",
+                presetCategory = "Cinematic",
+                sceneTheme = "Cinematic",
+                steps = listOf(
+                    OfflineLearnStep("Tone Curve", "Lift black point slightly (+8%) for soft cinema shadow rolloff.", exposureDelta = 0.10f),
+                    OfflineLearnStep("Color Grading", "Push Shadows toward 205° Teal and Highlights toward 38° Amber.", warmthDelta = -0.15f, saturationFactor = 1.15f),
+                    OfflineLearnStep("Effects", "Add subtle Texture +12 and negative Vignette -14 to frame the subject.", contrastDelta = 0.28f, warmthDelta = 0.28f)
+                )
+            ),
+            OfflineLearnTutorial(
+                id = "learn_matte_vintage",
+                title = "Matte Analog Film Look",
+                category = "Color Grading",
+                durationLabel = "3 Steps • Offline",
+                summary = "Emulate classic silver-halide prints with lifted matte blacks and subtle film grain.",
+                presetCategory = "Vintage",
+                sceneTheme = "Vintage",
+                steps = listOf(
+                    OfflineLearnStep("Curves", "Raise bottom-left tone curve anchor for creamy faded blacks.", exposureDelta = 0.18f, contrastDelta = -0.18f),
+                    OfflineLearnStep("Color Mix", "Reduce Greens saturation -22 and warm Reds +8 for nostalgic palette.", warmthDelta = 0.35f, saturationFactor = 0.85f),
+                    OfflineLearnStep("Grain", "Enable Effects -> Grain Amount 24, Size 28 for organic texture.", contrastDelta = 0.15f)
+                )
+            ),
+            OfflineLearnTutorial(
+                id = "learn_mask_stack",
+                title = "Precision Intersect Masking",
+                category = "Masking",
+                durationLabel = "3 Steps • Offline",
+                summary = "Combine AI Subject with Linear or Color Range intersects for studio lighting control.",
+                presetCategory = "B&W",
+                sceneTheme = "Portraits",
+                steps = listOf(
+                    OfflineLearnStep("AI Mask", "Tap + Mask -> Select Subject to isolate foreground silhouette.", contrastDelta = 0.15f),
+                    OfflineLearnStep("Intersect", "Open floating mask menu -> Intersect with Linear Gradient for key light.", exposureDelta = 0.20f),
+                    OfflineLearnStep("Refine", "Tune Overlay Opacity & Invert duplicate mask to subtly darken backdrop.", contrastDelta = 0.25f)
+                )
+            )
+        )
+    }
+    var selectedCategory by remember { mutableStateOf("All") }
+    val categories = remember { listOf("All", "Portrait", "Landscape", "Color Grading", "Masking") }
+    var expandedId by remember { mutableStateOf(tutorials.first().id) }
+    var activeStepByTutorial by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var showOriginalByTutorial by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+
+    val visibleTutorials = remember(selectedCategory) {
+        if (selectedCategory == "All") tutorials else tutorials.filter { it.category == selectedCategory }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            categories.forEach { cat ->
+                val selected = selectedCategory == cat
+                Surface(
+                    color = if (selected) Color(0xFF1686FF) else Color(0xFF1F1F23),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.clickable { selectedCategory = cat }
+                ) {
+                    Text(
+                        text = cat,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 84.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            itemsIndexed(visibleTutorials) { idx, tut ->
+                val isExpanded = expandedId == tut.id
+                val activeStep = activeStepByTutorial[tut.id] ?: tut.steps.lastIndex
+                val showOrig = showOriginalByTutorial[tut.id] == true
+                val baseBmp = remember(tut.sceneTheme, idx) {
+                    renderCommunitySampleBitmap(tut.sceneTheme, variantIndex = idx)
+                }
+                val stepPreviewBmp = remember(tut.id, activeStep, showOrig) {
+                    if (showOrig) baseBmp else buildLearnStepPreview(baseBmp, tut.steps, activeStep)
+                }
+                val matchingPreset = remember(tut.presetCategory) {
+                    PresetManager.ALL_PRESETS.firstOrNull {
+                        it.group.contains(tut.presetCategory, ignoreCase = true) ||
+                            it.name.contains(tut.presetCategory, ignoreCase = true) ||
+                            it.description.contains(tut.presetCategory, ignoreCase = true)
+                    } ?: PresetManager.ALL_PRESETS.first()
+                }
+
+                Surface(
+                    color = Color(0xFF161619),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, if (isExpanded) Color(0xFF2B6EC8) else Color(0xFF28282E))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(168.dp)
+                                .clickable { expandedId = tut.id }
+                        ) {
+                            Image(
+                                bitmap = stepPreviewBmp.asImageBitmap(),
+                                contentDescription = tut.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Surface(
+                                color = Color(0xAA000000),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(10.dp)
+                            ) {
+                                Text(
+                                    text = "${tut.category} • ${tut.durationLabel}",
+                                    color = Color(0xFF8CC8FF),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                color = if (showOrig) Color(0xCC3A3A42) else Color(0xCC1473E6),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp)
+                                    .clickable {
+                                        showOriginalByTutorial = showOriginalByTutorial + (tut.id to !showOrig)
+                                    }
+                            ) {
+                                Text(
+                                    text = if (showOrig) "Before (Original)" else "After • Step ${activeStep + 1}",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { expandedId = if (isExpanded) "" else tut.id },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(tut.title, color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(tut.summary, color = Color(0xFF9C9CA4), fontSize = 12.sp, lineHeight = 16.sp)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    painter = painterResource(if (isExpanded) R.drawable.ic_lr_chevron_down else R.drawable.ic_lr_chevron_right),
+                                    contentDescription = null,
+                                    tint = Color(0xFFB8B8C0),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            if (isExpanded) {
+                                HorizontalDivider(color = Color(0xFF28282E))
+                                tut.steps.forEachIndexed { stepIdx, step ->
+                                    val reached = stepIdx <= activeStep && !showOrig
+                                    val isCurrent = stepIdx == activeStep && !showOrig
+                                    Surface(
+                                        color = if (isCurrent) Color(0xFF1D2939) else Color(0xFF1D1D22),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(0.8.dp, if (isCurrent) Color(0xFF1686FF) else Color(0xFF2D2D34)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                showOriginalByTutorial = showOriginalByTutorial + (tut.id to false)
+                                                activeStepByTutorial = activeStepByTutorial + (tut.id to stepIdx)
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalAlignment = Alignment.Top,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Surface(
+                                                color = if (reached) Color(0xFF1686FF) else Color(0xFF33333A),
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${stepIdx + 1}",
+                                                    color = Color.White,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(step.toolName, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                                Text(step.instruction, color = Color(0xFFB6B6BE), fontSize = 11.5.sp, lineHeight = 16.sp)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Button(
+                                    onClick = {
+                                        val targetPhoto = photos.getOrNull(idx % photos.size.coerceAtLeast(1))
+                                        if (targetPhoto != null) {
+                                            onTryRecipeOnPhoto(targetPhoto, matchingPreset)
+                                        } else {
+                                            onPickPhoto()
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1473E6)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = if (photos.isNotEmpty()) "Try Edit on Your Photo" else "Pick a Photo & Apply Tutorial",
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

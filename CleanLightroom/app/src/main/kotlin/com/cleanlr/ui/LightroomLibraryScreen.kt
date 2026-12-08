@@ -72,20 +72,35 @@ import kotlin.math.abs
 private enum class LightroomWorkspace(val label: String) {
     GALLERY("Gallery"),
     LIGHTROOM("Lightroom"),
+    LEARN("Learn"),
     COMMUNITY("Community")
 }
 
 private data class PhotoSearchTags(
     val smartCategories: Set<String> = emptySet(),
-    val searchableText: String = ""
+    val searchableText: String = "",
+    val faceCount: Int = 0,
+    val primaryFaceRegion: com.cleanlr.ai.AiVisionPipeline.DetectedPersonRegion? = null,
+    val personClusterKey: String? = null
+)
+
+private data class LibraryPeopleCluster(
+    val clusterKey: String,
+    val label: String,
+    val count: Int,
+    val sampleAsset: MediaAsset,
+    val faceRegion: com.cleanlr.ai.AiVisionPipeline.DetectedPersonRegion
 )
 
 private data class LibraryGridItem(
     val asset: MediaAsset,
-    val virtualCopy: VirtualCopyRecord? = null
+    val virtualCopy: VirtualCopyRecord? = null,
+    val trashEntry: com.cleanlr.storage.TrashEntry? = null
 ) {
     val itemKey: String
-        get() = virtualCopy?.let { "vc:${it.id}" } ?: "asset:${asset.uriString}"
+        get() = trashEntry?.let { "trash:${it.id}" }
+            ?: virtualCopy?.let { "vc:${it.id}" }
+            ?: "asset:${asset.uriString}"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,6 +128,7 @@ fun LightroomLibraryScreen(
     var showSortMenu by remember { mutableStateOf(false) }
     var collection by remember { mutableStateOf("Imports") }
     var selectedAlbumId by remember { mutableStateOf<String?>(null) }
+    var selectedPeopleCluster by remember { mutableStateOf<String?>(null) }
     var galleryCollection by remember { mutableStateOf("Photos on device") }
     var showCollectionMenu by remember { mutableStateOf(false) }
     var showFilterMenu by remember { mutableStateOf(false) }
@@ -141,10 +157,12 @@ fun LightroomLibraryScreen(
     var folders by remember(catalogVersion) { mutableStateOf(docStore.loadFolders()) }
     var albums by remember(catalogVersion) { mutableStateOf(docStore.loadAlbums()) }
     var virtualCopies by remember(catalogVersion) { mutableStateOf(docStore.loadVirtualCopies()) }
+    var trashEntries by remember(catalogVersion) { mutableStateOf(docStore.loadTrashEntries()) }
     var showCreateAlbumDialog by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var pendingMoveUris by remember { mutableStateOf<List<String>?>(null) }
     var pendingDeleteTargets by remember { mutableStateOf<Pair<List<MediaAsset>, List<VirtualCopyRecord>>?>(null) }
+    var pendingDeleteForcePermanent by remember { mutableStateOf(false) }
     var pendingDeviceDeleteUris by remember { mutableStateOf<List<String>>(emptyList()) }
     var actionSheetItem by remember { mutableStateOf<LibraryGridItem?>(null) }
     var libraryStatusBanner by remember { mutableStateOf<String?>(null) }
@@ -185,14 +203,46 @@ fun LightroomLibraryScreen(
                 docStore.deleteRecipe(LocalDocumentStore.recipeKeyForUri(u))
             }
             docStore.removePhotosFromAlbums(deletedUriStrings)
+            val trashIdsForUri = docStore.loadTrashEntries().filter { it.uriString in delSet }.map { it.id }
+            docStore.permanentlyDeleteFromTrash(trashIdsForUri)
         }
-        deletedCopies.forEach { vc ->
-            docStore.deleteVirtualCopy(vc.id)
+        if (deletedCopies.isNotEmpty()) {
+            val copyIds = deletedCopies.mapTo(HashSet()) { it.id }
+            deletedCopies.forEach { vc ->
+                docStore.deleteVirtualCopy(vc.id)
+            }
+            val trashIdsForCopy = docStore.loadTrashEntries().filter { it.virtualCopyId in copyIds }.map { it.id }
+            docStore.permanentlyDeleteFromTrash(trashIdsForCopy)
         }
         selectedItemKeys = emptySet()
         isMultiSelectMode = false
         catalogVersion++
         metaVersion++
+    }
+
+    fun moveTargetsToTrash(assetsToTrash: List<MediaAsset>, copiesToTrash: List<VirtualCopyRecord>) {
+        val nameMap = assetsToTrash.associate { it.uriString to it.fileName }
+        var count = 0
+        if (assetsToTrash.isNotEmpty()) {
+            count += docStore.softDeleteToTrash(assetsToTrash.map { it.uriString }, nameMap).size
+        }
+        if (copiesToTrash.isNotEmpty()) {
+            count += docStore.softDeleteVirtualCopiesToTrash(copiesToTrash).size
+        }
+        selectedItemKeys = emptySet()
+        isMultiSelectMode = false
+        catalogVersion++
+        libraryStatusBanner = "Moved $count item${if (count == 1) "" else "s"} to Recently Deleted (60 days)"
+    }
+
+    fun restoreFromTrashIds(entryIds: List<String>) {
+        val restored = docStore.restoreFromTrash(entryIds)
+        selectedItemKeys = emptySet()
+        isMultiSelectMode = false
+        catalogVersion++
+        if (restored.isNotEmpty()) {
+            libraryStatusBanner = "Restored ${restored.size} item${if (restored.size == 1) "" else "s"} to Library"
+        }
     }
 
     val deleteIntentLauncher = rememberLauncherForActivityResult(
@@ -323,12 +373,42 @@ fun LightroomLibraryScreen(
     val activeAlbum = remember(albums, selectedAlbumId) {
         selectedAlbumId?.let { id -> albums.firstOrNull { it.id == id } }
     }
+    val trashedAssetUris = remember(trashEntries) {
+        trashEntries.filter { it.virtualCopyId == null }.mapTo(HashSet()) { it.uriString }
+    }
+    val isTrashCollection = workspace == LightroomWorkspace.LIGHTROOM && activeAlbum == null && collection == "Recently Deleted"
+    val isPeopleCollection = workspace == LightroomWorkspace.LIGHTROOM && activeAlbum == null && collection == "People"
+
+    val peopleClusters = remember(photos, photoSearchIndex, trashedAssetUris) {
+        val grouped = linkedMapOf<String, MutableList<Pair<MediaAsset, PhotoSearchTags>>>()
+        for (asset in photos) {
+            if (asset.uriString in trashedAssetUris) continue
+            val tags = photoSearchIndex[asset.uriString] ?: continue
+            val cKey = tags.personClusterKey
+            if (cKey != null && tags.primaryFaceRegion != null) {
+                grouped.getOrPut(cKey) { mutableListOf() }.add(asset to tags)
+            }
+        }
+        grouped.entries.mapIndexed { idx, (key, list) ->
+            val first = list.first()
+            LibraryPeopleCluster(
+                clusterKey = key,
+                label = "Person ${idx + 1}",
+                count = list.size,
+                sampleAsset = first.first,
+                faceRegion = first.second.primaryFaceRegion!!
+            )
+        }
+    }
 
     val visibleGridItems = remember(
         photos,
         virtualCopies,
+        trashEntries,
+        trashedAssetUris,
         query,
         selectedSmartChip,
+        selectedPeopleCluster,
         photoSearchIndex,
         filterMode,
         sortMode,
@@ -338,6 +418,23 @@ fun LightroomLibraryScreen(
         activeAlbum,
         galleryCollection
     ) {
+        if (workspace == LightroomWorkspace.LIGHTROOM && activeAlbum == null && collection == "Recently Deleted") {
+            val photoByUri = photos.associateBy { it.uriString }
+            return@remember trashEntries.mapNotNull { entry ->
+                val baseAsset = photoByUri[entry.uriString] ?: return@mapNotNull null
+                val vc = if (entry.virtualCopyId != null && entry.virtualCopyRecipeKey != null) {
+                    VirtualCopyRecord(
+                        id = entry.virtualCopyId,
+                        sourceUriString = entry.uriString,
+                        copyName = entry.virtualCopyName ?: "Copy",
+                        recipeKey = entry.virtualCopyRecipeKey,
+                        createdAt = entry.deletedAtMs
+                    )
+                } else null
+                LibraryGridItem(asset = baseAsset, virtualCopy = vc, trashEntry = entry)
+            }
+        }
+
         val albumUriSet = if (workspace == LightroomWorkspace.LIGHTROOM && activeAlbum != null) {
             activeAlbum.photoUriStrings.toSet()
         } else {
@@ -350,6 +447,7 @@ fun LightroomLibraryScreen(
         val autoAddCamera = libPrefs.getBoolean("auto_add_camera", true)
 
         val filteredAssets = photos.filter { photo ->
+            if (photo.uriString in trashedAssetUris) return@filter false
             if (albumUriSet != null && photo.uriString !in albumUriSet) return@filter false
 
             if (workspace == LightroomWorkspace.LIGHTROOM && activeAlbum == null) {
@@ -362,6 +460,12 @@ fun LightroomLibraryScreen(
                     "Edited" -> {
                         val baseKey = LocalDocumentStore.recipeKeyForUri(photo.uriString)
                         if (!photo.hasEdits && docStore.loadRecipeDirect(baseKey) == null) return@filter false
+                    }
+                    "People" -> {
+                        val tagsEntry = photoSearchIndex[photo.uriString]
+                        val isPerson = (tagsEntry?.faceCount ?: 0) > 0 || (tagsEntry?.smartCategories?.contains("People") == true)
+                        if (!isPerson) return@filter false
+                        if (selectedPeopleCluster != null && tagsEntry?.personClusterKey != selectedPeopleCluster) return@filter false
                     }
                 }
             } else if (workspace == LightroomWorkspace.GALLERY) {
@@ -484,6 +588,13 @@ fun LightroomLibraryScreen(
                         colors = libraryNavigationColors()
                     )
                     NavigationBarItem(
+                        selected = workspace == LightroomWorkspace.LEARN,
+                        onClick = { workspace = LightroomWorkspace.LEARN },
+                        icon = { Icon(painter = painterResource(R.drawable.ic_lr_learn_tab), contentDescription = null, modifier = Modifier.size(24.dp)) },
+                        label = { Text("Learn", fontSize = 11.sp) },
+                        colors = libraryNavigationColors()
+                    )
+                    NavigationBarItem(
                         selected = workspace == LightroomWorkspace.COMMUNITY,
                         onClick = { workspace = LightroomWorkspace.COMMUNITY },
                         icon = { Icon(painter = painterResource(R.drawable.ic_lr_community_tab), contentDescription = null, modifier = Modifier.size(24.dp)) },
@@ -549,6 +660,18 @@ fun LightroomLibraryScreen(
                     InteractiveCommunityWorkspace(
                         photos = photos,
                         onOpenWithPreset = { asset, preset ->
+                            val baseKey = LocalDocumentStore.recipeKeyForUri(asset.uriString)
+                            docStore.setActiveCopyRecipeKey(baseKey, null)
+                            val applied = com.cleanlr.preset.PresetManager.applyPresetWithAmount(com.cleanlr.model.EditRecipe(), preset, 100f)
+                            docStore.saveLastEditedRecipe(asset.uriString, applied)
+                            onPhotoSelected(asset.uri)
+                        },
+                        onPickPhoto = { importLauncher.launch("image/*") }
+                    )
+                } else if (workspace == LightroomWorkspace.LEARN) {
+                    OfflineLearnWorkspace(
+                        photos = photos,
+                        onTryRecipeOnPhoto = { asset, preset ->
                             val baseKey = LocalDocumentStore.recipeKeyForUri(asset.uriString)
                             docStore.setActiveCopyRecipeKey(baseKey, null)
                             val applied = com.cleanlr.preset.PresetManager.applyPresetWithAmount(com.cleanlr.model.EditRecipe(), preset, 100f)
@@ -648,16 +771,22 @@ fun LightroomLibraryScreen(
                                         )
                                     }
                                 } else {
-                                    listOf("Imports", "All photos", "Recently added", "Edited").forEach { item ->
+                                    listOf("Imports", "All photos", "People", "Recently added", "Edited", "Recently Deleted").forEach { item ->
+                                        val suffix = when (item) {
+                                            "People" -> if (peopleClusters.isNotEmpty()) " (${peopleClusters.size})" else ""
+                                            "Recently Deleted" -> if (trashEntries.isNotEmpty()) " (${trashEntries.size})" else ""
+                                            else -> ""
+                                        }
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
-                                                    text = if (activeAlbum == null && collection == item) "✓ $item" else item,
+                                                    text = (if (activeAlbum == null && collection == item) "✓ $item" else item) + suffix,
                                                     color = if (activeAlbum == null && collection == item) Color(0xFF1686FF) else Color.White
                                                 )
                                             },
                                             onClick = {
                                                 selectedAlbumId = null
+                                                selectedPeopleCluster = null
                                                 collection = item
                                                 showCollectionMenu = false
                                             }
@@ -863,10 +992,144 @@ fun LightroomLibraryScreen(
                         ) {
                             Text(
                                 text = banner,
-                                color = Color(0xFF8CC8FF),
+                                color = Color.White,
                                 fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
+                        }
+                    }
+
+                    if (isPeopleCollection || (workspace == LightroomWorkspace.LIGHTROOM && selectedSmartChip == "People")) {
+                        Surface(
+                            color = Color(0xFF141418),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = if (selectedPeopleCluster == null) Color(0xFF1686FF) else Color(0xFF222228),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.clickable { selectedPeopleCluster = null }
+                                ) {
+                                    Text(
+                                        text = "All People (${peopleClusters.sumOf { it.count }})",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                                peopleClusters.forEach { cluster ->
+                                    val selected = selectedPeopleCluster == cluster.clusterKey
+                                    val clusterThumb by produceState<Bitmap?>(initialValue = null, key1 = cluster.sampleAsset.uriString) {
+                                        value = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val bmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                    context.contentResolver.loadThumbnail(cluster.sampleAsset.uri, Size(160, 160), null)
+                                                } else null ?: return@runCatching null
+                                                val r = cluster.faceRegion
+                                                val x = (r.faceLeftNorm * bmp.width).toInt().coerceIn(0, (bmp.width - 2).coerceAtLeast(0))
+                                                val y = (r.faceTopNorm * bmp.height).toInt().coerceIn(0, (bmp.height - 2).coerceAtLeast(0))
+                                                val w = ((r.faceRightNorm - r.faceLeftNorm) * bmp.width).toInt().coerceIn(2, (bmp.width - x).coerceAtLeast(2))
+                                                val h = ((r.faceBottomNorm - r.faceTopNorm) * bmp.height).toInt().coerceIn(2, (bmp.height - y).coerceAtLeast(2))
+                                                val cropped = Bitmap.createBitmap(bmp, x, y, w, h)
+                                                bmp.recycle()
+                                                cropped
+                                            }.getOrNull()
+                                        }
+                                    }
+                                    Surface(
+                                        color = if (selected) Color(0xFF172D4B) else Color(0xFF222228),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Color(0xFF1686FF) else Color(0xFF34343C)),
+                                        modifier = Modifier.clickable {
+                                            selectedPeopleCluster = if (selected) null else cluster.clusterKey
+                                        }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFF2C2C34)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                val tb = clusterThumb
+                                                if (tb != null) {
+                                                    Image(
+                                                        bitmap = tb.asImageBitmap(),
+                                                        contentDescription = cluster.label,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    Icon(painterResource(R.drawable.ic_lr_mask_people), null, tint = Color(0xFF8CC8FF), modifier = Modifier.size(16.dp))
+                                                }
+                                            }
+                                            Text(
+                                                text = "${cluster.label} (${cluster.count})",
+                                                color = Color.White,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (isTrashCollection) {
+                        Surface(
+                            color = Color(0xFF1E1718),
+                            shape = RoundedCornerShape(10.dp),
+                            border = androidx.compose.foundation.BorderStroke(0.8.dp, Color(0xFF3E292B)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Recently Deleted • Auto-emptied after 60 days",
+                                    color = Color(0xFFD6B8BA),
+                                    fontSize = 11.5.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (visibleGridItems.isNotEmpty()) {
+                                    TextButton(onClick = {
+                                        restoreFromTrashIds(trashEntries.map { it.id })
+                                    }) {
+                                        Text("Restore All", color = Color(0xFF8CC8FF), fontSize = 12.sp)
+                                    }
+                                    TextButton(onClick = {
+                                        val assets = visibleGridItems.filter { it.virtualCopy == null }.map { it.asset }.distinctBy { it.uriString }
+                                        val copies = visibleGridItems.mapNotNull { it.virtualCopy }.distinctBy { it.id }
+                                        pendingDeleteForcePermanent = true
+                                        pendingDeleteTargets = assets to copies
+                                    }) {
+                                        Text("Empty", color = Color(0xFFFF6E6E), fontSize = 12.sp)
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -930,14 +1193,24 @@ fun LightroomLibraryScreen(
                                     }
                                 ) { Text("V.Copy", color = Color(0xFFE3E3E3), fontSize = 12.sp) }
 
+                                if (isTrashCollection) {
+                                    TextButton(
+                                        enabled = selectedItems.isNotEmpty(),
+                                        onClick = {
+                                            val ids = selectedItems.mapNotNull { it.trashEntry?.id }
+                                            restoreFromTrashIds(ids)
+                                        }
+                                    ) { Text("Restore", color = Color(0xFF8CC8FF), fontSize = 12.sp) }
+                                }
                                 TextButton(
                                     enabled = selectedItems.isNotEmpty(),
                                     onClick = {
                                         val assets = selectedItems.filter { it.virtualCopy == null }.map { it.asset }.distinctBy { it.uriString }
                                         val copies = selectedItems.mapNotNull { it.virtualCopy }.distinctBy { it.id }
+                                        pendingDeleteForcePermanent = isTrashCollection
                                         pendingDeleteTargets = assets to copies
                                     }
-                                ) { Text("Delete", color = Color(0xFFFF6E6E), fontSize = 12.sp) }
+                                ) { Text(if (isTrashCollection) "Purge" else "Delete", color = Color(0xFFFF6E6E), fontSize = 12.sp) }
 
                                 TextButton(onClick = {
                                     selectedItemKeys = if (selectedItemKeys.size == visibleGridItems.size) emptySet()
@@ -1066,6 +1339,8 @@ fun LightroomLibraryScreen(
                                                     } else {
                                                         selectedItemKeys + item.itemKey
                                                     }
+                                                } else if (isTrashCollection) {
+                                                    actionSheetItem = item
                                                 } else {
                                                     openGridItem(item)
                                                 }
@@ -1316,53 +1591,87 @@ fun LightroomLibraryScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
-                PhotoActionRow(
-                    iconRes = R.drawable.ic_lr_edit_sliders,
-                    label = "Open in Editor",
-                    onClick = {
-                        actionSheetItem = null
-                        openGridItem(item)
-                    }
-                )
-                PhotoActionRow(
-                    iconRes = R.drawable.ic_lr_copy_settings,
-                    label = "Create Virtual Copy",
-                    onClick = {
-                        actionSheetItem = null
-                        createVirtualCopiesForItems(listOf(item))
-                    }
-                )
-                PhotoActionRow(
-                    iconRes = R.drawable.ic_lr_move_to_album,
-                    label = "Move to Album",
-                    onClick = {
-                        actionSheetItem = null
-                        pendingMoveUris = listOf(item.asset.uriString)
-                    }
-                )
-                PhotoActionRow(
-                    iconRes = R.drawable.ic_lr_select_all,
-                    label = "Select Multiple",
-                    onClick = {
-                        actionSheetItem = null
-                        isMultiSelectMode = true
-                        selectedItemKeys = setOf(item.itemKey)
-                    }
-                )
-                HorizontalDivider(color = Color(0xFF333338), modifier = Modifier.padding(vertical = 4.dp))
-                PhotoActionRow(
-                    iconRes = R.drawable.ic_lr_mask_delete,
-                    label = if (item.virtualCopy != null) "Delete Virtual Copy" else "Permanent Delete from Device",
-                    tint = Color(0xFFFF6E6E),
-                    onClick = {
-                        actionSheetItem = null
-                        pendingDeleteTargets = if (item.virtualCopy != null) {
-                            emptyList<MediaAsset>() to listOf(item.virtualCopy)
-                        } else {
-                            listOf(item.asset) to emptyList()
+                if (item.trashEntry != null) {
+                    Text(
+                        text = "${item.trashEntry.daysRemaining()} days remaining in Recently Deleted",
+                        color = Color(0xFFD0A0A4),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                    PhotoActionRow(
+                        iconRes = R.drawable.ic_lr_undo,
+                        label = "Restore to Library",
+                        tint = Color(0xFF8CC8FF),
+                        onClick = {
+                            actionSheetItem = null
+                            restoreFromTrashIds(listOf(item.trashEntry.id))
                         }
-                    }
-                )
+                    )
+                    HorizontalDivider(color = Color(0xFF333338), modifier = Modifier.padding(vertical = 4.dp))
+                    PhotoActionRow(
+                        iconRes = R.drawable.ic_lr_mask_delete,
+                        label = "Permanent Delete from Device",
+                        tint = Color(0xFFFF6E6E),
+                        onClick = {
+                            actionSheetItem = null
+                            pendingDeleteForcePermanent = true
+                            pendingDeleteTargets = if (item.virtualCopy != null) {
+                                emptyList<MediaAsset>() to listOf(item.virtualCopy)
+                            } else {
+                                listOf(item.asset) to emptyList()
+                            }
+                        }
+                    )
+                } else {
+                    PhotoActionRow(
+                        iconRes = R.drawable.ic_lr_edit_sliders,
+                        label = "Open in Editor",
+                        onClick = {
+                            actionSheetItem = null
+                            openGridItem(item)
+                        }
+                    )
+                    PhotoActionRow(
+                        iconRes = R.drawable.ic_lr_copy_settings,
+                        label = "Create Virtual Copy",
+                        onClick = {
+                            actionSheetItem = null
+                            createVirtualCopiesForItems(listOf(item))
+                        }
+                    )
+                    PhotoActionRow(
+                        iconRes = R.drawable.ic_lr_move_to_album,
+                        label = "Move to Album",
+                        onClick = {
+                            actionSheetItem = null
+                            pendingMoveUris = listOf(item.asset.uriString)
+                        }
+                    )
+                    PhotoActionRow(
+                        iconRes = R.drawable.ic_lr_select_all,
+                        label = "Select Multiple",
+                        onClick = {
+                            actionSheetItem = null
+                            isMultiSelectMode = true
+                            selectedItemKeys = setOf(item.itemKey)
+                        }
+                    )
+                    HorizontalDivider(color = Color(0xFF333338), modifier = Modifier.padding(vertical = 4.dp))
+                    PhotoActionRow(
+                        iconRes = R.drawable.ic_lr_mask_delete,
+                        label = if (item.virtualCopy != null) "Move Virtual Copy to Trash" else "Move to Trash (60 days)",
+                        tint = Color(0xFFFF6E6E),
+                        onClick = {
+                            actionSheetItem = null
+                            pendingDeleteForcePermanent = false
+                            pendingDeleteTargets = if (item.virtualCopy != null) {
+                                emptyList<MediaAsset>() to listOf(item.virtualCopy)
+                            } else {
+                                listOf(item.asset) to emptyList()
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -1420,8 +1729,13 @@ fun LightroomLibraryScreen(
         ConfirmPermanentDeleteDialog(
             devicePhotoCount = assetsToDelete.size,
             virtualCopyCount = copiesToDelete.size,
+            inTrashView = pendingDeleteForcePermanent,
+            onMoveToTrash = { moveTargetsToTrash(assetsToDelete, copiesToDelete) },
             onConfirm = { executePermanentDelete(assetsToDelete, copiesToDelete) },
-            onDismiss = { pendingDeleteTargets = null }
+            onDismiss = {
+                pendingDeleteTargets = null
+                pendingDeleteForcePermanent = false
+            }
         )
     }
 
@@ -1544,15 +1858,46 @@ private fun analyzePhotoForSmartSearch(
         }
     }
 
-    // Lightweight thumbnail color & spatial heuristics
+    var detectedFaceCount = 0
+    var primaryFaceRegion: com.cleanlr.ai.AiVisionPipeline.DetectedPersonRegion? = null
+    var personClusterKey: String? = null
+
+    // Offline FaceDetector + lightweight thumbnail color & spatial heuristics
     if (sampleThumbnail) {
         runCatching {
             val tiny = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                context.contentResolver.loadThumbnail(asset.uri, Size(48, 48), null)
+                context.contentResolver.loadThumbnail(asset.uri, Size(160, 160), null)
             } else {
                 null
             }
             if (tiny != null) {
+                val faces = com.cleanlr.ai.AiVisionPipeline.detectPersonRegions(tiny)
+                if (faces.isNotEmpty()) {
+                    tags.add("People")
+                    detectedFaceCount = faces.size
+                    val primary = faces.first()
+                    primaryFaceRegion = primary
+                    val fx0 = (primary.faceLeftNorm * tiny.width).toInt().coerceIn(0, tiny.width - 1)
+                    val fy0 = (primary.faceTopNorm * tiny.height).toInt().coerceIn(0, tiny.height - 1)
+                    val fx1 = (primary.faceRightNorm * tiny.width).toInt().coerceIn(fx0, tiny.width - 1)
+                    val fy1 = (primary.faceBottomNorm * tiny.height).toInt().coerceIn(fy0, tiny.height - 1)
+                    var sumR = 0L; var sumG = 0L; var sumB = 0L; var n = 0
+                    for (yy in fy0..fy1 step 2) {
+                        for (xx in fx0..fx1 step 2) {
+                            val pxColor = tiny.getPixel(xx, yy)
+                            sumR += (pxColor shr 16) and 0xFF
+                            sumG += (pxColor shr 8) and 0xFF
+                            sumB += pxColor and 0xFF
+                            n++
+                        }
+                    }
+                    val avgLuma = if (n > 0) ((sumR + sumG + sumB) / (3f * n * 255f)) else 0.5f
+                    val avgWarm = if (n > 0) ((sumR - sumB) / (n * 255f)) else 0.1f
+                    val lumaBucket = (avgLuma * 3f).toInt().coerceIn(0, 2)
+                    val warmBucket = if (avgWarm > 0.12f) "w" else "c"
+                    personClusterKey = "face_${lumaBucket}_$warmBucket"
+                }
+
                 val tw = tiny.width
                 val th = tiny.height
                 val px = IntArray(tw * th)
@@ -1589,7 +1934,7 @@ private fun analyzePhotoForSmartSearch(
                 if (topTotal > 0 && topSkyPx.toFloat() / topTotal > 0.30f) tags.add("Sky")
                 if (greenNaturePx.toFloat() / totalPx > 0.22f) tags.add("Nature")
                 if (warmFoodPx.toFloat() / centerPx > 0.24f) tags.add("Food")
-                if (skinPx.toFloat() / centerPx > 0.20f) tags.add("People")
+                if (detectedFaceCount == 0 && skinPx.toFloat() / centerPx > 0.24f) tags.add("People")
                 if (earthAnimalPx.toFloat() / centerPx > 0.34f && warmFoodPx.toFloat() / centerPx < 0.2f) tags.add("Animals")
             }
         }
@@ -1598,7 +1943,10 @@ private fun analyzePhotoForSmartSearch(
     textParts.addAll(tags)
     return PhotoSearchTags(
         smartCategories = tags,
-        searchableText = textParts.joinToString(" ")
+        searchableText = textParts.joinToString(" "),
+        faceCount = detectedFaceCount,
+        primaryFaceRegion = primaryFaceRegion,
+        personClusterKey = personClusterKey
     )
 }
 
@@ -1862,14 +2210,15 @@ private fun LibraryPhotoTile(
     }
 }
 
-private suspend fun loadPhotoThumbnail(context: Context, uri: Uri): Bitmap? {
+internal suspend fun loadPhotoThumbnail(context: Context, uri: Uri, sizePx: Int = 640): Bitmap? {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        return context.contentResolver.loadThumbnail(uri, Size(640, 640), null)
+        return context.contentResolver.loadThumbnail(uri, Size(sizePx, sizePx), null)
     }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    val sample = if (sizePx <= 200) 8 else 4
     val options = BitmapFactory.Options().apply {
-        inSampleSize = 4
+        inSampleSize = sample
         inPreferredConfig = Bitmap.Config.RGB_565
     }
     return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }

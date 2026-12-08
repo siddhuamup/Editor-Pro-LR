@@ -109,3 +109,4 @@ void main() {
     float refined = clamp(meanAB.x * fullI + meanAB.y, 0.0, 1.0);
     fragColor = vec4(refined, refined, refined, 1.0);
 }
+

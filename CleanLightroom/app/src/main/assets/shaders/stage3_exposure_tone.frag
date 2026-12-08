@@ -11,6 +11,8 @@ uniform float uHighlights;  // [-100.0 .. +100.0]
 uniform float uShadows;     // [-100.0 .. +100.0]
 uniform float uWhites;      // [-100.0 .. +100.0]
 uniform float uBlacks;      // [-100.0 .. +100.0]
+uniform int uIsHdrEnabled;
+uniform float uHdrLimitEv;  // [+1.0 .. +4.0 EV headroom]
 
 out vec4 fragColor;
 
@@ -134,6 +136,18 @@ void main() {
 
     // 9. Invert back from log2 to linear radiance: exp2(adjLogLum) - 2^-12 (log2lin.fsh)
     float newLum = max(exp2(adjLogLum) - kFlareOffset, 0.0);
+
+    // 9b. HDR Headroom Expansion (+1.0 to +4.0 EV highlight brilliance expansion)
+    if (uIsHdrEnabled == 1) {
+        float evAboveOne = clamp(uHdrLimitEv - 1.0, 0.0, 3.0);
+        float highlightMask = smoothstep(0.50, 0.98, normLum);
+        float hdrGain = mix(1.0, exp2(evAboveOne * 0.42), highlightMask);
+        newLum *= hdrGain;
+        float ceiling = mix(1.15, 1.0 + evAboveOne * 0.55, highlightMask);
+        if (newLum > ceiling) {
+            newLum = ceiling + (newLum - ceiling) * 0.25;
+        }
+    }
 
     // 10. Apply luminance adjustment ratio to RGB channels
     float lumScale = newLum / max(lum, 0.00001);

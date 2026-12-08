@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -149,18 +150,7 @@ fun MaskRubyRedOverlay(
 
         for (sub in mask.subMasks) {
             when (sub) {
-                is SubMask.AISubject, is SubMask.AISky, is SubMask.AIBackground, is SubMask.SelectPeople -> {
-                    // Authentic Lightroom Mobile AI Segmentation indicator:
-                    // When maskBitmap is computing, render a clean center reticle / status outline rather than fake mock shapes.
-                    val cx = canvasWidth * 0.5f
-                    val cy = canvasHeight * 0.48f
-                    drawCircle(
-                        color = tint.copy(alpha = effectiveAlpha * 0.35f),
-                        radius = 28.dp.toPx(),
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f))
-                    )
-                }
+                is SubMask.AISubject, is SubMask.AISky, is SubMask.AIBackground, is SubMask.SelectPeople -> Unit
 
                 is SubMask.Objects -> {
                     val box = sub.boxRect
@@ -364,9 +354,13 @@ fun FloatingMaskDock(
     onDuplicateMask: (Int) -> Unit,
     onDeleteMask: (Int) -> Unit,
     onAddNewMaskClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRenameMask: (Int, String) -> Unit = { _, _ -> },
+    onDuplicateAndInvertMask: (Int) -> Unit = { onDuplicateMask(it); onInvertMask(it) },
+    onIntersectMaskWith: (Int) -> Unit = {}
 ) {
     var isExpanded by remember { mutableStateOf(true) }
+    var renameTargetIdx by remember { mutableStateOf<Int?>(null) }
 
     if (masks.isEmpty()) {
         // Resting State: Compact pill docked at bottom-right (Screenshot 083741)
@@ -568,6 +562,21 @@ fun FloatingMaskDock(
                                                 modifier = Modifier.spectrumMenuSurface()
                                             ) {
                                                 DropdownMenuItem(
+                                                    text = { Text("Rename", color = Color.White, fontSize = 13.sp) },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.ic_lr_edit_sliders),
+                                                            contentDescription = null,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showCardMenu = false
+                                                        renameTargetIdx = idx
+                                                    }
+                                                )
+                                                DropdownMenuItem(
                                                     text = { Text("Invert", color = Color.White, fontSize = 13.sp) },
                                                     leadingIcon = {
                                                         Icon(
@@ -609,8 +618,23 @@ fun FloatingMaskDock(
                                                     },
                                                     onClick = {
                                                         showCardMenu = false
-                                                        onDuplicateMask(idx)
-                                                        onInvertMask(idx)
+                                                        onDuplicateAndInvertMask(idx)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Intersect with...", color = Color.White, fontSize = 13.sp) },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.ic_lr_mask_add_subtract),
+                                                            contentDescription = null,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showCardMenu = false
+                                                        onSelectMask(idx)
+                                                        onIntersectMaskWith(idx)
                                                     }
                                                 )
                                                 HorizontalDivider(color = Color(0xFF383838), thickness = 0.5.dp)
@@ -704,6 +728,199 @@ fun FloatingMaskDock(
             }
         }
     }
+
+    renameTargetIdx?.let { targetIdx ->
+        val layer = masks.getOrNull(targetIdx)
+        if (layer != null) {
+            RenameMaskLayerDialog(
+                initialName = layer.name.ifBlank { "Mask ${targetIdx + 1}" },
+                onDismiss = { renameTargetIdx = null },
+                onConfirm = { newName ->
+                    onRenameMask(targetIdx, newName)
+                    renameTargetIdx = null
+                }
+            )
+        } else {
+            renameTargetIdx = null
+        }
+    }
+}
+
+/**
+ * Shared dialog to rename any active or non-active mask layer across Portrait, Landscape, and Floating Dock.
+ */
+@Composable
+fun RenameMaskLayerDialog(
+    initialName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var draftName by remember(initialName) { mutableStateOf(initialName) }
+    SpectrumModalDialog(
+        title = "Rename Mask",
+        onDismiss = onDismiss,
+        confirmLabel = "Rename",
+        confirmEnabled = draftName.trim().isNotEmpty(),
+        onConfirm = {
+            val trimmed = draftName.trim()
+            if (trimmed.isNotEmpty()) onConfirm(trimmed)
+        }
+    ) {
+        OutlinedTextField(
+            value = draftName,
+            onValueChange = { draftName = it },
+            label = { Text("Mask name") },
+            singleLine = true,
+            colors = spectrumTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * Shared offline multi-person picker strip (`All People`, `Person 1`, `Person 2`, ... with face crops).
+ */
+@Composable
+fun SelectPeoplePersonPickerRow(
+    selectedPersonIndex: Int?,
+    detectedPersons: List<com.cleanlr.ai.AiVisionPipeline.DetectedPersonRegion>,
+    sourceBitmap: Bitmap?,
+    onSelectPersonIndex: (Int?) -> Unit,
+    compact: Boolean = false
+) {
+    val thumbSize = if (compact) 36.dp else 44.dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val isAllSelected = selectedPersonIndex == null
+        Surface(
+            color = if (isAllSelected) Color(0xFF1473E6).copy(alpha = 0.22f) else Color(0xFF252529),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(
+                width = if (isAllSelected) 1.5.dp else 1.dp,
+                color = if (isAllSelected) Color(0xFF38A9FF) else Color(0xFF3A3A40)
+            ),
+            modifier = Modifier.clickable { onSelectPersonIndex(null) }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(thumbSize)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF1B1B1E)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lr_mask_people),
+                        contentDescription = "All People",
+                        tint = if (isAllSelected) Color(0xFF38A9FF) else Color(0xFFD0D0D5),
+                        modifier = Modifier.size(if (compact) 18.dp else 22.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = "All People",
+                        color = Color.White,
+                        fontSize = if (compact) 11.sp else 12.sp,
+                        fontWeight = if (isAllSelected) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                    Text(
+                        text = if (detectedPersons.isEmpty()) "Subject matte" else "${detectedPersons.size} detected",
+                        color = Color(0xFF9A9AA2),
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
+
+        detectedPersons.forEach { person ->
+            val isPersonSelected = selectedPersonIndex == person.index
+            val faceThumb = remember(sourceBitmap, person.index, person.faceLeftNorm, person.faceTopNorm) {
+                runCatching {
+                    val src = sourceBitmap ?: return@runCatching null
+                    val x = (person.faceLeftNorm * src.width).toInt().coerceIn(0, (src.width - 2).coerceAtLeast(0))
+                    val y = (person.faceTopNorm * src.height).toInt().coerceIn(0, (src.height - 2).coerceAtLeast(0))
+                    val w = ((person.faceRightNorm - person.faceLeftNorm) * src.width).toInt().coerceIn(2, (src.width - x).coerceAtLeast(2))
+                    val h = ((person.faceBottomNorm - person.faceTopNorm) * src.height).toInt().coerceIn(2, (src.height - y).coerceAtLeast(2))
+                    Bitmap.createBitmap(src, x, y, w, h).asImageBitmap()
+                }.getOrNull()
+            }
+            Surface(
+                color = if (isPersonSelected) Color(0xFF1473E6).copy(alpha = 0.22f) else Color(0xFF252529),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                    width = if (isPersonSelected) 1.5.dp else 1.dp,
+                    color = if (isPersonSelected) Color(0xFF38A9FF) else Color(0xFF3A3A40)
+                ),
+                modifier = Modifier.clickable { onSelectPersonIndex(person.index) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(thumbSize)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF1B1B1E)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (faceThumb != null) {
+                            Image(
+                                bitmap = faceThumb,
+                                contentDescription = "Person ${person.index + 1}",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lr_mask_people),
+                                contentDescription = "Person ${person.index + 1}",
+                                tint = Color(0xFF38A9FF),
+                                modifier = Modifier.size(if (compact) 18.dp else 22.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Person ${person.index + 1}",
+                        color = Color.White,
+                        fontSize = if (compact) 11.sp else 12.sp,
+                        fontWeight = if (isPersonSelected) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MaskToolsHelpDialog(onDismiss: () -> Unit) {
+    SpectrumModalDialog(
+        title = "Masking Tools Guide",
+        onDismiss = onDismiss,
+        dismissLabel = null,
+        confirmLabel = "Got it",
+        onConfirm = onDismiss
+    ) {
+        Text(
+            text = "• AI Masks (Subject, Sky, Background, People, Objects): automatically isolate regions with edge refinement.\n" +
+                "• Manual Masks (Brush, Linear, Radial): paint or drag directly on the canvas to shape falloff.\n" +
+                "• Range Masks (Color, Luminance, Depth): target hue samples, brightness zones, or optical depth.\n" +
+                "• Combine with + Add, - Subtract, or ∩ Intersect on the floating mask dock.",
+            color = SpectrumTextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 19.sp
+        )
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -723,7 +940,9 @@ fun MaskingSlidersPanel(
     onAddSubMaskToActive: (SubMask) -> Unit,
     showCategoryTabs: Boolean = true,
     modifier: Modifier = Modifier,
-    activeSubMaskIndex: Int = 0
+    activeSubMaskIndex: Int = 0,
+    detectedPersons: List<com.cleanlr.ai.AiVisionPipeline.DetectedPersonRegion> = emptyList(),
+    sourceBitmap: Bitmap? = null
 ) {
     MaskingSlidersPanel(
         layers = layers,
@@ -737,7 +956,9 @@ fun MaskingSlidersPanel(
         onIntersectSubMaskWithActive = onAddSubMaskToActive,
         showCategoryTabs = showCategoryTabs,
         modifier = modifier,
-        activeSubMaskIndex = activeSubMaskIndex
+        activeSubMaskIndex = activeSubMaskIndex,
+        detectedPersons = detectedPersons,
+        sourceBitmap = sourceBitmap
     )
 }
 
@@ -759,7 +980,9 @@ fun MaskingSlidersPanel(
     onIntersectSubMaskWithActive: (SubMask) -> Unit = onAddSubMaskToActive,
     showCategoryTabs: Boolean = true,
     modifier: Modifier = Modifier,
-    activeSubMaskIndex: Int = 0
+    activeSubMaskIndex: Int = 0,
+    detectedPersons: List<com.cleanlr.ai.AiVisionPipeline.DetectedPersonRegion> = emptyList(),
+    sourceBitmap: Bitmap? = null
 ) {
     val activeLayer = layers.getOrNull(activeLayerIndex) ?: return
     val currentLayer by rememberUpdatedState(activeLayer)
@@ -816,6 +1039,17 @@ fun MaskingSlidersPanel(
                                 )
                             }
                         }
+                        SelectPeoplePersonPickerRow(
+                            selectedPersonIndex = primarySub.personIndex,
+                            detectedPersons = detectedPersons,
+                            sourceBitmap = sourceBitmap,
+                            onSelectPersonIndex = { pIdx ->
+                                val updatedSub = primarySub.copy(personIndex = pIdx)
+                                val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                            },
+                            compact = false
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1797,6 +2031,9 @@ fun CombineSubMaskBottomSheet(
     var combineMode by remember(initialCombineMode) { mutableStateOf(initialCombineMode) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    val view = LocalView.current
+    var showMaskHelpDialog by remember { mutableStateOf(false) }
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -1826,13 +2063,32 @@ fun CombineSubMaskBottomSheet(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                IconButton(onClick = onDismissRequest, modifier = Modifier.size(24.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lr_close),
-                        contentDescription = "Close",
-                        tint = Color(0xFF8E8E93),
-                        modifier = Modifier.size(18.dp)
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            showMaskHelpDialog = true
+                        },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_context_help),
+                            contentDescription = "Help",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = onDismissRequest, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_close),
+                            contentDescription = "Close",
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
@@ -2013,6 +2269,10 @@ fun CombineSubMaskBottomSheet(
             }
         }
     }
+
+    if (showMaskHelpDialog) {
+        MaskToolsHelpDialog(onDismiss = { showMaskHelpDialog = false })
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -2034,6 +2294,9 @@ fun CreateNewMaskBottomSheet(
     onSelectSubMask: (SubMask) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val view = LocalView.current
+    var showMaskHelpDialog by remember { mutableStateOf(false) }
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -2063,12 +2326,20 @@ fun CreateNewMaskBottomSheet(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                Icon(
-                    painter = painterResource(R.drawable.ic_lr_context_help),
-                    contentDescription = "Help",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
+                IconButton(
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        showMaskHelpDialog = true
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lr_context_help),
+                        contentDescription = "Help",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
 
             HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp)
@@ -2192,6 +2463,10 @@ fun CreateNewMaskBottomSheet(
                 )
             }
         }
+    }
+
+    if (showMaskHelpDialog) {
+        MaskToolsHelpDialog(onDismiss = { showMaskHelpDialog = false })
     }
 }
 

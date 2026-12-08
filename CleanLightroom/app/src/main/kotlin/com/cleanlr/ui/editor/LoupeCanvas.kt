@@ -386,6 +386,9 @@ fun LoupeCanvas(
     isPointColorVisualize: Boolean = false,
     isPointColorSampling: Boolean = false,
     onPointColorSample: ((Float, Float) -> Unit)? = null,
+    isWbSampling: Boolean = false,
+    onWbSample: ((Float, Float) -> Unit)? = null,
+    onWbSamplingDismiss: (() -> Unit)? = null,
     isBlurPointFocusActive: Boolean = false,
     onBlurPointFocusTap: ((Float, Float) -> Unit)? = null,
     isBlurRefineBrushActive: Boolean = false,
@@ -547,8 +550,8 @@ fun LoupeCanvas(
             .fillMaxSize()
             .onSizeChanged { canvasSize = it }
             .then(
-                if (isPointColorSampling) {
-                    Modifier.pointerInput(Unit) {
+                if (isWbSampling || isPointColorSampling) {
+                    Modifier.pointerInput(isWbSampling, isPointColorSampling) {
                         detectTapGestures { pos ->
                             val imgW = bitmap?.width ?: 1200
                             val imgH = bitmap?.height ?: 800
@@ -558,7 +561,9 @@ fun LoupeCanvas(
                             if (disp.width > 1f && disp.height > 1f) {
                                 val nx = ((pos.x - disp.left) / disp.width).coerceIn(0f, 1f)
                                 val ny = ((pos.y - disp.top) / disp.height).coerceIn(0f, 1f)
-                                onPointColorSample?.invoke(nx, ny)
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                if (isWbSampling) onWbSample?.invoke(nx, ny)
+                                else onPointColorSample?.invoke(nx, ny)
                             }
                         }
                     }
@@ -1385,7 +1390,7 @@ fun LoupeCanvas(
         // ════════════════════════════════════════════════════
         // TIP 123: ACTIVE TOOL EXIT BANNER WITH 'DONE (✓)'
         // ════════════════════════════════════════════════════
-        if (isTatActive || activeTool != null) {
+        if (isWbSampling || isTatActive || activeTool != null) {
             Surface(
                 color = Color(0xE6141414),
                 shape = RoundedCornerShape(20.dp),
@@ -1398,12 +1403,11 @@ fun LoupeCanvas(
                     modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val toolLabel = if (isTatActive) {
-                        if (tatTargetName != null) "🎯 TAT: $tatTargetName" else "🎯 TAT: Select Color"
-                    } else if (activeTool == ActiveTool.BRUSH) {
-                        "🖌️ Brush (${brushSize.toInt()}dp)"
-                    } else {
-                        "Active Tool"
+                    val toolLabel = when {
+                        isWbSampling -> "WB Eyedropper • Tap Neutral Area"
+                        isTatActive -> if (tatTargetName != null) "🎯 TAT: $tatTargetName" else "🎯 TAT: Select Color"
+                        activeTool == ActiveTool.BRUSH -> "🖌️ Brush (${brushSize.toInt()}dp)"
+                        else -> "Active Tool"
                     }
 
                     Text(text = toolLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -1412,7 +1416,11 @@ fun LoupeCanvas(
                     IconButton(
                         onClick = {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            if (isTatActive) onTatDismiss() else onToolDismiss()
+                            when {
+                                isWbSampling -> onWbSamplingDismiss?.invoke()
+                                isTatActive -> onTatDismiss()
+                                else -> onToolDismiss()
+                            }
                         },
                         modifier = Modifier.size(28.dp)
                     ) {

@@ -538,7 +538,7 @@ fun AuthenticLensBlurPanel(
         }
 
         // Row 2: 6 Distinct Bokeh Shape Cards | Vertical Divider | Focus Button
-        val bokehShapes = listOf("Circle", "Bubble", "5-blade", "Ring", "Oval", "Cat eye")
+        val bokehShapes = listOf("Circle", "Bubble", "5-blade", "7-blade", "9-blade", "Ring", "Oval", "Cat eye")
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -859,18 +859,23 @@ private fun BokehShapeGlyph(
                 drawCircle(color = secondaryFill.copy(alpha = 0.28f), radius = smallR, center = smallCenter)
                 drawCircle(color = strokeColor, radius = smallR, center = smallCenter, style = Stroke(width = 1.2.dp.toPx()))
             }
-            "5-blade" -> {
-                fun pentagon(c: Offset, r: Float): Path = Path().apply {
-                    for (i in 0 until 5) {
-                        val a = (-PI / 2.0 + i * 2.0 * PI / 5.0).toFloat()
+            "5-blade", "7-blade", "9-blade" -> {
+                val sides = when (shapeName.lowercase()) {
+                    "7-blade" -> 7
+                    "9-blade" -> 9
+                    else -> 5
+                }
+                fun polygon(c: Offset, r: Float): Path = Path().apply {
+                    for (i in 0 until sides) {
+                        val a = (-PI / 2.0 + i * 2.0 * PI / sides).toFloat()
                         val x = c.x + r * cos(a)
                         val y = c.y + r * sin(a)
                         if (i == 0) moveTo(x, y) else lineTo(x, y)
                     }
                     close()
                 }
-                drawPath(pentagon(bigCenter, bigR), color = primaryFill)
-                drawPath(pentagon(smallCenter, smallR), color = secondaryFill)
+                drawPath(polygon(bigCenter, bigR), color = primaryFill)
+                drawPath(polygon(smallCenter, smallR), color = secondaryFill)
             }
             "ring" -> {
                 drawCircle(

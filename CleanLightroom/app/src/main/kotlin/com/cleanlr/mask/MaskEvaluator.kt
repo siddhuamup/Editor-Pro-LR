@@ -262,7 +262,14 @@ object MaskEvaluator {
                     sourceBitmap != null -> {
                         val subject = precomputedAiAlpha?.takeIf { it.size == width * height }
                             ?: LiteRTSegmentationHelper.segmentTarget(sourceBitmap, LiteRTSegmentationHelper.TargetClass.SUBJECT, width, height)
-                        AiVisionPipeline.classifyPersonPartFromMatte(sourceBitmap, subject, subMask.personPart, width, height)
+                        AiVisionPipeline.classifyPersonPartFromMatte(
+                            sourceBitmap,
+                            subject,
+                            subMask.personPart,
+                            width,
+                            height,
+                            personIndex = subMask.personIndex
+                        )
                     }
                     else -> {
                         val partLower = subMask.personPart.trim().lowercase()

@@ -1,5 +1,6 @@
 package com.cleanlr.ai
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.cleanlr.engine.GenerativeExpandEngine
@@ -30,6 +31,20 @@ object AiVisionPipeline {
     private val skyFloatCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
     private val personPartCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
     private val objectFloatCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
+    private val detectedPersonsCache = java.util.concurrent.ConcurrentHashMap<String, List<DetectedPersonRegion>>()
+
+    data class DetectedPersonRegion(
+        val index: Int,
+        val leftNorm: Float,
+        val topNorm: Float,
+        val rightNorm: Float,
+        val bottomNorm: Float,
+        val faceLeftNorm: Float,
+        val faceTopNorm: Float,
+        val faceRightNorm: Float,
+        val faceBottomNorm: Float,
+        val confidence: Float
+    )
 
     private fun bitmapSignature(bmp: Bitmap): String = "${bmp.width}x${bmp.height}_${bmp.hashCode()}"
 
@@ -215,28 +230,20 @@ object AiVisionPipeline {
             workBmp.getPixels(workPixels, 0, w, 0, 0, w, h)
             if (workBmp !== bitmap) workBmp.recycle()
 
+            val sourceForBiRefNet = downscaleForConstrainedBiRefNet(bitmap, modelManager.context)
             baseSubject = OnnxSessionManager.runSequential(
                 modelId = ModelRegistry.ID_BIREFNET_LITE,
                 source = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE),
                 context = modelManager.context
             ) { session ->
-                if (session != null) {
-                    val brSz = 1024
-                    val (tensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, brSz, brSz)
-                    val inName = session.inputNames.firstOrNull() ?: "input_image"
-                    val outTensor = session.runTensorWithShape(
-                        floatInputs = mapOf(inName to Pair(tensor, longArrayOf(1, 3, brSz.toLong(), brSz.toLong())))
-                    )
-                    val outH = outTensor?.shape?.getOrNull(outTensor.shape.size - 2)?.toInt() ?: brSz
-                    val outW = outTensor?.shape?.lastOrNull()?.toInt() ?: brSz
-                    val data = outTensor?.data
-                    if (data != null && data.size >= outW * outH) {
-                        val fullAlpha = FloatArray(outW * outH) { sigmoid(data[it]) }
-                        return@runSequential unpadAndBilinearUpscale(fullAlpha, outW, outH, lb, targetW, targetH)
+                runBiRefNetInference(session, sourceForBiRefNet, targetW, targetH)
+                    ?: run {
+                        val fb = computeContinuousAlphaMatteFallback(workPixels, w, h)
+                        resampleFloatGridBilinear(fb, w, h, targetW, targetH)
                     }
-                }
-                val fb = computeContinuousAlphaMatteFallback(workPixels, w, h)
-                resampleFloatGridBilinear(fb, w, h, targetW, targetH)
+            }
+            if (sourceForBiRefNet !== bitmap && !sourceForBiRefNet.isRecycled) {
+                sourceForBiRefNet.recycle()
             }
 
             if (subjectFloatCache.size > 4) subjectFloatCache.clear()
@@ -411,6 +418,89 @@ object AiVisionPipeline {
     }
 
     /**
+     * Offline multi-person face & upper-body region detector powered by [android.media.FaceDetector].
+     * Sorted deterministically left-to-right so `Person 1`, `Person 2`, etc. indices remain stable
+     * between UI thumbnail cards, per-person Select People masking, and Library People clustering.
+     */
+    fun detectPersonRegions(bitmap: Bitmap): List<DetectedPersonRegion> {
+        if (bitmap.width < 8 || bitmap.height < 8) return emptyList()
+        val sig = bitmapSignature(bitmap)
+        detectedPersonsCache[sig]?.let { return it }
+
+        val maxDim = 512f
+        val scale = min(1f, maxDim / max(bitmap.width, bitmap.height).coerceAtLeast(1))
+        val fdW = ((bitmap.width * scale).roundToInt() and 1.inv()).coerceAtLeast(2)
+        val fdH = ((bitmap.height * scale).roundToInt() and 1.inv()).coerceAtLeast(2)
+
+        val regions = mutableListOf<DetectedPersonRegion>()
+        runCatching {
+            val rgb565 = Bitmap.createBitmap(fdW, fdH, Bitmap.Config.RGB_565)
+            val canvas = android.graphics.Canvas(rgb565)
+            canvas.drawBitmap(
+                bitmap,
+                android.graphics.Rect(0, 0, bitmap.width, bitmap.height),
+                android.graphics.Rect(0, 0, fdW, fdH),
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+            )
+            val detector = android.media.FaceDetector(fdW, fdH, 8)
+            val found = arrayOfNulls<android.media.FaceDetector.Face>(8)
+            val count = detector.findFaces(rgb565, found)
+            rgb565.recycle()
+
+            val midPt = android.graphics.PointF()
+            data class RawFace(
+                val cx: Float,
+                val cy: Float,
+                val rx: Float,
+                val ry: Float,
+                val conf: Float
+            )
+            val rawFaces = mutableListOf<RawFace>()
+            for (fi in 0 until count) {
+                val f = found[fi] ?: continue
+                val conf = f.confidence()
+                if (conf < 0.26f) continue
+                f.getMidPoint(midPt)
+                val eyeDist = f.eyesDistance().coerceIn(6f, fdW * 0.45f)
+                val rx = (eyeDist * 1.15f).coerceIn(fdW * 0.035f, fdW * 0.40f)
+                val ry = (eyeDist * 1.48f).coerceIn(fdH * 0.045f, fdH * 0.45f)
+                val fCx = midPt.x.coerceIn(0f, (fdW - 1).toFloat())
+                val fCy = (midPt.y + ry * 0.22f).coerceIn(0f, (fdH - 1).toFloat())
+                rawFaces.add(RawFace(fCx, fCy, rx, ry, conf))
+            }
+            rawFaces.sortBy { it.cx }
+            rawFaces.forEachIndexed { idx, rf ->
+                val fL = ((rf.cx - rf.rx * 1.35f) / fdW).coerceIn(0f, 1f)
+                val fT = ((rf.cy - rf.ry * 1.35f) / fdH).coerceIn(0f, 1f)
+                val fR = ((rf.cx + rf.rx * 1.35f) / fdW).coerceIn(0f, 1f)
+                val fB = ((rf.cy + rf.ry * 1.35f) / fdH).coerceIn(0f, 1f)
+
+                val pL = ((rf.cx - rf.rx * 2.5f) / fdW).coerceIn(0f, 1f)
+                val pT = ((rf.cy - rf.ry * 1.5f) / fdH).coerceIn(0f, 1f)
+                val pR = ((rf.cx + rf.rx * 2.5f) / fdW).coerceIn(0f, 1f)
+                val pB = ((rf.cy + rf.ry * 5.4f) / fdH).coerceIn(0f, 1f)
+                regions.add(
+                    DetectedPersonRegion(
+                        index = idx,
+                        leftNorm = pL,
+                        topNorm = pT,
+                        rightNorm = pR,
+                        bottomNorm = pB,
+                        faceLeftNorm = fL,
+                        faceTopNorm = fT,
+                        faceRightNorm = fR,
+                        faceBottomNorm = fB,
+                        confidence = rf.conf
+                    )
+                )
+            }
+        }
+        if (detectedPersonsCache.size > 32) detectedPersonsCache.clear()
+        detectedPersonsCache[sig] = regions
+        return regions
+    }
+
+    /**
      * Cached Semantic Person Part Segmentation supporting:
      * "Entire Person", "Face Skin", "Body Skin", "Eyebrows", "Eye Sclera",
      * "Iris & Pupil", "Lips", "Teeth", "Hair", "Facial Hair", "Clothes".
@@ -420,22 +510,23 @@ object AiVisionPipeline {
         modelManager: ModelManager,
         part: String,
         targetWidth: Int = 512,
-        targetHeight: Int = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * 512f).roundToInt().coerceIn(64, 512)
+        targetHeight: Int = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * 512f).roundToInt().coerceIn(64, 512),
+        personIndex: Int? = null
     ): FloatArray? {
         if (targetWidth <= 0 || targetHeight <= 0 || bitmap.width <= 0 || bitmap.height <= 0) return null
         val sig = bitmapSignature(bitmap)
         val normPart = part.trim().lowercase()
-        val key = "${sig}_$normPart"
+        val key = "${sig}_${normPart}_${personIndex ?: -1}"
         personPartCache[key]?.let { (pw, cached) ->
             val ph = cached.size / pw.coerceAtLeast(1)
             return if (pw == targetWidth && ph == targetHeight) cached else resampleFloatGridBilinear(cached, pw, ph, targetWidth, targetHeight)
         }
 
         val subjectAlpha = segmentSubjectAlpha(bitmap, modelManager, targetWidth, targetHeight)
-        val result = if (normPart == "entire person" || normPart == "person" || normPart == "all") {
+        val result = if ((normPart == "entire person" || normPart == "person" || normPart == "all") && personIndex == null) {
             subjectAlpha.copyOf()
         } else {
-            classifyPersonPartFromMatte(bitmap, subjectAlpha, part, targetWidth, targetHeight)
+            classifyPersonPartFromMatte(bitmap, subjectAlpha, part, targetWidth, targetHeight, personIndex = personIndex)
         }
 
         if (personPartCache.size > 24) personPartCache.clear()
@@ -508,12 +599,14 @@ object AiVisionPipeline {
         subjectAlpha: FloatArray,
         part: String,
         width: Int,
-        height: Int
+        height: Int,
+        personIndex: Int? = null
     ): FloatArray {
         val total = width * height
         if (total <= 0 || subjectAlpha.size != total) return FloatArray(total.coerceAtLeast(0))
         val normPart = part.trim().lowercase()
-        if (normPart == "entire person" || normPart == "person" || normPart == "all") {
+        val isEntirePerson = normPart == "entire person" || normPart == "person" || normPart == "all"
+        if (isEntirePerson && personIndex == null) {
             return subjectAlpha.copyOf()
         }
 
@@ -706,7 +799,8 @@ object AiVisionPipeline {
             }
         }
 
-        // Compute baseline skin luma & redness per detected face anchor
+        // Compute baseline skin luma & redness per detected face anchor, sorted left-to-right
+        rawAnchors.sortBy { it.cx }
         val anchors = rawAnchors.map { a ->
             var faceLumaSum = 0f; var faceCrCbSum = 0f; var faceSamples = 0
             val yStart = (a.cy - a.ry * 1.1f).toInt().coerceIn(0, height - 1)
@@ -733,6 +827,28 @@ object AiVisionPipeline {
             )
         }
 
+        if (personIndex != null && personIndex !in anchors.indices) {
+            return FloatArray(total)
+        }
+        val activeAnchors = if (personIndex != null) listOf(anchors[personIndex]) else anchors
+
+        fun personRegionGate(px: Int, py: Int, target: PersonFaceAnchor): Float {
+            if (anchors.size <= 1) return 1f
+            fun bodyDist(a: PersonFaceAnchor): Float {
+                val dx = (px - a.cx) / (a.rx * 2.1f).coerceAtLeast(4f)
+                val dy = ((py - (a.cy + a.ry * 1.6f)) * 0.45f) / (a.ry * 3.2f).coerceAtLeast(4f)
+                return hypot(dx, dy)
+            }
+            val dTarget = bodyDist(target)
+            var minOther = Float.MAX_VALUE
+            for (other in anchors) {
+                if (other === target) continue
+                val d = bodyDist(other)
+                if (d < minOther) minOther = d
+            }
+            return smoothStep(-0.18f, 0.22f, minOther - dTarget)
+        }
+
         val rawOut = FloatArray(total)
         for (y in 0 until height) {
             val row = y * width
@@ -746,7 +862,14 @@ object AiVisionPipeline {
                 val sp = skinProb[idx]
 
                 var bestScore = 0f
-                for (a in anchors) {
+                for (a in activeAnchors) {
+                    val pGate = if (personIndex != null) personRegionGate(x, y, a) else 1f
+                    if (pGate <= 0.01f) continue
+                    if (isEntirePerson) {
+                        val sEntire = subj * pGate
+                        if (sEntire > bestScore) bestScore = sEntire
+                        continue
+                    }
                     val fx = (x - a.cx) / a.rx
                     val fy = (y - a.cy) / a.ry
                     val absFx = abs(fx)
@@ -803,7 +926,7 @@ object AiVisionPipeline {
                         "body skin" -> {
                             val outsideFace = smoothStep(0.88f, 1.20f, faceEllipseDist)
                             val lowerOrNeck = smoothStep(0.70f, 1.05f, fy).coerceAtLeast(outsideFace)
-                            subj * sp * lowerOrNeck
+                            subj * sp * lowerOrNeck * pGate
                         }
                         "eyebrows" -> {
                             val darkHair = 1f - smoothStep(a.baseFaceLuma * 0.55f, a.baseFaceLuma * 0.88f, lum)
@@ -854,7 +977,7 @@ object AiVisionPipeline {
                         "clothes", "clothing" -> {
                             val torsoGate = smoothStep(0.65f, 1.15f, fy).coerceAtLeast(smoothStep(1.25f, 1.65f, absFx))
                             val nonSkin = 1f - smoothStep(0.32f, 0.62f, sp)
-                            subj * torsoGate * nonSkin
+                            subj * torsoGate * nonSkin * pGate
                         }
                         else -> subj
                     }
@@ -1227,31 +1350,25 @@ object AiVisionPipeline {
         val workPixels = IntArray(w * h)
         workBmp.getPixels(workPixels, 0, w, 0, 0, w, h)
 
-        // ─── STEP 1: BiRefNet-Lite FP16 (1024x1024 Aspect-Preserving Letterbox Hair Alpha Matte) ───
+        // ─── STEP 1: BiRefNet-Lite FP16 (Aspect-Preserving Letterbox Hair Alpha Matte) ───
         onProgress?.invoke("Stage 1/4: BiRefNet-Lite FP16 Hair Alpha Matting...")
+        val sourceForBiRefNet = downscaleForConstrainedBiRefNet(bitmap, modelManager.context)
         val alphaFloat: FloatArray = OnnxSessionManager.runSequential(
             modelId = ModelRegistry.ID_BIREFNET_LITE,
             source = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE),
             context = modelManager.context,
             onStageLog = onProgress
         ) { session ->
-            if (session != null) {
-                val brSz = 1024
-                val (tensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, brSz, brSz)
-                val inName = session.inputNames.firstOrNull() ?: "input_image"
-                val outTensor = session.runTensorWithShape(
-                    floatInputs = mapOf(inName to Pair(tensor, longArrayOf(1, 3, brSz.toLong(), brSz.toLong())))
-                )
-                val data = outTensor?.data
-                val outH = outTensor?.shape?.getOrNull(outTensor.shape.size - 2)?.toInt() ?: brSz
-                val outW = outTensor?.shape?.lastOrNull()?.toInt() ?: brSz
-                if (data != null && data.size >= outW * outH) {
-                    usedNative.add(ModelRegistry.ID_BIREFNET_LITE)
-                    val fullAlpha = FloatArray(outW * outH) { sigmoid(data[it]) }
-                    return@runSequential unpadAndBilinearUpscale(fullAlpha, outW, outH, lb, w, h)
-                }
+            val nativeAlpha = runBiRefNetInference(session, sourceForBiRefNet, w, h)
+            if (nativeAlpha != null) {
+                usedNative.add(ModelRegistry.ID_BIREFNET_LITE)
+                nativeAlpha
+            } else {
+                computeContinuousAlphaMatteFallback(workPixels, w, h)
             }
-            computeContinuousAlphaMatteFallback(workPixels, w, h)
+        }
+        if (sourceForBiRefNet !== bitmap && !sourceForBiRefNet.isRecycled) {
+            sourceForBiRefNet.recycle()
         }
 
         // ─── STEP 2: Depth Anything V2 Small FP16 (Aspect-Preserving Letterbox 16-bit Depth) ───
@@ -2424,66 +2541,45 @@ object AiVisionPipeline {
         return (u * 2f) - 1f
     }
 
-    private fun computeContinuousAlphaMatteFallback(pixels: IntArray, w: Int, h: Int): FloatArray {
-        var bgR = 0f; var bgG = 0f; var bgB = 0f; var bgN = 0
-        for (x in 0 until w) {
-            for (y in intArrayOf(0, 1, h - 2, h - 1)) {
-                val p = pixels[y * w + x]
-                bgR += Color.red(p); bgG += Color.green(p); bgB += Color.blue(p); bgN++
-            }
-        }
-        bgR /= bgN.coerceAtLeast(1); bgG /= bgN.coerceAtLeast(1); bgB /= bgN.coerceAtLeast(1)
-
-        val alpha = FloatArray(w * h)
-        for (y in 0 until h) {
-            val ny = (y.toFloat() / h) - 0.48f
-            for (x in 0 until w) {
-                val nx = (x.toFloat() / w) - 0.50f
-                val idx = y * w + x
-                val p = pixels[idx]
-                val colorDist = sqrt(
-                    (Color.red(p) - bgR).pow(2) + (Color.green(p) - bgG).pow(2) + (Color.blue(p) - bgB).pow(2)
-                ) / 220f
-                val radial = hypot(nx * 1.45f, ny * 1.15f)
-                val spatialPrior = (1f - ((radial - 0.22f) / 0.34f)).coerceIn(0f, 1f)
-                val softMatte = (spatialPrior * 0.72f + colorDist.coerceIn(0f, 1f) * spatialPrior * 0.55f).coerceIn(0f, 1f)
-                alpha[idx] = softMatte * softMatte * (3f - 2f * softMatte)
-            }
-        }
-        return alpha
+    private fun downscaleForConstrainedBiRefNet(bitmap: Bitmap, context: Context?): Bitmap {
+        val am = context?.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val mi = am?.let { android.app.ActivityManager.MemoryInfo().also(it::getMemoryInfo) }
+        val totalMb = (mi?.totalMem ?: 0L) / (1024L * 1024L)
+        val maxSide = if (totalMb in 1L..4_200L) 768 else 1024
+        val curMax = max(bitmap.width, bitmap.height)
+        if (curMax <= maxSide) return bitmap
+        val s = maxSide.toFloat() / curMax.coerceAtLeast(1)
+        val nw = (bitmap.width * s).roundToInt().coerceAtLeast(64)
+        val nh = (bitmap.height * s).roundToInt().coerceAtLeast(64)
+        return Bitmap.createScaledBitmap(bitmap, nw, nh, true)
     }
 
-    private fun computeGroundPlaneAwareDepthFallback(pixels: IntArray, alpha: FloatArray, w: Int, h: Int): FloatArray {
-        var feetRow = (h * 0.78f).toInt()
-        for (y in h - 1 downTo h / 3) {
-            var subjCount = 0
-            for (x in w / 5 until (w * 4) / 5) {
-                if (alpha[y * w + x] > 0.5f) subjCount++
-            }
-            if (subjCount > w / 12) {
-                feetRow = y
-                break
-            }
-        }
-
-        val subjectDepth = 0.42f
-        val depth = FloatArray(w * h)
-        for (y in 0 until h) {
-            val groundZ = if (y >= feetRow) {
-                val t = ((y - feetRow).toFloat() / max(1, h - feetRow)).coerceIn(0f, 1f)
-                subjectDepth - t * 0.16f
-            } else {
-                val t = ((feetRow - y).toFloat() / max(1, feetRow)).coerceIn(0f, 1f)
-                subjectDepth + t.pow(1.15f) * 0.53f
-            }
-            for (x in 0 until w) {
-                val idx = y * w + x
-                val a = alpha[idx]
-                depth[idx] = (groundZ * (1f - a) + subjectDepth * a).coerceIn(0.05f, 1.0f)
-            }
-        }
-        return depth
+    private fun runBiRefNetInference(
+        session: InferenceSessionHandle?,
+        bitmap: Bitmap,
+        targetW: Int,
+        targetH: Int
+    ): FloatArray? {
+        if (session == null) return null
+        val brSz = 1024 // birefnet_lite_fp16.onnx expects static [1, 3, 1024, 1024]
+        val (tensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, brSz, brSz)
+        val inName = session.inputNames.firstOrNull() ?: "input_image"
+        val outTensor = session.runTensorWithShape(
+            floatInputs = mapOf(inName to Pair(tensor, longArrayOf(1, 3, brSz.toLong(), brSz.toLong())))
+        )
+        val outH = outTensor?.shape?.getOrNull(outTensor.shape.size - 2)?.toInt() ?: brSz
+        val outW = outTensor?.shape?.lastOrNull()?.toInt() ?: brSz
+        val data = outTensor?.data ?: return null
+        if (data.size < outW * outH) return null
+        val fullAlpha = FloatArray(outW * outH) { sigmoid(data[it]) }
+        return unpadAndBilinearUpscale(fullAlpha, outW, outH, lb, targetW, targetH)
     }
+
+    private fun computeContinuousAlphaMatteFallback(pixels: IntArray, w: Int, h: Int): FloatArray =
+        com.cleanlr.mask.SaliencyMattingFallback.computeSubjectSaliencyMatte(pixels, w, h)
+
+    private fun computeGroundPlaneAwareDepthFallback(pixels: IntArray, alpha: FloatArray, w: Int, h: Int): FloatArray =
+        com.cleanlr.mask.SaliencyMattingFallback.computeEdgeAwareDepthMap(pixels, alpha, w, h)
 
     private fun sampleSubjectFocalDepth(alpha: FloatArray, depth: FloatArray, w: Int, h: Int): Float {
         var sum = 0.0

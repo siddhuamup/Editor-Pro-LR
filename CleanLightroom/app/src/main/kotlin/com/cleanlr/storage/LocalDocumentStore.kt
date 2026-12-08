@@ -39,6 +39,31 @@ data class VirtualCopyRecord(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Serializable
+data class TrashEntry(
+    val id: String = UUID.randomUUID().toString(),
+    val uriString: String,
+    val fileName: String = "",
+    val virtualCopyId: String? = null,
+    val virtualCopyName: String? = null,
+    val virtualCopyRecipeKey: String? = null,
+    val deletedAtMs: Long = System.currentTimeMillis(),
+    val expiresAtMs: Long = deletedAtMs + TRASH_RETENTION_MS
+) {
+    fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean = nowMs >= expiresAtMs
+
+    fun daysRemaining(nowMs: Long = System.currentTimeMillis()): Int {
+        val remMs = (expiresAtMs - nowMs).coerceAtLeast(0L)
+        return ((remMs + DAY_MS - 1L) / DAY_MS).toInt()
+    }
+
+    companion object {
+        const val DAY_MS = 24L * 3600L * 1000L
+        const val TRASH_RETENTION_DAYS = 60
+        const val TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * DAY_MS
+    }
+}
+
 /**
  * Task T7: Tier 2 Local Document Store
  *
@@ -72,6 +97,9 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
     private val inMemoryFolders = CopyOnWriteArrayList<LibraryFolder>()
     private val inMemoryAlbums = CopyOnWriteArrayList<LibraryAlbum>()
     private val inMemoryVirtualCopies = CopyOnWriteArrayList<VirtualCopyRecord>()
+    private val inMemoryTrashEntries = CopyOnWriteArrayList<TrashEntry>()
+    private val inMemoryAssetMeta = ConcurrentHashMap<String, Pair<Int, String>>()
+    private val inMemoryColorLabels = ConcurrentHashMap<String, String>()
 
     fun setActiveCopyRecipeKey(baseAssetKey: String, copyRecipeKey: String?) {
         if (copyRecipeKey == null) {
@@ -441,24 +469,105 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
     }
 
     fun saveAssetMeta(assetKey: String, rating: Int, flagName: String) {
+        val clampedRating = rating.coerceIn(0, 5)
+        inMemoryAssetMeta[assetKey] = clampedRating to flagName
         context?.let { ctx ->
             try {
                 val prefs = ctx.getSharedPreferences("cleanlr_asset_meta", android.content.Context.MODE_PRIVATE)
-                prefs.edit().putString(assetKey, "$rating|$flagName").apply()
+                prefs.edit().putString(assetKey, "$clampedRating|$flagName").apply()
             } catch (_: Exception) {}
         }
     }
 
     fun loadAssetMeta(assetKey: String): Pair<Int, String> {
-        val ctx = context ?: return 0 to "NONE"
+        val ctx = context ?: return inMemoryAssetMeta[assetKey] ?: (0 to "NONE")
         return try {
             val prefs = ctx.getSharedPreferences("cleanlr_asset_meta", android.content.Context.MODE_PRIVATE)
-            val raw = prefs.getString(assetKey, null) ?: return 0 to "NONE"
+            val raw = prefs.getString(assetKey, null) ?: return inMemoryAssetMeta[assetKey] ?: (0 to "NONE")
             val parts = raw.split('|')
-            val rating = parts.getOrNull(0)?.toIntOrNull() ?: 0
+            val rating = (parts.getOrNull(0)?.toIntOrNull() ?: 0).coerceIn(0, 5)
             val flag = parts.getOrNull(1) ?: "NONE"
-            rating to flag
-        } catch (_: Exception) { 0 to "NONE" }
+            (rating to flag).also { inMemoryAssetMeta[assetKey] = it }
+        } catch (_: Exception) { inMemoryAssetMeta[assetKey] ?: (0 to "NONE") }
+    }
+
+    /**
+     * Persists a per-photo color label (e.g., NONE, RED, YELLOW, GREEN, BLUE, PURPLE).
+     */
+    fun saveAssetColorLabel(assetKey: String, colorLabelName: String) {
+        inMemoryColorLabels[assetKey] = colorLabelName
+        context?.let { ctx ->
+            try {
+                val prefs = ctx.getSharedPreferences("cleanlr_asset_color_labels", android.content.Context.MODE_PRIVATE)
+                prefs.edit().putString(assetKey, colorLabelName).apply()
+            } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * Loads the persisted per-photo color label name (defaults to "NONE").
+     */
+    fun loadAssetColorLabel(assetKey: String): String {
+        val ctx = context ?: return inMemoryColorLabels[assetKey] ?: "NONE"
+        return try {
+            val prefs = ctx.getSharedPreferences("cleanlr_asset_color_labels", android.content.Context.MODE_PRIVATE)
+            (prefs.getString(assetKey, null) ?: inMemoryColorLabels[assetKey] ?: "NONE")
+                .also { inMemoryColorLabels[assetKey] = it }
+        } catch (_: Exception) {
+            inMemoryColorLabels[assetKey] ?: "NONE"
+        }
+    }
+
+    data class CatalogStatsSummary(
+        val recipeCount: Int,
+        val albumCount: Int,
+        val virtualCopyCount: Int,
+        val ratedCount: Int,
+        val pickedCount: Int,
+        val rejectedCount: Int,
+        val colorLabeledCount: Int,
+        val diskCacheBytes: Long
+    )
+
+    /**
+     * Computes live local catalog & cache statistics across recipes, albums, flags, ratings, and virtual copies.
+     */
+    fun getCatalogStats(): CatalogStatsSummary {
+        val ctx = context
+        val recipeFilesCount = if (ctx != null) {
+            java.io.File(ctx.filesDir, "recipes").listFiles()?.count { it.isFile && it.extension == "json" } ?: 0
+        } else {
+            storage.size
+        }
+        val metaEntries: Map<String, Pair<Int, String>> = if (ctx != null) {
+            runCatching {
+                val prefs = ctx.getSharedPreferences("cleanlr_asset_meta", android.content.Context.MODE_PRIVATE)
+                prefs.all.mapNotNull { (k, v) ->
+                    val parts = (v as? String)?.split('|') ?: return@mapNotNull null
+                    k to ((parts.getOrNull(0)?.toIntOrNull() ?: 0) to (parts.getOrNull(1) ?: "NONE"))
+                }.toMap()
+            }.getOrDefault(inMemoryAssetMeta)
+        } else {
+            inMemoryAssetMeta
+        }
+        val labelCount = if (ctx != null) {
+            runCatching {
+                val prefs = ctx.getSharedPreferences("cleanlr_asset_color_labels", android.content.Context.MODE_PRIVATE)
+                prefs.all.values.count { (it as? String)?.equals("NONE", ignoreCase = true) == false }
+            }.getOrDefault(0)
+        } else {
+            inMemoryColorLabels.values.count { !it.equals("NONE", ignoreCase = true) }
+        }
+        return CatalogStatsSummary(
+            recipeCount = recipeFilesCount,
+            albumCount = loadAlbums().size,
+            virtualCopyCount = loadVirtualCopies().size,
+            ratedCount = metaEntries.values.count { it.first > 0 },
+            pickedCount = metaEntries.values.count { it.second == "PICK" },
+            rejectedCount = metaEntries.values.count { it.second == "REJECT" },
+            colorLabeledCount = labelCount,
+            diskCacheBytes = getDiskCacheSizeBytes()
+        )
     }
 
     fun getDiskCacheSizeBytes(): Long {
@@ -508,6 +617,149 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         return storage.containsKey(targetKey)
     }
 
+    fun loadTrashEntries(nowMs: Long = System.currentTimeMillis()): List<TrashEntry> {
+        val raw: List<TrashEntry> = context?.let { ctx ->
+            try {
+                val file = java.io.File(ctx.filesDir, "catalog/trash_entries.json")
+                if (file.exists()) json.decodeFromString<List<TrashEntry>>(file.readText())
+                else emptyList()
+            } catch (_: Exception) {
+                inMemoryTrashEntries.toList()
+            }
+        } ?: inMemoryTrashEntries.toList()
+
+        val active = mutableListOf<TrashEntry>()
+        val expired = mutableListOf<TrashEntry>()
+        for (entry in raw) {
+            if (entry.isExpired(nowMs)) expired.add(entry) else active.add(entry)
+        }
+        if (expired.isNotEmpty()) {
+            expired.forEach { exp ->
+                exp.virtualCopyRecipeKey?.let { deleteRecipe(it) }
+            }
+            saveTrashEntries(active)
+        } else if (context != null) {
+            inMemoryTrashEntries.clear()
+            inMemoryTrashEntries.addAll(active)
+        }
+        return active.sortedByDescending { it.deletedAtMs }
+    }
+
+    private fun saveTrashEntries(entries: List<TrashEntry>) {
+        inMemoryTrashEntries.clear()
+        inMemoryTrashEntries.addAll(entries)
+        context?.let { ctx ->
+            try {
+                val dir = java.io.File(ctx.filesDir, "catalog").apply { mkdirs() }
+                java.io.File(dir, "trash_entries.json").writeText(json.encodeToString(entries))
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun trashedAssetUriSet(nowMs: Long = System.currentTimeMillis()): Set<String> {
+        return loadTrashEntries(nowMs)
+            .filter { it.virtualCopyId == null }
+            .mapTo(HashSet()) { it.uriString }
+    }
+
+    fun softDeleteToTrash(
+        uriStrings: Collection<String>,
+        fileNamesByUri: Map<String, String> = emptyMap(),
+        nowMs: Long = System.currentTimeMillis()
+    ): List<TrashEntry> {
+        val cleanUris = uriStrings.distinct().filter { it.isNotBlank() }
+        if (cleanUris.isEmpty()) return emptyList()
+        val existing = loadTrashEntries(nowMs).toMutableList()
+        val added = mutableListOf<TrashEntry>()
+        for (uri in cleanUris) {
+            val alreadyIdx = existing.indexOfFirst { it.virtualCopyId == null && it.uriString == uri }
+            val entry = TrashEntry(
+                uriString = uri,
+                fileName = fileNamesByUri[uri].orEmpty(),
+                deletedAtMs = nowMs,
+                expiresAtMs = nowMs + TrashEntry.TRASH_RETENTION_MS
+            )
+            if (alreadyIdx >= 0) {
+                existing[alreadyIdx] = entry
+            } else {
+                existing.add(entry)
+            }
+            added.add(entry)
+        }
+        saveTrashEntries(existing)
+        return added
+    }
+
+    fun softDeleteVirtualCopiesToTrash(
+        copies: Collection<VirtualCopyRecord>,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<TrashEntry> {
+        if (copies.isEmpty()) return emptyList()
+        val copyIds = copies.mapTo(HashSet()) { it.id }
+        val activeCopies = loadVirtualCopies()
+        saveVirtualCopies(activeCopies.filterNot { it.id in copyIds })
+
+        val existing = loadTrashEntries(nowMs).toMutableList()
+        val added = copies.map { vc ->
+            TrashEntry(
+                uriString = vc.sourceUriString,
+                fileName = vc.copyName,
+                virtualCopyId = vc.id,
+                virtualCopyName = vc.copyName,
+                virtualCopyRecipeKey = vc.recipeKey,
+                deletedAtMs = nowMs,
+                expiresAtMs = nowMs + TrashEntry.TRASH_RETENTION_MS
+            )
+        }
+        existing.removeAll { it.virtualCopyId != null && it.virtualCopyId in copyIds }
+        existing.addAll(added)
+        saveTrashEntries(existing)
+        return added
+    }
+
+    fun restoreFromTrash(entryIds: Collection<String>, nowMs: Long = System.currentTimeMillis()): List<TrashEntry> {
+        if (entryIds.isEmpty()) return emptyList()
+        val idSet = entryIds.toSet()
+        val existing = loadTrashEntries(nowMs)
+        val restored = existing.filter { it.id in idSet }
+        if (restored.isEmpty()) return emptyList()
+
+        val copiesToRestore = restored.mapNotNull { entry ->
+            val vcId = entry.virtualCopyId
+            val vcKey = entry.virtualCopyRecipeKey
+            if (vcId != null && vcKey != null) {
+                VirtualCopyRecord(
+                    id = vcId,
+                    sourceUriString = entry.uriString,
+                    copyName = entry.virtualCopyName ?: "Restored Copy",
+                    recipeKey = vcKey,
+                    createdAt = entry.deletedAtMs
+                )
+            } else null
+        }
+        if (copiesToRestore.isNotEmpty()) {
+            val currentCopies = loadVirtualCopies().toMutableList()
+            val existingIds = currentCopies.mapTo(HashSet()) { it.id }
+            copiesToRestore.forEach { if (it.id !in existingIds) currentCopies.add(it) }
+            saveVirtualCopies(currentCopies)
+        }
+        saveTrashEntries(existing.filterNot { it.id in idSet })
+        return restored
+    }
+
+    fun permanentlyDeleteFromTrash(entryIds: Collection<String>, nowMs: Long = System.currentTimeMillis()): List<TrashEntry> {
+        if (entryIds.isEmpty()) return emptyList()
+        val idSet = entryIds.toSet()
+        val existing = loadTrashEntries(nowMs)
+        val removed = existing.filter { it.id in idSet }
+        if (removed.isEmpty()) return emptyList()
+        removed.forEach { entry ->
+            entry.virtualCopyRecipeKey?.let { deleteRecipe(it) }
+        }
+        saveTrashEntries(existing.filterNot { it.id in idSet })
+        return removed
+    }
+
     fun getLastUpdated(assetId: String): Long? = timestampMap[resolveTargetRecipeKey(assetId)]
 
     fun getAllAssetIds(): List<String> = storage.keys().toList()
@@ -519,6 +771,9 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         inMemoryFolders.clear()
         inMemoryAlbums.clear()
         inMemoryVirtualCopies.clear()
+        inMemoryTrashEntries.clear()
+        inMemoryAssetMeta.clear()
+        inMemoryColorLabels.clear()
         context?.let { ctx ->
             try {
                 java.io.File(ctx.filesDir, "recipes").deleteRecursively()

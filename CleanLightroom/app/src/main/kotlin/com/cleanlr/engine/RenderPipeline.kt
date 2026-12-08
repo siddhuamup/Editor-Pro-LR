@@ -514,7 +514,9 @@ class RenderPipeline(private val context: Context) {
                 whites = activeRecipe.basic.whites,
                 blacks = activeRecipe.basic.blacks,
                 pingPong = pingPong,
-                vaoId = vaoFboId
+                vaoId = vaoFboId,
+                isHdrEnabled = activeRecipe.isHdrEnabled,
+                hdrLimitEv = activeRecipe.hdrLimitEv
             )
 
             // -----------------------------------------------------------------

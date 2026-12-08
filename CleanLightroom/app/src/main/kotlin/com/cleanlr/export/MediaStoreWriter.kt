@@ -649,4 +649,29 @@ object MediaStoreWriter {
         val intent = createShareIntent(imageUri, mimeType, chooserTitle)
         context.startActivity(intent)
     }
+
+    /**
+     * Launches the Android share sheet for one or more selected photo URIs.
+     */
+    fun launchShareMultiple(
+        context: Context,
+        imageUris: List<Uri>,
+        mimeType: String = "image/*",
+        chooserTitle: String = "Share Photos"
+    ) {
+        if (imageUris.isEmpty()) return
+        if (imageUris.size == 1) {
+            launchShare(context, imageUris.first(), if (mimeType == "image/*") "image/jpeg" else mimeType, chooserTitle)
+            return
+        }
+        val multiIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = mimeType
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(imageUris))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(multiIntent, chooserTitle).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    }
 }

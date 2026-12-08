@@ -249,6 +249,7 @@ class NextGenOpticalAiTest {
         assertEquals(4, StageOpticalLensBlur.bokehShapeToInt("9-blade"))
         assertEquals(5, StageOpticalLensBlur.bokehShapeToInt("Oval"))
         assertEquals(6, StageOpticalLensBlur.bokehShapeToInt("Cat eye"))
+        assertEquals(7, StageOpticalLensBlur.bokehShapeToInt("Ring"))
 
         val lanCfg = GenerativeAiConfig(
             backend = GenerativeAiBackend.LOCAL_LAN_BRIDGE,
@@ -291,5 +292,49 @@ class NextGenOpticalAiTest {
         val stampedPixel = cloned[50 * w + 25]
         assertEquals("Clone must transfer green channel cleanly", 255, (stampedPixel shr 8) and 0xFF)
         assertEquals("Clone must overwrite red channel at 100% opacity", 0, (stampedPixel shr 16) and 0xFF)
+    }
+
+    @Test
+    fun testOnnxSessionBudgetAllowsBiRefNetOnConstrainedDevicesAndBlocksSdTurbo() {
+        val biRefAllowedEmu = OnnxSessionManager.canScheduleOnBudget(
+            modelId = ModelRegistry.ID_BIREFNET_LITE,
+            sizeBytes = 110L * 1024L * 1024L,
+            availMb = 500L,
+            totalMb = 3_000L,
+            isLowMem = false,
+            isEmulator = true
+        )
+        assertTrue("BiRefNet must run on emulator with >= 420MB free RAM", biRefAllowedEmu.first)
+
+        val biRefBlockedTight = OnnxSessionManager.canScheduleOnBudget(
+            modelId = ModelRegistry.ID_BIREFNET_LITE,
+            sizeBytes = 110L * 1024L * 1024L,
+            availMb = 300L,
+            totalMb = 3_000L,
+            isLowMem = false,
+            isEmulator = false
+        )
+        assertFalse("BiRefNet must stay blocked below 420MB free RAM", biRefBlockedTight.first)
+
+        val sdBlocked4Gb = OnnxSessionManager.canScheduleOnBudget(
+            modelId = ModelRegistry.ID_SD_TURBO_INPAINT,
+            sizeBytes = 1_500L * 1024L * 1024L,
+            availMb = 1_400L,
+            totalMb = 3_800L,
+            isLowMem = false,
+            isEmulator = false
+        )
+        assertFalse("SD-Turbo (>=1100MB budget) must remain blocked on <=4.2GB constrained devices", sdBlocked4Gb.first)
+    }
+
+    @Test
+    fun testModelRegistryResolveUrlFromBasePreservesPlaceholders() {
+        assertTrue(ModelRegistry.ALL_MODELS.all { ModelRegistry.isPlaceholderUrl(it.downloadUrl) })
+        assertEquals(
+            "https://models.example.com/releases/birefnet_lite_fp16.onnx",
+            ModelRegistry.resolveUrlFromBase("https://models.example.com/releases/", "birefnet_lite_fp16.onnx")
+        )
+        assertEquals("", ModelRegistry.resolveUrlFromBase("TODO_MODEL_URL/host", "birefnet_lite_fp16.onnx"))
+        assertEquals("", ModelRegistry.resolveUrlFromBase("   ", "birefnet_lite_fp16.onnx"))
     }
 }

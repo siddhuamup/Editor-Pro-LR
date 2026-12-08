@@ -26,6 +26,7 @@ class StageOpticalLensBlur(private val context: Context) {
             "9-blade" -> 4
             "oval", "anamorphic" -> 5
             "cat eye", "cats-eye" -> 6
+            "ring" -> 7
             else -> 0 // Circle
         }
     }

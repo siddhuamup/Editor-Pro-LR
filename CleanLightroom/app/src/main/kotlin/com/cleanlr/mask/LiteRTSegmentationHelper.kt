@@ -40,17 +40,15 @@ object LiteRTSegmentationHelper {
                 segmentSkyWithPriors(sourceBitmap, outWidth, outHeight, depthMap = null, subjectAlpha = null)
             }
             TargetClass.SUBJECT -> {
-                for (y in 0 until outHeight) {
-                    val rowOffset = y * outWidth
-                    val normY = y.toFloat() / outHeight
-                    for (x in 0 until outWidth) {
-                        val normX = x.toFloat() / outWidth
-                        val distFromCenter = sqrt((normX - 0.5f).pow(2) + (normY - 0.55f).pow(2))
-                        val centerScore = (1.0f - distFromCenter * 1.6f).coerceIn(0.0f, 1.0f)
-                        outAlpha[rowOffset + x] = centerScore.pow(1.5f).coerceIn(0.0f, 1.0f)
-                    }
+                val scaled = if (srcW == outWidth && srcH == outHeight) {
+                    sourceBitmap
+                } else {
+                    Bitmap.createScaledBitmap(sourceBitmap, outWidth, outHeight, true)
                 }
-                outAlpha
+                val pixels = IntArray(outWidth * outHeight)
+                scaled.getPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight)
+                if (scaled !== sourceBitmap && !scaled.isRecycled) scaled.recycle()
+                SaliencyMattingFallback.computeSubjectSaliencyMatte(pixels, outWidth, outHeight)
             }
         }
     }

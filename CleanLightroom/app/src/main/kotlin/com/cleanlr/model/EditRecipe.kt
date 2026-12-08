@@ -43,6 +43,7 @@ data class EditRecipe(
     val assetId: String = "sample_image",
     val updatedAt: Long = System.currentTimeMillis(),
     val isHdrEnabled: Boolean = false,
+    val hdrLimitEv: Float = 1.0f,
     val basic: BasicAdjustments = BasicAdjustments(),
     val effects: EffectsAdjustments = EffectsAdjustments(),
     val detail: DetailAdjustments = DetailAdjustments(),
@@ -215,6 +216,10 @@ data class OpticsAdjustments(
     val vignetteAmount: Float = 0.0f,
     val defringePurpleAmount: Float = 0.0f,
     val defringeGreenAmount: Float = 0.0f,
+    val purpleHueMin: Float = 20.0f,
+    val purpleHueMax: Float = 70.0f,
+    val greenHueMin: Float = 20.0f,
+    val greenHueMax: Float = 70.0f,
     val lensMake: String = "Auto",
     val lensModel: String = "Default Lens Profile"
 )
@@ -523,7 +528,8 @@ sealed class SubMask {
         override val id: String,
         override val isInverted: Boolean = false,
         override val combineMode: MaskCombineMode = MaskCombineMode.ADD,
-        val personPart: String = "Entire Person"
+        val personPart: String = "Entire Person",
+        val personIndex: Int? = null
     ) : SubMask()
 
     @Serializable

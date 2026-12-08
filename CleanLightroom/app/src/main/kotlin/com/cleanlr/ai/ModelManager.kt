@@ -71,11 +71,29 @@ class ModelManager(internal val context: Context) {
         }
     }
 
+    fun getCustomBaseUrl(): String =
+        runCatching { prefs.getString("custom_base_url", null).orEmpty().trim() }.getOrDefault("")
+
+    fun setCustomBaseUrl(baseUrl: String) {
+        val clean = baseUrl.trim().trimEnd('/')
+        runCatching {
+            if (clean.isEmpty()) prefs.edit().remove("custom_base_url").apply()
+            else prefs.edit().putString("custom_base_url", clean).apply()
+        }
+        refreshAllStates()
+    }
+
     fun getEffectiveDownloadUrl(modelId: String): String {
         val custom = runCatching { prefs.getString("url_$modelId", null) }.getOrNull()
         if (!custom.isNullOrBlank()) return custom.trim()
-        return ModelRegistry.byId(modelId)?.downloadUrl.orEmpty()
+        val spec = ModelRegistry.byId(modelId) ?: return ""
+        val fromBase = ModelRegistry.resolveUrlFromBase(getCustomBaseUrl(), spec.fileName)
+        if (fromBase.isNotEmpty()) return fromBase
+        return spec.downloadUrl
     }
+
+    fun hasAnyRemoteDownloadUrlConfigured(): Boolean =
+        ModelRegistry.MOBILE_MODELS.any { !ModelRegistry.isPlaceholderUrl(getEffectiveDownloadUrl(it.id)) }
 
     fun setCustomDownloadUrl(modelId: String, url: String) {
         val trimmed = url.trim()
@@ -108,13 +126,18 @@ class ModelManager(internal val context: Context) {
     }
 
     private fun findLocalCachedFile(spec: ModelSpec): File? {
+        val publicDownloads = runCatching {
+            @Suppress("DEPRECATION")
+            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        }.getOrNull()
         val candidates = listOfNotNull(
             File(File(modelsRoot, spec.id), spec.fileName),
             File(modelsRoot, spec.fileName),
             File(File(legacyRoot, spec.id), spec.fileName),
             context.getExternalFilesDir(ModelRegistry.FILES_AI_MODELS_DIR)?.let { File(it, spec.fileName) },
             context.getExternalFilesDir(ModelRegistry.FILES_AI_MODELS_DIR)?.let { File(File(it, spec.id), spec.fileName) },
-            File("/sdcard/Download/cleanlr_ai_models", spec.fileName)
+            publicDownloads?.let { File(File(it, "cleanlr_ai_models"), spec.fileName) },
+            File(ModelRegistry.SIDELOAD_DEVICE_DIR, spec.fileName)
         )
         return candidates.firstOrNull { it.exists() && it.length() > 0L }
     }
@@ -307,7 +330,7 @@ class ModelManager(internal val context: Context) {
 
         val urlStr = getEffectiveDownloadUrl(modelId)
         if (ModelRegistry.isPlaceholderUrl(urlStr)) {
-            val err = "Download URL not configured (replace TODO_MODEL_URL for ${spec.fileName} or import locally)"
+            val err = "Remote URL not configured for ${spec.fileName}. Enter an HTTPS Base URL above or push models to ${ModelRegistry.SIDELOAD_DEVICE_DIR}/ (note: ${ModelRegistry.MISSING_SEGFORMER_NOTE})."
             updateState(modelId) { it.copy(status = ModelStatus.ERROR, errorMessage = err) }
             _downloadProgress.value = DownloadProgressState.Error(modelId, spec.displayName, err)
             return@withContext Result.failure(IllegalStateException(err))

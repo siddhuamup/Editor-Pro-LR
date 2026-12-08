@@ -444,6 +444,30 @@ object ProfileManager {
         )
     )
 
+    /**
+     * AI-assisted Adaptive Profiles surfaced in UI profile panels alongside the 70 base profiles.
+     */
+    val ADAPTIVE_AI_PROFILES: List<ProfileItem> = listOf(
+        ProfileItem(
+            id = "profile_adaptive_portrait",
+            name = "Adaptive: Portrait",
+            group = "Adaptive",
+            isMonochrome = false
+        ),
+        ProfileItem(
+            id = "profile_adaptive_subject",
+            name = "Adaptive: Subject",
+            group = "Adaptive",
+            isMonochrome = false
+        ),
+        ProfileItem(
+            id = "profile_adaptive_sky",
+            name = "Adaptive: Sky",
+            group = "Adaptive",
+            isMonochrome = false
+        )
+    )
+
     fun getProfilesByGroup(group: String): List<ProfileItem> {
         val target = if (group.equals("Adobe Raw", ignoreCase = true)) "Basic" else group
         return ALL_PROFILES.filter { it.group.equals(target, ignoreCase = true) }
@@ -454,7 +478,7 @@ object ProfileManager {
         customProfiles: List<ProfileItem>,
         favoriteIds: Set<String>
     ): List<ProfileItem> {
-        val combined = ALL_PROFILES + customProfiles
+        val combined = ALL_PROFILES + ADAPTIVE_AI_PROFILES + customProfiles
         return when {
             group.equals("Favorites", ignoreCase = true) ->
                 combined.filter { it.id in favoriteIds }
@@ -471,10 +495,10 @@ object ProfileManager {
         listOf("Favorites") + GROUPS + if (customProfiles.isNotEmpty()) listOf("Custom") else emptyList()
 
     fun findProfileByName(name: String): ProfileItem? =
-        ALL_PROFILES.find { it.name.equals(name, ignoreCase = true) }
+        (ALL_PROFILES + ADAPTIVE_AI_PROFILES).find { it.name.equals(name, ignoreCase = true) }
 
     fun findProfileByName(name: String, customProfiles: List<ProfileItem>): ProfileItem? =
-        (ALL_PROFILES + customProfiles).find { it.name.equals(name, ignoreCase = true) }
+        (ALL_PROFILES + ADAPTIVE_AI_PROFILES + customProfiles).find { it.name.equals(name, ignoreCase = true) }
 
     fun isProfileMonochrome(name: String): Boolean =
         findProfileByName(name)?.isMonochrome ?: name.contains("Monochrome", ignoreCase = true) || name.startsWith("B&W", ignoreCase = true)
@@ -572,6 +596,9 @@ object ProfileManager {
                 buildSatContrast4x5(0.92f, 1.0f, 0f, rScale = 1.06f, gScale = 1.02f, bScale = 0.92f, rOff = lift, gOff = lift + gShift, bOff = lift)
             }
             name.equals("Adaptive Color", true) -> buildSatContrast4x5(1.14f, 1.05f, -4f)
+            name.equals("Adaptive: Portrait", true) -> buildSatContrast4x5(1.02f, 1.04f, 2f, rScale = 1.04f, gScale = 1.01f, bScale = 0.96f, rOff = 5f, gOff = 2f, bOff = -2f)
+            name.equals("Adaptive: Subject", true) -> buildSatContrast4x5(1.18f, 1.10f, -6f)
+            name.equals("Adaptive: Sky", true) -> buildSatContrast4x5(1.22f, 1.08f, -4f, rScale = 0.97f, gScale = 1.02f, bScale = 1.12f, rOff = -2f, gOff = 0f, bOff = 8f)
             else -> buildSatContrast4x5(1.08f, 1.04f, 0f)
         }
         val isId = name.isBlank() || name.equals("Adobe Color", true)

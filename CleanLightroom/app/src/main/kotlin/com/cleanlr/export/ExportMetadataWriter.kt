@@ -287,6 +287,12 @@ object ExportMetadataWriter {
             target.setAttribute(ExifInterface.TAG_XMP, xmpPacket.ifBlank { null })
         } catch (_: Exception) {
         }
+        if (config.includeContentCredentials && target.getAttribute(ExifInterface.TAG_COPYRIGHT).isNullOrBlank()) {
+            target.setAttribute(
+                ExifInterface.TAG_COPYRIGHT,
+                config.customCopyright.ifBlank { "Content Credentials (CleanLightroom 1.0)" }
+            )
+        }
     }
 
     /**
@@ -350,7 +356,7 @@ object ExportMetadataWriter {
 
         val withNamespaces = baseXmp.replace(
             "xmlns:crs=\"http://ns.adobe.com/camera-raw-settings/1.0/\"",
-            "xmlns:crs=\"http://ns.adobe.com/camera-raw-settings/1.0/\"\n          xmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n          xmlns:Iptc4xmpExt=\"http://iptc.org/std/Iptc4xmpExt/2008-02-29/\""
+            "xmlns:crs=\"http://ns.adobe.com/camera-raw-settings/1.0/\"\n          xmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n          xmlns:Iptc4xmpExt=\"http://iptc.org/std/Iptc4xmpExt/2008-02-29/\"\n          xmlns:c2pa=\"http://c2pa.org/ns/\""
         )
         return withNamespaces.replace(
             "</rdf:Description>",
@@ -397,6 +403,10 @@ object ExportMetadataWriter {
                 sb.append("</rdf:Bag></Iptc4xmpExt:PersonInImage>")
             }
         }
+        if (config.includeContentCredentials) {
+            sb.append("\n          <c2pa:claimGenerator>CleanLightroom 1.0</c2pa:claimGenerator>")
+            sb.append("\n          <c2pa:assertions>Non-Destructive Develop Edit, On-Device Provenance</c2pa:assertions>")
+        }
         return sb.toString()
     }
 
@@ -407,7 +417,8 @@ object ExportMetadataWriter {
               <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
                 <rdf:Description rdf:about=""
                   xmlns:dc="http://purl.org/dc/elements/1.1/"
-                  xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/">$extraNodes
+                  xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"
+                  xmlns:c2pa="http://c2pa.org/ns/">$extraNodes
                 </rdf:Description>
               </rdf:RDF>
             </x:xmpmeta>

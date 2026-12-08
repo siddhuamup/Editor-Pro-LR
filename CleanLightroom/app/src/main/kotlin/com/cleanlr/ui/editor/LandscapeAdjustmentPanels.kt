@@ -701,18 +701,19 @@ internal fun ColorLandscapeAdjustmentPanel(
                     }
                 }
 
+                val isWbSampling by viewModel.isWbSampling.collectAsState()
                 WhiteBalancePresetHeaderRow(
                     temperature = recipe.basic.temperature,
                     tint = recipe.basic.tint,
+                    isEyedropperActive = isWbSampling,
                     onSelectPreset = { label, temp, tint ->
+                        viewModel.setWbSampling(false)
                         viewModel.updateRecipe("WB: $label") {
                             it.copy(basic = it.basic.copy(temperature = temp, tint = tint)).syncLegacyFields()
                         }
                     },
                     onEyedropperNeutral = {
-                        viewModel.updateRecipe("Auto Neutral WB") {
-                            it.copy(basic = it.basic.copy(temperature = 5500f, tint = 0f)).syncLegacyFields()
-                        }
+                        viewModel.setWbSampling(!isWbSampling)
                     }
                 )
 
@@ -1032,6 +1033,15 @@ internal fun DetailLandscapeAdjustmentPanel(
                 RampedSlider("Noise Reduction", recipe.detail.luminanceNoise, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(luminanceNoise = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Noise Reduction") })
                 RampedSlider("Detail", recipe.detail.luminanceDetail, 0f, 100f, defaultValue = 50f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(luminanceDetail = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Noise Detail") })
                 RampedSlider("Contrast", recipe.detail.luminanceContrast, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(luminanceContrast = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Noise Contrast") })
+                val isAiDenoiseProcessing by viewModel.isAiDenoiseProcessing.collectAsState()
+                AiDenoiseControlCard(
+                    isProcessing = isAiDenoiseProcessing,
+                    canRestore = viewModel.canUndoGenerativeEdit(),
+                    onApplyDenoise = { strength -> viewModel.applyAiDenoise(strength) },
+                    onRestoreOriginal = { viewModel.undoLastGenerativeEdit() },
+                    onTouchStart = { viewModel.onSliderTouchStart() },
+                    onTouchEnd = { label -> viewModel.onSliderTouchEnd(label) }
+                )
             }
             "Color Noise" -> {
                 RampedSlider("Color Noise Reduction", recipe.detail.colorNoise, 0f, 100f, defaultValue = 25f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(colorNoise = it)).syncLegacyFields() } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Color Noise") })
@@ -1096,10 +1106,38 @@ internal fun OpticsLandscapeAdjustmentPanel(
             )
         }
 
+        if (enableLensCorrections) {
+            val matchedProfile = com.cleanlr.engine.OpticsProfileDatabase.matchProfile(
+                cameraModel = photoExif?.cameraModel,
+                lensMake = if (recipe.optics.lensModel != "Default Lens Profile") recipe.optics.lensMake else photoExif?.cameraModel,
+                lensModel = if (recipe.optics.lensModel != "Default Lens Profile") recipe.optics.lensModel else (photoExif?.lensModel?.ifBlank { null } ?: recipe.optics.lensModel),
+                focalLengthStr = photoExif?.focalLength
+            )
+            OpticsLensProfilePickerRow(
+                lensMake = recipe.optics.lensMake,
+                lensModel = recipe.optics.lensModel,
+                matchedDisplayName = matchedProfile.displayName,
+                onSelectProfile = { make, model ->
+                    viewModel.updateRecipe("Select Lens Profile") {
+                        it.copy(optics = it.optics.copy(enableLensCorrections = true, lensMake = make, lensModel = model))
+                    }
+                }
+            )
+        }
+
         RampedSlider("Distortion", recipe.optics.distortion, -100f, 100f, defaultValue = 0f, isBipolar = true, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { d -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(distortion = d)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Optics Distortion") })
         RampedSlider("Lens Vignette", recipe.optics.vignetteAmount, -100f, 100f, defaultValue = 0f, isBipolar = true, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { v -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(vignetteAmount = v)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Optics Vignette") })
-        RampedSlider("Defringe Purple", recipe.optics.defringePurpleAmount, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { p -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(defringePurpleAmount = p)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Defringe Purple") })
-        RampedSlider("Defringe Green", recipe.optics.defringeGreenAmount, 0f, 100f, defaultValue = 0f, isBipolar = false, onValueChangeStart = { viewModel.onSliderTouchStart() }, onValueChange = { g -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(defringeGreenAmount = g)) } }, onValueChangeEnd = { viewModel.onSliderTouchEnd("Defringe Green") })
+        OpticsDefringeSection(
+            optics = recipe.optics,
+            onDefringePurpleChange = { p -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(defringePurpleAmount = p)) } },
+            onPurpleHueMinChange = { v -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(purpleHueMin = v)) } },
+            onPurpleHueMaxChange = { v -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(purpleHueMax = v)) } },
+            onDefringeGreenChange = { g -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(defringeGreenAmount = g)) } },
+            onGreenHueMinChange = { v -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(greenHueMin = v)) } },
+            onGreenHueMaxChange = { v -> viewModel.updateRecipe { it.copy(optics = it.optics.copy(greenHueMax = v)) } },
+            onTouchStart = { viewModel.onSliderTouchStart() },
+            onTouchEnd = { label -> viewModel.onSliderTouchEnd(label) }
+        )
     }
 }
 

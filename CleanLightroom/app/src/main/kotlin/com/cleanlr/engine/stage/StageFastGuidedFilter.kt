@@ -153,3 +153,4 @@ class StageFastGuidedFilter(private val context: Context) {
         isInitialized = false
     }
 }
+

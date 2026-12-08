@@ -162,12 +162,24 @@ object ModelRegistry {
     const val URL_SD_VAE_ENCODER = "TODO_MODEL_URL/sd_vae_encoder_int8.onnx"
     const val URL_SD_VAE_DECODER = "TODO_MODEL_URL/sd_vae_decoder_int8.onnx"
     const val URL_FLUX2_KLEIN = "TODO_MODEL_URL/flux2-klein-4b-Q4_K_M.gguf"
+    const val SIDELOAD_DEVICE_DIR = "/sdcard/Download/cleanlr_ai_models"
+    const val SIDELOAD_ADB_COMMAND = "adb push hosted_ai_models/. /sdcard/Download/cleanlr_ai_models/"
+    const val MISSING_SEGFORMER_NOTE = "segformer_b0_ade20k_int8.onnx is not present in hosted_ai_models/; upload it with your hosted release URLs or import a .onnx via Model Manager."
 
     fun isPlaceholderUrl(url: String): Boolean {
         val trimmed = url.trim()
         return trimmed.isEmpty() ||
             trimmed.startsWith("TODO_MODEL_URL", ignoreCase = true) ||
             (!trimmed.startsWith("https://", ignoreCase = true) && !trimmed.startsWith("http://", ignoreCase = true))
+    }
+
+    /**
+     * Combines a user-configured HTTPS release base URL with [fileName], or returns empty string if invalid.
+     */
+    fun resolveUrlFromBase(baseUrl: String?, fileName: String): String {
+        val cleanBase = baseUrl?.trim()?.trimEnd('/').orEmpty()
+        if (cleanBase.isEmpty() || isPlaceholderUrl(cleanBase)) return ""
+        return "$cleanBase/$fileName"
     }
 
     val ALL_MODELS: List<ModelSpec> = listOf(

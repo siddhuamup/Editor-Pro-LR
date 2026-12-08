@@ -68,11 +68,17 @@ fun EditorMaskingOverlayHost(
     val activeSubMaskIndex by viewModel.activeSubMaskIndex.collectAsState()
     val showMaskOverlay by viewModel.showMaskOverlay.collectAsState()
     val maskOverlayMode by viewModel.maskOverlayMode.collectAsState()
+    val maskOverlayAlpha by viewModel.maskOverlayAlpha.collectAsState()
+    val detectedPersons by viewModel.detectedPersons.collectAsState()
     val maskPreviewBitmaps by viewModel.maskPreviewBitmaps.collectAsState()
     val maskBrushSize by viewModel.maskBrushSize.collectAsState()
     val maskBrushFeather by viewModel.maskBrushFeather.collectAsState()
     val maskBrushFlow by viewModel.maskBrushFlow.collectAsState()
     val isMaskBrushErasing by viewModel.isMaskBrushErasing.collectAsState()
+
+    LaunchedEffect(bitmap) {
+        viewModel.refreshDetectedPersons()
+    }
 
     var showAddSubtractCallout by remember { mutableStateOf(false) }
     var pendingCombineMode by remember { mutableStateOf<MaskCombineMode?>(null) }
@@ -95,6 +101,7 @@ fun EditorMaskingOverlayHost(
                 previewAlphaBitmap = maskPreviewBitmaps[activeMask.id],
                 showOverlay = showMaskOverlay,
                 overlayMode = maskOverlayMode,
+                overlayAlpha = maskOverlayAlpha,
                 brushSize = maskBrushSize,
                 brushFeather = maskBrushFeather,
                 isBrushErasing = isMaskBrushErasing,
@@ -182,6 +189,11 @@ fun EditorMaskingOverlayHost(
                 onSelectPersonPart = { part ->
                     viewModel.updateActiveSubMask { if (it is SubMask.SelectPeople) it.copy(personPart = part) else it }
                 },
+                detectedPersons = detectedPersons,
+                sourceBitmap = bitmap,
+                onSelectPersonIndex = { pIdx ->
+                    viewModel.updateActiveSubMask { if (it is SubMask.SelectPeople) it.copy(personIndex = pIdx) else it }
+                },
                 onClearObjectBox = {
                     viewModel.updateActiveSubMask { if (it is SubMask.Objects) it.copy(boxRect = null) else it }
                 },
@@ -191,73 +203,121 @@ fun EditorMaskingOverlayHost(
             )
         }
 
-        // 4. Left Floating Action Pill: Invert + Delete (Exact Match to Screenshot 201028!)
+        // 4. Left Floating Action Pill: Invert + Delete + Interactive Grab Handle (Screenshot 201028!)
         if (activeMask != null) {
             val isInverted = activeMask.subMasks.firstOrNull()?.isInverted == true
+            var isLeftPillCollapsed by remember { mutableStateOf(false) }
+            var leftPillOffsetY by remember { mutableFloatStateOf(0f) }
+            var dragDeltaX by remember { mutableFloatStateOf(0f) }
+
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 10.dp, bottom = 18.dp),
+                    .padding(start = if (isLeftPillCollapsed) 2.dp else 10.dp, bottom = 18.dp)
+                    .offset { IntOffset(0, leftPillOffsetY.roundToInt()) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Surface(
-                    color = Color(0xE6202022),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(0.8.dp, Color(0xFF3A3A3E)),
-                    shadowElevation = 6.dp
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                if (!isLeftPillCollapsed) {
+                    Surface(
+                        color = Color(0xE6202022),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(0.8.dp, Color(0xFF3A3A3E)),
+                        shadowElevation = 6.dp
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (isInverted) Color(0xFF1473E6) else Color.Transparent)
-                                .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    viewModel.invertMaskLayer(activeMaskIndex)
-                                },
-                            contentAlignment = Alignment.Center
+                        Column(
+                            modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lr_mask_invert_box),
-                                contentDescription = "Invert Mask",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    viewModel.deleteMaskLayer(activeMaskIndex)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lr_mask_delete),
-                                contentDescription = "Delete Mask",
-                                tint = Color(0xFFE0E0E4),
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isInverted) Color(0xFF1473E6) else Color.Transparent)
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        viewModel.invertMaskLayer(activeMaskIndex)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_mask_invert_box),
+                                    contentDescription = "Invert Mask",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        viewModel.deleteMaskLayer(activeMaskIndex)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_mask_delete),
+                                    contentDescription = "Delete Mask",
+                                    tint = Color(0xFFE0E0E4),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
-                // Subtle white vertical grab handle beside left pill (exact match to Screenshot 201028)
+                // Interactive vertical grab handle beside left pill (tap or drag horizontally to fold/unfold, drag vertically to reposition)
                 Box(
                     modifier = Modifier
-                        .width(2.5.dp)
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(1.5.dp))
-                        .background(Color.White.copy(alpha = 0.85f))
-                )
+                        .size(width = 16.dp, height = 52.dp)
+                        .pointerInput(Unit) {
+                            detectTapGestures {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                isLeftPillCollapsed = !isLeftPillCollapsed
+                            }
+                        }
+                        .pointerInput(isLeftPillCollapsed) {
+                            detectDragGestures(
+                                onDragStart = { dragDeltaX = 0f },
+                                onDrag = { _, drag ->
+                                    dragDeltaX += drag.x
+                                    leftPillOffsetY = (leftPillOffsetY + drag.y).coerceIn(-220f, 0f)
+                                    if (dragDeltaX < -24f && !isLeftPillCollapsed) {
+                                        isLeftPillCollapsed = true
+                                        dragDeltaX = 0f
+                                    } else if (dragDeltaX > 24f && isLeftPillCollapsed) {
+                                        isLeftPillCollapsed = false
+                                        dragDeltaX = 0f
+                                    }
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(1.5.dp))
+                            .background(if (isLeftPillCollapsed) Color(0xFF38A9FF) else Color.White.copy(alpha = 0.85f))
+                    )
+                }
             }
+        }
+
+        // 4b. Mask Overlay Color & Display Mode Selector Pill (Ruby / Green / Blue / White / B&W / On Black / On White)
+        if (activeMask != null && showMaskOverlay) {
+            MaskOverlayModeSelectorPill(
+                overlayMode = maskOverlayMode,
+                onSelectMode = { viewModel.setMaskOverlayMode(it) },
+                overlayAlpha = maskOverlayAlpha,
+                onOverlayAlphaChange = { viewModel.setMaskOverlayAlpha(it) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp)
+            )
         }
 
         // 5. Floating "Add to / Subtract from" Callout Card (Exact Match to Screenshot 201040!)
@@ -325,6 +385,32 @@ fun EditorMaskingOverlayHost(
                             fontWeight = FontWeight.Normal
                         )
                     }
+                    HorizontalDivider(color = Color(0xFF343438), thickness = 0.5.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                showAddSubtractCallout = false
+                                pendingCombineMode = MaskCombineMode.INTERSECT
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_mask_add_subtract),
+                            contentDescription = "Intersect",
+                            tint = Color(0xFFD0D0D5),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Intersect with \"$maskLabel\"",
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
                 }
             }
         }
@@ -348,6 +434,13 @@ fun EditorMaskingOverlayHost(
             onInvertMask = { viewModel.invertMaskLayer(it) },
             onDuplicateMask = { viewModel.duplicateMaskLayer(it) },
             onDeleteMask = { viewModel.deleteMaskLayer(it) },
+            onRenameMask = { idx, newName -> viewModel.renameMaskLayer(idx, newName) },
+            onDuplicateAndInvertMask = { viewModel.duplicateAndInvertMaskLayer(it) },
+            onIntersectMaskWith = { idx ->
+                viewModel.selectMaskLayer(idx)
+                showAddSubtractCallout = false
+                pendingCombineMode = MaskCombineMode.INTERSECT
+            },
             onAddSubtractClick = { showAddSubtractCallout = !showAddSubtractCallout },
             onAddNewMaskClick = {
                 showAddSubtractCallout = false
@@ -392,6 +485,7 @@ private fun InteractiveMaskOverlayCanvas(
     previewAlphaBitmap: Bitmap?,
     showOverlay: Boolean,
     overlayMode: String,
+    overlayAlpha: Float = 0.55f,
     brushSize: Float,
     brushFeather: Float,
     isBrushErasing: Boolean,
@@ -422,13 +516,18 @@ private fun InteractiveMaskOverlayCanvas(
     var dragTarget by remember { mutableIntStateOf(0) }
     var dragStartOffset by remember { mutableStateOf(Offset.Zero) }
 
+    val a = overlayAlpha.coerceIn(0.10f, 1.0f)
     val tintColor = when (overlayMode) {
-        "Green" -> Color(0x8800E676)
+        "Green" -> Color(0xFF00E676).copy(alpha = a)
+        "Blue" -> Color(0xFF2B70E0).copy(alpha = a)
+        "White" -> Color.White.copy(alpha = a)
         "WhiteOnBlack" -> Color.White
-        else -> Color(0x8CFF0033) // Authentic Lightroom Ruby Red (#FF0033 at ~55% alpha)
+        "ImageOnBlack" -> Color(0xFFFF0033).copy(alpha = (a * 0.85f).coerceIn(0.10f, 1.0f))
+        "ImageOnWhite" -> Color(0xFF1473E6).copy(alpha = (a * 0.85f).coerceIn(0.10f, 1.0f))
+        else -> Color(0xFFFF0033).copy(alpha = a) // Authentic Lightroom Ruby Red (#FF0033)
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .pointerInput(mask.id, activeSubMask?.id, imageWidth, imageHeight) {
@@ -610,9 +709,19 @@ private fun InteractiveMaskOverlayCanvas(
                 )
                 if (disp.width <= 1f || disp.height <= 1f) return@Canvas
 
-                if (overlayMode == "WhiteOnBlack") {
-                    drawRect(
-                        color = Color.Black.copy(alpha = 0.85f),
+                when (overlayMode) {
+                    "WhiteOnBlack" -> drawRect(
+                        color = Color.Black.copy(alpha = 0.90f),
+                        topLeft = Offset(disp.left, disp.top),
+                        size = Size(disp.width, disp.height)
+                    )
+                    "ImageOnBlack" -> drawRect(
+                        color = Color.Black.copy(alpha = 0.72f),
+                        topLeft = Offset(disp.left, disp.top),
+                        size = Size(disp.width, disp.height)
+                    )
+                    "ImageOnWhite" -> drawRect(
+                        color = Color.White.copy(alpha = 0.78f),
                         topLeft = Offset(disp.left, disp.top),
                         size = Size(disp.width, disp.height)
                     )
@@ -834,7 +943,7 @@ private fun InteractiveMaskOverlayCanvas(
             }
         }
 
-        // LAYER C: Glowing Blue/White Centroid Pin for AI Subject / Sky / Background / People / Luminance / Depth (Screenshots 201028 & 201104)
+        // LAYER C: Glowing Blue/White Centroid Pin positioned over actual mask pixels inside image display rect
         if (
             activeSubMask is SubMask.AISubject ||
             activeSubMask is SubMask.AISky ||
@@ -843,9 +952,24 @@ private fun InteractiveMaskOverlayCanvas(
             activeSubMask is SubMask.LuminanceRange ||
             activeSubMask is SubMask.DepthRange
         ) {
+            val (normCx, normCy) = remember(previewAlphaBitmap, activeSubMask?.id) {
+                computeNormalizedMaskCentroid(previewAlphaBitmap, activeSubMask)
+            }
+            val disp = CropGeometryEngine.computeImageDisplayRect(
+                constraints.maxWidth.toFloat(),
+                constraints.maxHeight.toFloat(),
+                imageWidth,
+                imageHeight,
+                crop,
+                false
+            )
+            val pinSizePx = with(androidx.compose.ui.platform.LocalDensity.current) { 34.dp.toPx() }
+            val px = if (disp.width > 1f) disp.left + normCx * disp.width - pinSizePx * 0.5f else (constraints.maxWidth - pinSizePx) * 0.5f
+            val py = if (disp.height > 1f) disp.top + normCy * disp.height - pinSizePx * 0.5f else (constraints.maxHeight - pinSizePx) * 0.5f
+
             Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
+                    .offset { IntOffset(px.roundToInt(), py.roundToInt()) }
                     .shadow(8.dp, CircleShape, ambientColor = Color(0xFF1473E6), spotColor = Color(0xFF1473E6))
                     .size(34.dp)
                     .clip(CircleShape)
@@ -861,6 +985,192 @@ private fun InteractiveMaskOverlayCanvas(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MaskOverlayModeSelectorPill(
+    overlayMode: String,
+    onSelectMode: (String) -> Unit,
+    overlayAlpha: Float = 0.55f,
+    onOverlayAlphaChange: (Float) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    var expanded by remember { mutableStateOf(false) }
+    val options = listOf(
+        Triple("Ruby", "Color Overlay • Ruby", Color(0xFFFF0033)),
+        Triple("Green", "Color Overlay • Green", Color(0xFF00E676)),
+        Triple("Blue", "Color Overlay • Blue", Color(0xFF2B70E0)),
+        Triple("White", "Color Overlay • White", Color.White),
+        Triple("WhiteOnBlack", "White on Black Matte", Color.White),
+        Triple("ImageOnBlack", "Image on Black", Color(0xFF888890)),
+        Triple("ImageOnWhite", "Image on White", Color(0xFFDCDCE0))
+    )
+    val activeOption = options.firstOrNull { it.first == overlayMode } ?: options.first()
+
+    Box(modifier = modifier) {
+        Surface(
+            color = Color(0xE6202022),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(0.8.dp, Color(0xFF3A3A3E)),
+            shadowElevation = 6.dp,
+            modifier = Modifier.clickable {
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                expanded = true
+            }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(activeOption.third)
+                )
+                Text(
+                    text = activeOption.second.substringAfter("• ").ifBlank { activeOption.second },
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.spectrumMenuSurface()
+        ) {
+            options.forEach { (key, label, dotColor) ->
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                                    .border(0.6.dp, Color(0xFF666670), CircleShape)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = label,
+                                color = if (key == overlayMode) Color(0xFF38A9FF) else Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = if (key == overlayMode) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    },
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        expanded = false
+                        onSelectMode(key)
+                    }
+                )
+            }
+            HorizontalDivider(color = Color(0xFF3A3A3E), thickness = 0.6.dp)
+            Column(
+                modifier = Modifier
+                    .width(216.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Overlay Opacity", color = Color(0xFFD0D0D6), fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                    Text("${(overlayAlpha * 100f).roundToInt()}%", color = Color(0xFF38A9FF), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Slider(
+                    value = overlayAlpha.coerceIn(0.10f, 1.0f),
+                    onValueChange = { onOverlayAlphaChange(it.coerceIn(0.10f, 1.0f)) },
+                    valueRange = 0.10f..1.0f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color(0xFF38A9FF),
+                        inactiveTrackColor = Color(0xFF3A3A3E)
+                    ),
+                    modifier = Modifier.height(28.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Pure-Kotlin weighted centroid computation on normalized `[0..1]` alpha array `[width * height]`.
+ */
+fun computeMaskCentroidFromAlphaArray(
+    alpha: FloatArray,
+    width: Int,
+    height: Int,
+    fallback: Pair<Float, Float> = 0.5f to 0.48f
+): Pair<Float, Float> {
+    if (width <= 0 || height <= 0 || alpha.size < width * height) return fallback
+    var sumX = 0.0
+    var sumY = 0.0
+    var sumW = 0.0
+    val stepY = (height / 48).coerceAtLeast(1)
+    val stepX = (width / 48).coerceAtLeast(1)
+    for (y in 0 until height step stepY) {
+        val ny = y.toDouble() / (height - 1).coerceAtLeast(1)
+        val row = y * width
+        for (x in 0 until width step stepX) {
+            val w = alpha[row + x].toDouble().coerceIn(0.0, 1.0)
+            if (w > 0.20) {
+                val nx = x.toDouble() / (width - 1).coerceAtLeast(1)
+                sumX += nx * w
+                sumY += ny * w
+                sumW += w
+            }
+        }
+    }
+    return if (sumW > 1e-3) {
+        ((sumX / sumW).toFloat().coerceIn(0.06f, 0.94f) to (sumY / sumW).toFloat().coerceIn(0.06f, 0.94f))
+    } else {
+        fallback
+    }
+}
+
+private fun computeNormalizedMaskCentroid(previewBitmap: Bitmap?, subMask: SubMask?): Pair<Float, Float> {
+    val fallback = when (subMask) {
+        is SubMask.AISky -> 0.50f to 0.22f
+        is SubMask.AIBackground -> 0.50f to 0.72f
+        else -> 0.50f to 0.48f
+    }
+    if (previewBitmap == null || previewBitmap.isRecycled || previewBitmap.width <= 1 || previewBitmap.height <= 1) {
+        return fallback
+    }
+    val w = previewBitmap.width
+    val h = previewBitmap.height
+    var sumX = 0.0
+    var sumY = 0.0
+    var sumW = 0.0
+    val stepY = (h / 48).coerceAtLeast(1)
+    val stepX = (w / 48).coerceAtLeast(1)
+    for (y in 0 until h step stepY) {
+        val ny = y.toDouble() / (h - 1).coerceAtLeast(1)
+        for (x in 0 until w step stepX) {
+            val p = previewBitmap.getPixel(x, y)
+            val luma = ((p ushr 16) and 0xFF).coerceAtLeast((p ushr 24) and 0xFF) / 255.0
+            if (luma > 0.20) {
+                val nx = x.toDouble() / (w - 1).coerceAtLeast(1)
+                sumX += nx * luma
+                sumY += ny * luma
+                sumW += luma
+            }
+        }
+    }
+    return if (sumW > 1e-3) {
+        ((sumX / sumW).toFloat().coerceIn(0.06f, 0.94f) to (sumY / sumW).toFloat().coerceIn(0.06f, 0.94f))
+    } else {
+        fallback
     }
 }
 
@@ -888,6 +1198,9 @@ private fun ActiveSubMaskMiniControls(
     onDepthFeatherChange: (Float) -> Unit = {},
     onDepthRefineChange: (Float) -> Unit = {},
     onSelectPersonPart: (String) -> Unit = {},
+    detectedPersons: List<com.cleanlr.ai.AiVisionPipeline.DetectedPersonRegion> = emptyList(),
+    sourceBitmap: Bitmap? = null,
+    onSelectPersonIndex: (Int?) -> Unit = {},
     onClearObjectBox: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -1043,6 +1356,13 @@ private fun ActiveSubMaskMiniControls(
                         Text("Select People", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
                         Text("Done", color = Color(0xFF38A9FF), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
                     }
+                    SelectPeoplePersonPickerRow(
+                        selectedPersonIndex = subMask.personIndex,
+                        detectedPersons = detectedPersons,
+                        sourceBitmap = sourceBitmap,
+                        onSelectPersonIndex = onSelectPersonIndex,
+                        compact = true
+                    )
                     val parts = listOf(
                         "Entire Person", "Face Skin", "Body Skin", "Eyebrows",
                         "Eye Sclera", "Iris & Pupil", "Lips", "Teeth", "Hair", "Facial Hair", "Clothes"
@@ -1166,9 +1486,13 @@ fun AuthenticFloatingMaskDock(
     onDeleteMask: (Int) -> Unit,
     onAddSubtractClick: () -> Unit,
     onAddNewMaskClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRenameMask: (Int, String) -> Unit = { _, _ -> },
+    onDuplicateAndInvertMask: (Int) -> Unit = { onDuplicateMask(it); onInvertMask(it) },
+    onIntersectMaskWith: (Int) -> Unit = {}
 ) {
     var isExpanded by remember { mutableStateOf(true) }
+    var renameTargetIdx by remember { mutableStateOf<Int?>(null) }
 
     if (masks.isEmpty()) {
         // Resting State (Screenshot 083741)
@@ -1318,6 +1642,11 @@ fun AuthenticFloatingMaskDock(
                                         modifier = Modifier.spectrumMenuSurface()
                                     ) {
                                         DropdownMenuItem(
+                                            text = { Text("Rename", color = Color.White, fontSize = 13.sp) },
+                                            leadingIcon = { Icon(painterResource(R.drawable.ic_lr_edit_sliders), null, tint = Color.White, modifier = Modifier.size(16.dp)) },
+                                            onClick = { showMenu = false; renameTargetIdx = idx }
+                                        )
+                                        DropdownMenuItem(
                                             text = { Text(if (mask.enabled) "Hide Mask" else "Show Mask", color = Color.White, fontSize = 13.sp) },
                                             leadingIcon = {
                                                 Icon(
@@ -1336,6 +1665,16 @@ fun AuthenticFloatingMaskDock(
                                             text = { Text("Duplicate", color = Color.White, fontSize = 13.sp) },
                                             leadingIcon = { Icon(painterResource(R.drawable.ic_lr_mask_duplicate), null, tint = Color.White, modifier = Modifier.size(16.dp)) },
                                             onClick = { showMenu = false; onDuplicateMask(idx) }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Duplicate and Invert", color = Color.White, fontSize = 13.sp) },
+                                            leadingIcon = { Icon(painterResource(R.drawable.ic_lr_mask_invert), null, tint = Color.White, modifier = Modifier.size(16.dp)) },
+                                            onClick = { showMenu = false; onDuplicateAndInvertMask(idx) }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Intersect with...", color = Color.White, fontSize = 13.sp) },
+                                            leadingIcon = { Icon(painterResource(R.drawable.ic_lr_mask_add_subtract), null, tint = Color.White, modifier = Modifier.size(16.dp)) },
+                                            onClick = { showMenu = false; onIntersectMaskWith(idx) }
                                         )
                                         HorizontalDivider(color = Color(0xFF3A3A3E), thickness = 0.5.dp)
                                         DropdownMenuItem(
@@ -1414,6 +1753,22 @@ fun AuthenticFloatingMaskDock(
                     }
                 }
             }
+        }
+    }
+
+    renameTargetIdx?.let { targetIdx ->
+        val layer = masks.getOrNull(targetIdx)
+        if (layer != null) {
+            RenameMaskLayerDialog(
+                initialName = layer.name.ifBlank { "Mask ${targetIdx + 1}" },
+                onDismiss = { renameTargetIdx = null },
+                onConfirm = { newName ->
+                    onRenameMask(targetIdx, newName)
+                    renameTargetIdx = null
+                }
+            )
+        } else {
+            renameTargetIdx = null
         }
     }
 }

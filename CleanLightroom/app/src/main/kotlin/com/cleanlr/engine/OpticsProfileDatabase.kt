@@ -71,6 +71,11 @@ object OpticsProfileDatabase {
         lensModel: String? = null,
         focalLengthStr: String? = null
     ): LensProfile {
+        if (!lensModel.isNullOrBlank()) {
+            BUILTIN_PROFILES.firstOrNull { it.displayName.equals(lensModel.trim(), ignoreCase = true) }?.let {
+                return it
+            }
+        }
         val focalMm = parseFocalLengthMm(focalLengthStr)
         val combined = listOfNotNull(cameraModel, lensMake, lensModel)
             .joinToString(" ")

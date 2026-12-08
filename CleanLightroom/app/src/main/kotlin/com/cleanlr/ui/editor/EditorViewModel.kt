@@ -62,6 +62,18 @@ enum class MaskOverlayColor(val hexArgb: Long, val label: String) {
 }
 
 /**
+ * Per-photo Lightroom Color Label tag persisted in catalog metadata.
+ */
+enum class ColorLabel(val displayName: String, val argbHex: Long) {
+    NONE("None", 0xFF6E6E74L),
+    RED("Red", 0xFFE53935L),
+    YELLOW("Yellow", 0xFFFBC02DL),
+    GREEN("Green", 0xFF43A047L),
+    BLUE("Blue", 0xFF1E88E5L),
+    PURPLE("Purple", 0xFF8E24AAL)
+}
+
+/**
  * Tip 98: Photo EXIF Information for Info Overlay HUD
  */
 data class PhotoExifInfo(
@@ -377,12 +389,27 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     private var lastActiveInfoMode: InfoOverlayMode = InfoOverlayMode.INFO_1
 
-    // Rating & Flags States
+    // Rating, Flags & Color Labels + In-Editor Filmstrip / Review Bar States
     private val _starRating = MutableStateFlow(0)
     val starRating: StateFlow<Int> = _starRating.asStateFlow()
 
     private val _flagState = MutableStateFlow(FlagState.NONE)
     val flagState: StateFlow<FlagState> = _flagState.asStateFlow()
+
+    private val _colorLabel = MutableStateFlow(ColorLabel.NONE)
+    val colorLabel: StateFlow<ColorLabel> = _colorLabel.asStateFlow()
+
+    private val _showFilmstrip = MutableStateFlow(editorPrefs.getBoolean("editor_show_filmstrip", false))
+    val showFilmstrip: StateFlow<Boolean> = _showFilmstrip.asStateFlow()
+
+    private val _filmstripAssets = MutableStateFlow<List<com.cleanlr.catalog.MediaAsset>>(emptyList())
+    val filmstripAssets: StateFlow<List<com.cleanlr.catalog.MediaAsset>> = _filmstripAssets.asStateFlow()
+
+    private val _isFilmstripLoading = MutableStateFlow(false)
+    val isFilmstripLoading: StateFlow<Boolean> = _isFilmstripLoading.asStateFlow()
+
+    private val _showReviewBar = MutableStateFlow(editorPrefs.getBoolean("editor_show_review_bar", true))
+    val showReviewBar: StateFlow<Boolean> = _showReviewBar.asStateFlow()
 
     // Tools & Modes States
     private val _viewMode = MutableStateFlow(ViewMode.LOUPE)
@@ -479,6 +506,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _isPointColorSampling = MutableStateFlow(false)
     val isPointColorSampling: StateFlow<Boolean> = _isPointColorSampling.asStateFlow()
 
+    private val _isWbSampling = MutableStateFlow(false)
+    val isWbSampling: StateFlow<Boolean> = _isWbSampling.asStateFlow()
+
+    private val _isAiDenoiseProcessing = MutableStateFlow(false)
+    val isAiDenoiseProcessing: StateFlow<Boolean> = _isAiDenoiseProcessing.asStateFlow()
+
     private val _removeVariations = MutableStateFlow<List<Bitmap>>(emptyList())
     val removeVariations: StateFlow<List<Bitmap>> = _removeVariations.asStateFlow()
 
@@ -495,6 +528,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     val opticalStageStatus: StateFlow<String?> = _opticalStageStatus.asStateFlow()
 
     private val bitmapUndoStack = ArrayDeque<Bitmap>()
+    private var imageLoadJob: kotlinx.coroutines.Job? = null
+    private var filmstripLoadJob: kotlinx.coroutines.Job? = null
 
     // Clipboard for Edit Settings (Ctrl+C / Ctrl+V)
     private val _clipboardRecipe = MutableStateFlow<EditRecipe?>(null)
@@ -514,12 +549,47 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             com.cleanlr.engine.GenerativeExpandEngine.activeProvider =
                 com.cleanlr.engine.FluxFillExpandProvider(savedCfg)
         }
-        // Generate high quality landscape sample image so editor works immediately
-        loadSampleImage()
+        restorePersistedAssetMeta("current_photo")
+    }
+
+    /**
+     * Refreshes filmstrip catalog assets if enabled, without synthesizing an unrequested demo photo.
+     */
+    fun ensureEditorImageLoaded(allowDemoFallback: Boolean = false) {
+        if (allowDemoFallback && _sourceUri.value == null && _bitmap.value == null && imageLoadJob?.isActive != true) {
+            loadSampleImage()
+        }
+        refreshFilmstripIfNeeded()
+    }
+
+    fun refreshFilmstripIfNeeded() {
+        if (_showFilmstrip.value && _filmstripAssets.value.isEmpty()) {
+            refreshFilmstrip()
+        }
+    }
+
+    /**
+     * Explicit user action to load the built-in practice RAW sample scene.
+     */
+    fun loadDemoSampleExplicitly() {
+        if (imageLoadJob?.isActive != true) {
+            loadSampleImage()
+        }
+    }
+
+    private fun activeAssetMetaKey(): String = _sourceUri.value?.toString() ?: currentPhotoKey()
+
+    private fun restorePersistedAssetMeta(assetKey: String) {
+        val (rating, flagName) = documentStore.loadAssetMeta(assetKey)
+        _starRating.value = rating.coerceIn(0, 5)
+        _flagState.value = runCatching { FlagState.valueOf(flagName) }.getOrDefault(FlagState.NONE)
+        val labelName = documentStore.loadAssetColorLabel(assetKey)
+        _colorLabel.value = runCatching { ColorLabel.valueOf(labelName) }.getOrDefault(ColorLabel.NONE)
     }
 
     private fun loadSampleImage() {
-        viewModelScope.launch(Dispatchers.Default) {
+        imageLoadJob?.cancel()
+        imageLoadJob = viewModelScope.launch(Dispatchers.Default) {
             val width = 1200
             val height = 800
             val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -577,6 +647,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             canvas.drawRect(0f, height * 0.65f, width.toFloat(), height.toFloat(), waterPaint)
 
             withContext(Dispatchers.Main) {
+                if (_sourceUri.value != null) return@withContext
                 _bitmap.value = bmp
                 if (_recipe.value.masks.any { it.enabled }) {
                     evaluateAllEnabledMasksAsync()
@@ -591,10 +662,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     fun loadFromUri(uri: Uri) {
         _sourceUri.value = uri
         _isCleanScreenMode.value = false
+        imageLoadJob?.cancel()
         lensBlurDepthJob?.cancel()
         lensBlurDepthJob = null
         _isLensBlurDetecting.value = false
-        viewModelScope.launch(Dispatchers.IO) {
+        imageLoadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val context = getApplication<Application>()
 
@@ -696,6 +768,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     _removeVariations.value = emptyList()
                     _selectedVariationIndex.value = 0
                     _maskPreviewBitmaps.value = emptyMap()
+                    restorePersistedAssetMeta(uri.toString())
 
                     // Catalog Auto-Save & Persistence: Check disk storage first
                     val diskSaved = documentStore.loadRecipe(photoKey)
@@ -780,6 +853,45 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _isHistogramVisible.value = !_isHistogramVisible.value
     }
 
+    /**
+     * Toggles the in-editor collapsible thumbnail filmstrip bar and lazily loads catalog photos.
+     */
+    fun toggleFilmstrip() {
+        val next = !_showFilmstrip.value
+        _showFilmstrip.value = next
+        editorPrefs.edit().putBoolean("editor_show_filmstrip", next).apply()
+        if (next) {
+            refreshFilmstrip()
+        }
+    }
+
+    /**
+     * Toggles the in-editor Rate & Review bar (stars, flags, and color labels).
+     */
+    fun toggleReviewBar() {
+        val next = !_showReviewBar.value
+        _showReviewBar.value = next
+        editorPrefs.edit().putBoolean("editor_show_review_bar", next).apply()
+    }
+
+    /**
+     * Refreshes the recent photo list shown in the in-editor filmstrip.
+     */
+    fun refreshFilmstrip(force: Boolean = false) {
+        if (!force && _filmstripAssets.value.isNotEmpty()) return
+        if (filmstripLoadJob?.isActive == true) return
+        filmstripLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            _isFilmstripLoading.value = true
+            try {
+                val repo = com.cleanlr.catalog.CatalogRepository()
+                com.cleanlr.catalog.MediaStoreScanner.scanMediaStore(getApplication(), repo)
+                _filmstripAssets.value = repo.getPagedAssets(pageIndex = 0, pageSize = 200).items
+            } finally {
+                _isFilmstripLoading.value = false
+            }
+        }
+    }
+
     fun setInfoOverlayMode(mode: InfoOverlayMode) {
         _infoOverlayMode.value = mode
         _isInfoOverlayVisible.value = (mode != InfoOverlayMode.NONE)
@@ -807,6 +919,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _canvasBackground.value = com.cleanlr.ui.theme.CanvasBackground.PURE_BLACK
         _isCanvasMattingActive.value = false
         _aspectRatioGuide.value = null
+        _showFilmstrip.value = false
+        _showReviewBar.value = true
+        editorPrefs.edit()
+            .putBoolean("editor_show_filmstrip", false)
+            .putBoolean("editor_show_review_bar", true)
+            .apply()
     }
 
     fun setAspectRatioGuide(guide: String?) {
@@ -1514,6 +1632,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 }
             }
             withContext(Dispatchers.Main) {
+                if (_sourceUri.value != null) return@withContext
                 _bitmap.value = bmp
                 val metadata = PhotoExifInfo(
                     fileName = "Demo: ${scene.title}",
@@ -1565,11 +1684,31 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     override fun setStarRating(rating: Int) {
-        _starRating.value = rating.coerceIn(0, 5)
+        val next = rating.coerceIn(0, 5)
+        _starRating.value = next
+        documentStore.saveAssetMeta(activeAssetMetaKey(), next, _flagState.value.name)
     }
 
     fun setFlagState(state: FlagState) {
         _flagState.value = state
+        documentStore.saveAssetMeta(activeAssetMetaKey(), _starRating.value, state.name)
+    }
+
+    /**
+     * Persists a color label (Red, Yellow, Green, Blue, Purple, None) for the active photo.
+     */
+    fun setColorLabel(label: ColorLabel) {
+        _colorLabel.value = label
+        documentStore.saveAssetColorLabel(activeAssetMetaKey(), label.name)
+    }
+
+    /**
+     * Cycles through catalog color labels on the active photo.
+     */
+    fun cycleColorLabel() {
+        val all = ColorLabel.values()
+        val next = all[(_colorLabel.value.ordinal + 1) % all.size]
+        setColorLabel(next)
     }
 
     override fun pickPhoto() = setFlagState(FlagState.PICK)
@@ -1970,6 +2109,33 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _exportStatus.value = "Removed model $modelId from storage"
     }
 
+    /**
+     * Persists a custom HTTPS base URL folder so missing ONNX models can download cleanly on demand.
+     */
+    fun saveCustomModelBaseUrl(baseUrl: String) {
+        modelManager.setCustomBaseUrl(baseUrl)
+        val clean = modelManager.getCustomBaseUrl()
+        _exportStatus.value = if (clean.isNotEmpty()) {
+            "Saved AI model base URL"
+        } else {
+            "Cleared custom AI model base URL"
+        }
+    }
+
+    /**
+     * Copies the local ADB sideload command for `hosted_ai_models/` to device clipboard.
+     */
+    fun copyModelSideloadCommand(context: Context) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        clipboard?.setPrimaryClip(
+            android.content.ClipData.newPlainText(
+                "CleanLR ADB Sideload",
+                com.cleanlr.ai.ModelRegistry.SIDELOAD_ADB_COMMAND
+            )
+        )
+        showTransientToast("Copied ADB push command for /sdcard/Download/cleanlr_ai_models/")
+    }
+
     fun startLanBridgeScan() {
         lanBridge.startDiscovery()
         _exportStatus.value = "Scanning Wi-Fi LAN for CleanLR Desktop (mDNS)..."
@@ -2271,6 +2437,42 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             }
         }
         _exportStatus.value = "Restored photo before Generative edit"
+    }
+
+    /**
+     * Runs on-device edge-preserving AI Denoise on the active photo bitmap and stores
+     * an undo snapshot + persisted retouched plate.
+     */
+    fun applyAiDenoise(amount: Float = 50f) {
+        val bmp = _bitmap.value ?: return
+        val clamped = amount.coerceIn(0f, 100f)
+        if (clamped <= 0.5f) {
+            showTransientToast("Increase AI Denoise amount above 0")
+            return
+        }
+        if (_isAiDenoiseProcessing.value) return
+        _isAiDenoiseProcessing.value = true
+        _exportStatus.value = "Running AI Denoise (${clamped.toInt()}%)..."
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val updated = com.cleanlr.engine.AiDenoiseEngine.denoiseBitmap(bmp, clamped)
+                withContext(Dispatchers.Main) {
+                    pushBitmapUndoSnapshot(bmp)
+                    _bitmap.value = updated
+                    _isAiDenoiseProcessing.value = false
+                    _exportStatus.value = "AI Denoise (${clamped.toInt()}%) applied"
+                }
+                val key = currentPhotoKey()
+                withContext(Dispatchers.IO) {
+                    documentStore.saveRetouchedBitmap(key, updated)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    _isAiDenoiseProcessing.value = false
+                    _exportStatus.value = "AI Denoise failed: ${e.message}"
+                }
+            }
+        }
     }
 
     fun selectRemoveVariation(index: Int) {
@@ -2901,6 +3103,68 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         showTransientToast("Previous settings applied")
     }
 
+    /**
+     * Copies masks from the previous edited photo (or copied clipboard masks) onto the active photo.
+     */
+    fun pasteMasksFromPrevious() {
+        val prev = _lastEditedRecipe.value ?: documentStore.loadLastEditedRecipe(currentPhotoKey())
+        val sourceMasks = prev?.masks?.takeIf { it.isNotEmpty() }
+            ?: _clipboardRecipe.value?.masks?.takeIf { it.isNotEmpty() }
+        if (sourceMasks == null) {
+            showTransientToast("No previous masks found to paste")
+            return
+        }
+        val stampedMasks = sourceMasks.mapIndexed { idx, layer ->
+            layer.copy(id = "prev_mask_${System.currentTimeMillis()}_$idx")
+        }
+        val merged = (_recipe.value.masks + stampedMasks)
+        val next = _recipe.value.copy(masks = merged).syncLegacyFields()
+        _recipe.value = next
+        if (merged.isNotEmpty()) {
+            _activeMaskLayerIndex.value = (merged.size - stampedMasks.size).coerceIn(0, merged.lastIndex)
+        }
+        historyManager.commitState(next, "Paste Masking from Previous")
+        autoSaver.scheduleSave(currentPhotoKey(), next)
+        evaluateAllEnabledMasksAsync()
+        showTransientToast("Pasted ${stampedMasks.size} mask(s) from previous")
+    }
+
+    /**
+     * Returns all user-created Lightroom albums stored on device.
+     */
+    fun loadAvailableAlbums(): List<com.cleanlr.storage.LibraryAlbum> = documentStore.loadAlbums()
+
+    /**
+     * Adds the active photo URI (or recipe key for demo) to an existing album.
+     */
+    fun addCurrentPhotoToAlbum(albumId: String) {
+        val uriKey = _sourceUri.value?.toString()
+        if (uriKey.isNullOrBlank()) {
+            showTransientToast("Open a library photo before adding to an album")
+            return
+        }
+        val updated = documentStore.addPhotosToAlbum(albumId, listOf(uriKey))
+        if (updated != null) {
+            showTransientToast("Added to \"${updated.name}\"")
+        } else {
+            showTransientToast("Album not found")
+        }
+    }
+
+    /**
+     * Creates a new album and immediately adds the active photo to it.
+     */
+    fun createAlbumAndAddCurrentPhoto(albumName: String) {
+        val created = documentStore.createAlbum(albumName)
+        addCurrentPhotoToAlbum(created.id)
+    }
+
+    /**
+     * Returns real on-device catalog statistics for the Your Profile summary sheet.
+     */
+    fun getCatalogStatsSummary(): LocalDocumentStore.CatalogStatsSummary =
+        documentStore.getCatalogStats()
+
     fun applyQuickActionMask(actionName: String, exposure: Float, saturation: Float, style: String) {
         val subMask: SubMask? = when (actionName) {
             "Subject" -> SubMask.AISubject(id = "qa_sub_${System.currentTimeMillis()}")
@@ -3105,7 +3369,114 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     fun setPointColorSampling(active: Boolean) {
+        if (active) _isWbSampling.value = false
         _isPointColorSampling.value = active
+    }
+
+    /**
+     * Enables or disables interactive canvas White Balance Eyedropper mode.
+     */
+    fun setWbSampling(active: Boolean) {
+        if (active) _isPointColorSampling.value = false
+        _isWbSampling.value = active
+    }
+
+    /**
+     * Samples a 5x5 region around normalized canvas coordinates `[normX, normY]` and solves
+     * the Bradford CAT temperature and tint needed to neutralize that region.
+     */
+    fun sampleWhiteBalanceAt(normX: Float, normY: Float) {
+        val bmp = _bitmap.value ?: return
+        val cx = (normX.coerceIn(0f, 1f) * (bmp.width - 1)).toInt()
+        val cy = (normY.coerceIn(0f, 1f) * (bmp.height - 1)).toInt()
+        var sumR = 0f
+        var sumG = 0f
+        var sumB = 0f
+        var count = 0
+        for (dy in -2..2) {
+            val y = (cy + dy).coerceIn(0, bmp.height - 1)
+            for (dx in -2..2) {
+                val x = (cx + dx).coerceIn(0, bmp.width - 1)
+                val px = bmp.getPixel(x, y)
+                sumR += android.graphics.Color.red(px) / 255f
+                sumG += android.graphics.Color.green(px) / 255f
+                sumB += android.graphics.Color.blue(px) / 255f
+                count++
+            }
+        }
+        val n = count.coerceAtLeast(1).toFloat()
+        val (solvedTemp, solvedTint) = com.cleanlr.engine.ColorScience.solveWhiteBalanceFromSampleRgb(
+            r = sumR / n,
+            g = sumG / n,
+            b = sumB / n
+        )
+        updateRecipe("WB Eyedropper") {
+            it.copy(basic = it.basic.copy(temperature = solvedTemp, tint = solvedTint)).syncLegacyFields()
+        }
+        _isWbSampling.value = false
+        showTransientToast("WB: ${solvedTemp.toInt()}K • Tint ${solvedTint.toInt()}")
+    }
+
+    /**
+     * Selects a creative or Adaptive AI profile, automatically provisioning adaptive AI masks
+     * when Adaptive Portrait / Subject / Sky profiles are chosen.
+     */
+    fun selectProfile(profileName: String) {
+        var adaptiveLayerToEval: MaskLayer? = null
+        updateRecipe("Profile: $profileName") { current ->
+            val withProfile = ProfilePreviewEngine.applyProfileLookToRecipe(profileName, current, _customProfiles.value)
+            val cleanedMasks = withProfile.masks.filterNot { it.id.startsWith("adaptive_profile_") }
+            val amtScale = (withProfile.profileAmount / 100f).coerceIn(0f, 2f)
+            val adaptiveLayer = when {
+                profileName.equals("Adaptive: Portrait", ignoreCase = true) -> MaskLayer(
+                    id = "adaptive_profile_portrait",
+                    name = "Adaptive Portrait",
+                    subMasks = listOf(SubMask.SelectPeople(id = "ap_sub_person", personPart = "Entire Person")),
+                    localAdjustments = BasicAdjustments(
+                        exposure = 0.22f * amtScale,
+                        shadows = 16f * amtScale
+                    ),
+                    effectsAdjustments = EffectsAdjustments(
+                        texture = -12f * amtScale,
+                        clarity = 8f * amtScale
+                    )
+                )
+                profileName.equals("Adaptive: Subject", ignoreCase = true) -> MaskLayer(
+                    id = "adaptive_profile_subject",
+                    name = "Adaptive Subject",
+                    subMasks = listOf(SubMask.AISubject(id = "ap_sub_subject")),
+                    localAdjustments = BasicAdjustments(
+                        exposure = 0.18f * amtScale,
+                        contrast = 14f * amtScale,
+                        saturation = 8f * amtScale
+                    ),
+                    effectsAdjustments = EffectsAdjustments(
+                        clarity = 16f * amtScale
+                    )
+                )
+                profileName.equals("Adaptive: Sky", ignoreCase = true) -> MaskLayer(
+                    id = "adaptive_profile_sky",
+                    name = "Adaptive Sky",
+                    subMasks = listOf(SubMask.AISky(id = "ap_sub_sky")),
+                    localAdjustments = BasicAdjustments(
+                        exposure = -0.25f * amtScale,
+                        highlights = -24f * amtScale,
+                        saturation = 16f * amtScale
+                    ),
+                    effectsAdjustments = EffectsAdjustments(
+                        dehaze = 18f * amtScale
+                    )
+                )
+                else -> null
+            }
+            if (adaptiveLayer != null) {
+                adaptiveLayerToEval = adaptiveLayer
+                withProfile.copy(masks = cleanedMasks + adaptiveLayer).syncLegacyFields()
+            } else {
+                withProfile.copy(masks = cleanedMasks).syncLegacyFields()
+            }
+        }
+        adaptiveLayerToEval?.let { evaluateMaskPreviewAsync(it) }
     }
 
     fun samplePointColorAt(normX: Float, normY: Float) {
@@ -3411,9 +3782,107 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     fun shareLastExport(context: Context) {
-        val uri = _lastExportedUri.value ?: return
-        val mimeType = com.cleanlr.export.MediaStoreWriter.getMimeType(_lastExportedFormat.value)
-        com.cleanlr.export.MediaStoreWriter.launchShare(context, uri, mimeType)
+        val uri = _lastExportedUri.value
+        if (uri != null) {
+            val mimeType = com.cleanlr.export.MediaStoreWriter.getMimeType(_lastExportedFormat.value)
+            com.cleanlr.export.MediaStoreWriter.launchShare(context, uri, mimeType)
+        } else {
+            showTransientToast("Exporting photo to share...")
+            exportImage(com.cleanlr.export.ExportConfig(autoShare = true))
+        }
+    }
+
+    /**
+     * Shares either the active exported photo or multiple selected catalog URIs via Android's share sheet.
+     */
+    fun shareSelectedPhotos(context: Context, selectedUris: List<Uri>) {
+        if (selectedUris.size <= 1) {
+            shareLastExport(context)
+        } else {
+            com.cleanlr.export.MediaStoreWriter.launchShareMultiple(context, selectedUris)
+        }
+    }
+
+    /**
+     * Exports a full-resolution shareable copy, copies its MediaStore URI + develop summary to clipboard,
+     * and opens Android's native share sheet.
+     */
+    fun sharePackageLink(context: Context) {
+        val bmp = _bitmap.value
+        if (bmp == null) {
+            showTransientToast("Load a photo first")
+            return
+        }
+        showTransientToast("Preparing shareable link & photo...")
+        val current = _recipe.value
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val cfg = com.cleanlr.export.ExportConfig(includeExif = true)
+                val renderer = com.cleanlr.export.HeadlessGlRenderer(context)
+                val rendered = renderer.renderFullResolution(bmp, current, targetGamut = cfg.colorSpace.gamutCode)
+                val outUri = com.cleanlr.export.MediaStoreWriter.saveImage(
+                    context = context,
+                    bitmap = rendered,
+                    config = cfg,
+                    recipe = current
+                )
+                withContext(Dispatchers.Main) {
+                    _lastExportedUri.value = outUri
+                    _lastExportedFormat.value = cfg.format
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    val summary = "Shared from CleanLightroom • ${current.profile} • ${outUri}"
+                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("CleanLightroom Share", summary))
+                    _exportStatus.value = "Shareable photo & link copied"
+                    com.cleanlr.export.MediaStoreWriter.launchShare(
+                        context = context,
+                        imageUri = outUri,
+                        mimeType = com.cleanlr.export.MediaStoreWriter.getMimeType(cfg.format),
+                        chooserTitle = "Share Photo & Link"
+                    )
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    showTransientToast("Share link failed: ${e.message}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Publishes the active non-destructive edit recipe to the persistent local Discover Community feed.
+     */
+    fun publishCurrentEditToCommunity(title: String, category: String) {
+        val cleanTitle = title.trim().ifBlank { "Untitled Edit" }
+        val exif = _photoExif.value
+        val gearSummary = listOfNotNull(
+            exif?.focalLength?.ifBlank { null },
+            exif?.aperture?.ifBlank { null },
+            exif?.iso?.ifBlank { null },
+            exif?.shutterSpeed?.ifBlank { null }
+        ).joinToString(" • ").ifBlank { "CleanLightroom Non-Destructive Edit" }
+
+        val communityPrefs = getApplication<Application>().getSharedPreferences("cleanlr_community_prefs", Context.MODE_PRIVATE)
+        val existingRaw = communityPrefs.getString("user_published_posts", null)
+        val existing = runCatching {
+            if (existingRaw.isNullOrBlank()) emptyList()
+            else prefsJson.decodeFromString<List<com.cleanlr.ui.PublishedCommunityPost>>(existingRaw)
+        }.getOrDefault(emptyList())
+
+        val newPost = com.cleanlr.ui.PublishedCommunityPost(
+            id = "user_post_${System.currentTimeMillis()}",
+            title = cleanTitle,
+            author = "@you",
+            category = category,
+            gear = gearSummary,
+            recipe = _recipe.value
+        )
+        val updated = (listOf(newPost) + existing).take(40)
+        val followed = (communityPrefs.getStringSet("followed_authors", emptySet()) ?: emptySet()) + "@you"
+        communityPrefs.edit()
+            .putString("user_published_posts", prefsJson.encodeToString(updated))
+            .putStringSet("followed_authors", followed)
+            .apply()
+        showTransientToast("Published \"$cleanTitle\" to Community ($category)")
     }
 
     fun clearExportStatus() {
@@ -3462,8 +3931,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _showMaskOverlay = MutableStateFlow(true)
     val showMaskOverlay: StateFlow<Boolean> = _showMaskOverlay.asStateFlow()
 
-    private val _maskOverlayMode = MutableStateFlow("Ruby") // "Ruby", "Green", "WhiteOnBlack"
+    private val _maskOverlayMode = MutableStateFlow("Ruby") // "Ruby", "Green", "Blue", "White", "WhiteOnBlack", "ImageOnBlack", "ImageOnWhite"
     val maskOverlayMode: StateFlow<String> = _maskOverlayMode.asStateFlow()
+
+    private val _maskOverlayAlpha = MutableStateFlow(0.55f)
+    val maskOverlayAlpha: StateFlow<Float> = _maskOverlayAlpha.asStateFlow()
+
+    private val _detectedPersons = MutableStateFlow<List<com.cleanlr.ai.AiVisionPipeline.DetectedPersonRegion>>(emptyList())
+    val detectedPersons: StateFlow<List<com.cleanlr.ai.AiVisionPipeline.DetectedPersonRegion>> = _detectedPersons.asStateFlow()
+    private var lastDetectedPersonsSig: String? = null
 
     private val _maskBrushSize = MutableStateFlow(28f)
     val maskBrushSize: StateFlow<Float> = _maskBrushSize.asStateFlow()
@@ -3486,11 +3962,44 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         map[layer.id]
     }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
 
+    /**
+     * Sets the active mask visualization color or B&W overlay mode.
+     */
+    fun setMaskOverlayMode(mode: String) {
+        _maskOverlayMode.value = mode
+        _maskOverlayColor.value = when (mode) {
+            "Green" -> MaskOverlayColor.GREEN
+            "Blue" -> MaskOverlayColor.BLUE
+            "White", "WhiteOnBlack", "ImageOnBlack", "ImageOnWhite" -> MaskOverlayColor.WHITE
+            else -> MaskOverlayColor.RED
+        }
+    }
+
     fun cycleMaskOverlayMode() {
-        _maskOverlayMode.value = when (_maskOverlayMode.value) {
+        val next = when (_maskOverlayMode.value) {
             "Ruby" -> "Green"
-            "Green" -> "WhiteOnBlack"
+            "Green" -> "Blue"
+            "Blue" -> "White"
+            "White" -> "WhiteOnBlack"
+            "WhiteOnBlack" -> "ImageOnBlack"
+            "ImageOnBlack" -> "ImageOnWhite"
             else -> "Ruby"
+        }
+        setMaskOverlayMode(next)
+    }
+
+    fun setMaskOverlayAlpha(alpha: Float) {
+        _maskOverlayAlpha.value = alpha.coerceIn(0.10f, 1.0f)
+    }
+
+    fun refreshDetectedPersons() {
+        val src = _bitmap.value ?: return
+        val sig = "${src.width}x${src.height}_${src.hashCode()}"
+        if (lastDetectedPersonsSig == sig && _detectedPersons.value.isNotEmpty()) return
+        viewModelScope.launch(Dispatchers.Default) {
+            val regions = com.cleanlr.ai.AiVisionPipeline.detectPersonRegions(src)
+            lastDetectedPersonsSig = sig
+            _detectedPersons.value = regions
         }
     }
 
@@ -3539,6 +4048,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _activeMaskLayerIndex.value = updated.size - 1
         _activeSubMaskIndex.value = 0
         _showMaskOverlay.value = true
+        if (initializedSub is SubMask.SelectPeople) refreshDetectedPersons()
         evaluateMaskPreviewAsync(newLayer)
     }
 
@@ -3784,8 +4294,22 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                             if (sub.isInverted) FloatArray(w * h) { 1f - cachedSkyAlpha[it] } else cachedSkyAlpha.copyOf()
                         }
                         sub is SubMask.SelectPeople -> {
-                            val partAlpha = personPartCache.getOrPut(sub.personPart) {
-                                com.cleanlr.ai.AiVisionPipeline.segmentPersonPartAlpha(src, modelManager, sub.personPart, w, h)
+                            val sig = "${src.width}x${src.height}_${src.hashCode()}"
+                            if (lastDetectedPersonsSig != sig) {
+                                val regions = com.cleanlr.ai.AiVisionPipeline.detectPersonRegions(src)
+                                lastDetectedPersonsSig = sig
+                                _detectedPersons.value = regions
+                            }
+                            val partKey = "${sub.personPart}_${sub.personIndex ?: -1}"
+                            val partAlpha = personPartCache.getOrPut(partKey) {
+                                com.cleanlr.ai.AiVisionPipeline.segmentPersonPartAlpha(
+                                    bitmap = src,
+                                    modelManager = modelManager,
+                                    part = sub.personPart,
+                                    targetWidth = w,
+                                    targetHeight = h,
+                                    personIndex = sub.personIndex
+                                )
                             }
                             com.cleanlr.mask.MaskEvaluator.evaluateSubMask(
                                 subMask = sub,
@@ -3882,27 +4406,28 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    private fun invertSubMaskList(subMasks: List<SubMask>): List<SubMask> = subMasks.map { sub ->
+        when (sub) {
+            is SubMask.Brush -> sub.copy(isInverted = !sub.isInverted)
+            is SubMask.LinearGradient -> sub.copy(isInverted = !sub.isInverted)
+            is SubMask.RadialGradient -> sub.copy(isInverted = !sub.isInverted)
+            is SubMask.AISubject -> sub.copy(isInverted = !sub.isInverted)
+            is SubMask.AISky -> sub.copy(isInverted = !sub.isInverted)
+            is SubMask.AIBackground -> sub.copy(isInverted = !sub.isInverted)
+            is SubMask.SelectPeople -> sub.copy(isInverted = !sub.isInverted)
+            is SubMask.Objects -> sub.copy(isInverted = !sub.isInverted)
+            is SubMask.ColorRange -> sub.copy(isInverted = !sub.isInverted)
+            is SubMask.LuminanceRange -> sub.copy(isInverted = !sub.isInverted)
+            is SubMask.DepthRange -> sub.copy(isInverted = !sub.isInverted)
+        }
+    }
+
     fun invertMaskLayer(idx: Int) {
         val currentLayers = _recipe.value.masks.toMutableList()
         if (currentLayers.isEmpty()) return
         if (idx in currentLayers.indices) {
             val layer = currentLayers[idx]
-            val invertedSubMasks = layer.subMasks.map { sub ->
-                when (sub) {
-                    is SubMask.Brush -> sub.copy(isInverted = !sub.isInverted)
-                    is SubMask.LinearGradient -> sub.copy(isInverted = !sub.isInverted)
-                    is SubMask.RadialGradient -> sub.copy(isInverted = !sub.isInverted)
-                    is SubMask.AISubject -> sub.copy(isInverted = !sub.isInverted)
-                    is SubMask.AISky -> sub.copy(isInverted = !sub.isInverted)
-                    is SubMask.AIBackground -> sub.copy(isInverted = !sub.isInverted)
-                    is SubMask.SelectPeople -> sub.copy(isInverted = !sub.isInverted)
-                    is SubMask.Objects -> sub.copy(isInverted = !sub.isInverted)
-                    is SubMask.ColorRange -> sub.copy(isInverted = !sub.isInverted)
-                    is SubMask.LuminanceRange -> sub.copy(isInverted = !sub.isInverted)
-                    is SubMask.DepthRange -> sub.copy(isInverted = !sub.isInverted)
-                }
-            }
-            currentLayers[idx] = layer.copy(subMasks = invertedSubMasks)
+            currentLayers[idx] = layer.copy(subMasks = invertSubMaskList(layer.subMasks))
             updateRecipe("Invert Mask") { it.copy(masks = currentLayers) }
             evaluateMaskPreviewAsync(currentLayers[idx])
         }
@@ -3922,6 +4447,33 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             updateRecipe("Duplicate Mask") { it.copy(masks = currentLayers) }
             evaluateMaskPreviewAsync(duplicated)
         }
+    }
+
+    fun duplicateAndInvertMaskLayer(idx: Int) {
+        val currentLayers = _recipe.value.masks.toMutableList()
+        if (idx !in currentLayers.indices) return
+        val layer = currentLayers[idx]
+        val baseName = layer.name.ifEmpty { "Mask" }
+        val duplicatedInverted = layer.copy(
+            id = java.util.UUID.randomUUID().toString(),
+            name = "$baseName Inverted",
+            subMasks = invertSubMaskList(layer.subMasks)
+        )
+        currentLayers.add(idx + 1, duplicatedInverted)
+        _activeMaskLayerIndex.value = idx + 1
+        updateRecipe("Duplicate and Invert Mask") { it.copy(masks = currentLayers) }
+        evaluateMaskPreviewAsync(duplicatedInverted)
+    }
+
+    fun renameMaskLayer(idx: Int, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        val currentLayers = _recipe.value.masks.toMutableList()
+        if (idx !in currentLayers.indices) return
+        val layer = currentLayers[idx]
+        if (layer.name == trimmed) return
+        currentLayers[idx] = layer.copy(name = trimmed)
+        updateRecipe("Rename Mask") { it.copy(masks = currentLayers) }
     }
 
     // =========================================================================

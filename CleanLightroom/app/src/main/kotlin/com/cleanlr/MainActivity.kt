@@ -23,7 +23,7 @@ import com.cleanlr.ui.theme.CleanLightroomTheme
 class MainActivity : ComponentActivity() {
 
     private val viewModel: EditorViewModel by viewModels()
-    private var isEditorVisible by mutableStateOf(true)
+    private var isEditorVisible by mutableStateOf(false)
     private var isCameraVisible by mutableStateOf(false)
     private lateinit var shortcutsHandler: KeyboardShortcutsHandler
 

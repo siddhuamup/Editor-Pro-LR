@@ -306,6 +306,33 @@ fun RampedSlider(
                         true
                     }
                 }
+                // Tip 37 & 48: Single-tap track jump & double-tap anywhere on track/thumb to reset
+                .pointerInput(isBipolar, useMiredScale, minVal, maxVal, defaultValue) {
+                    detectTapGestures(
+                        onTap = { tapOffset ->
+                            val thumbR = (thumbDiameter / 2f).dp.toPx()
+                            val tapNorm = RampedSliderMath.normFromTrackTap(tapOffset.x, thumbR, size.width.toFloat())
+                            val minV = minValState.value
+                            val maxV = maxValState.value
+                            val maxRange = if (isBipolar) maxOf(abs(minV), abs(maxV)) else (maxV - minV)
+                            var targetVal = computeValueFromNorm(tapNorm, isBipolar, minV, maxV, maxRange, useMiredScale)
+                            if (isBipolar && abs(targetVal - defaultValueState.value) < maxRange * 0.025f) {
+                                targetVal = defaultValueState.value
+                            }
+                            targetVal = targetVal.coerceIn(minV, maxV)
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onValueChangeStartState.value()
+                            onValueChangeState.value(targetVal)
+                            onValueChangeEndState.value()
+                        },
+                        onDoubleTap = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onValueChangeStartState.value()
+                            onValueChangeState.value(defaultValueState.value)
+                            onValueChangeEndState.value()
+                        }
+                    )
+                }
                 // Tip 36, 38, 39: Relative horizontal drag with precision & vertical fine-tune
                 .pointerInput(isBipolar, useMiredScale) {
                     var dragNorm = 0f
@@ -401,8 +428,9 @@ fun RampedSlider(
                     )
                 }
         ) {
-            // ── Floating Loupe Pill (Tip 45) ──
-            if (showLoupe) {
+            // ── Floating Loupe Pill + Unified Fine-Tune Precision Indicator (Tips 39 & 45 — non-overlapping) ──
+            val currentFineTuneLabel = fineTuneLabel
+            if (showLoupe || currentFineTuneLabel != null) {
                 val thumbFraction = if (isBipolar) {
                     (normalizedPos + 1f) / 2f
                 } else {
@@ -411,10 +439,9 @@ fun RampedSlider(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .offset(y = (-44).dp),
+                        .offset(y = if (currentFineTuneLabel != null) (-54).dp else (-44).dp),
                     contentAlignment = Alignment.TopStart
                 ) {
-                    // Position pill horizontally to follow thumb
                     val loupeOffsetFraction = thumbFraction.coerceIn(0.05f, 0.95f)
                     Box(
                         modifier = Modifier
@@ -427,39 +454,27 @@ fun RampedSlider(
                             shadowElevation = 4.dp,
                             border = androidx.compose.foundation.BorderStroke(1.dp, SpectrumBlue)
                         ) {
-                            Text(
-                                text = displayValue,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                style = TextStyle(fontFeatureSettings = "tnum")
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = displayValue,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                                if (currentFineTuneLabel != null) {
+                                    Text(
+                                        text = currentFineTuneLabel,
+                                        color = SpectrumBlue,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
                         }
-                    }
-                }
-            }
-
-            // ── Fine-tune label (Tip 39) ──
-            val currentFineTuneLabel = fineTuneLabel
-            if (currentFineTuneLabel != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset(y = (-24).dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = SpectrumToastSurface,
-                        border = androidx.compose.foundation.BorderStroke(0.5.dp, SpectrumToastBorder)
-                    ) {
-                        Text(
-                            text = currentFineTuneLabel,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            color = Color(0xFFB0B0B0),
-                            fontSize = 9.sp
-                        )
                     }
                 }
             }
@@ -551,6 +566,30 @@ fun RampedSlider(
                             )
                         }
                     }
+                }
+
+                // Tip 70: EV Stop Marks / Center Zero Notch along track
+                if (showEvStops && !useMiredScale) {
+                    val stops = RampedSliderMath.computeEvStopTicks(minVal, maxVal, isBipolar, useMiredScale)
+                    for ((stopInt, normPos) in stops) {
+                        val tickX = usableMinX + normPos * usableW
+                        val isZero = stopInt == 0
+                        val tickH = if (isZero) 7.dp.toPx() else 4.5.dp.toPx()
+                        drawLine(
+                            color = if (isZero) Color(0xFFDCDCE2) else Color(0xFF6B6B73),
+                            start = Offset(tickX, centerY - tickH * 0.5f),
+                            end = Offset(tickX, centerY + tickH * 0.5f),
+                            strokeWidth = if (isZero) 1.5.dp.toPx() else 1.dp.toPx()
+                        )
+                    }
+                } else if (isBipolar && trackBrush == null) {
+                    val midX = usableMinX + usableW * 0.5f
+                    drawLine(
+                        color = Color(0xFF6E6E74),
+                        start = Offset(midX, centerY - 3.dp.toPx()),
+                        end = Offset(midX, centerY + 3.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
+                    )
                 }
 
                 // Preset marker diamond if set
@@ -670,6 +709,46 @@ private fun computeValueFromNorm(
         ColorScience.rampedValue(sPos, maxAbsRange)
     } else {
         minVal + norm * (maxVal - minVal)
+    }
+}
+
+/**
+ * Pure-Kotlin slider geometry helpers for single-tap jumps and integer EV stop tick positions.
+ */
+object RampedSliderMath {
+
+    /**
+     * Converts a horizontal tap coordinate `[tapX]` into a normalized `[0f..1f]` track position.
+     */
+    fun normFromTrackTap(tapX: Float, thumbRadiusPx: Float, widthPx: Float): Float {
+        val usableMin = thumbRadiusPx.coerceAtLeast(0f)
+        val usableMax = (widthPx - thumbRadiusPx).coerceAtLeast(usableMin + 1f)
+        return ((tapX - usableMin) / (usableMax - usableMin)).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Returns `(integerStop, normalizedTrackX)` pairs for integer EV/step ticks within `[minVal..maxVal]`.
+     */
+    fun computeEvStopTicks(
+        minVal: Float,
+        maxVal: Float,
+        isBipolar: Boolean,
+        useMiredScale: Boolean
+    ): List<Pair<Int, Float>> {
+        if (useMiredScale || maxVal <= minVal) return emptyList()
+        val startStop = kotlin.math.ceil(minVal.toDouble()).toInt()
+        val endStop = kotlin.math.floor(maxVal.toDouble()).toInt()
+        if (endStop - startStop > 24 || endStop < startStop) return emptyList()
+        val maxAbsRange = if (isBipolar) maxOf(abs(minVal), abs(maxVal)) else (maxVal - minVal)
+        if (maxAbsRange <= 0f) return emptyList()
+        return (startStop..endStop).map { stop ->
+            val norm = if (isBipolar) {
+                (ColorScience.inverseRampedValue(stop.toFloat(), maxAbsRange) + 1f) * 0.5f
+            } else {
+                ((stop.toFloat() - minVal) / (maxVal - minVal)).coerceIn(0f, 1f)
+            }
+            stop to norm.coerceIn(0f, 1f)
+        }
     }
 }
 

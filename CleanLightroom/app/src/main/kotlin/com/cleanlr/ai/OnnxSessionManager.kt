@@ -338,15 +338,43 @@ object OnnxSessionManager {
         }
     }
 
-    private fun requiredMemoryBudgetMb(modelId: String, sizeBytes: Long): Long {
+    internal fun isBiRefNetModelId(modelId: String): Boolean =
+        modelId.contains("birefnet", ignoreCase = true)
+
+    fun requiredMemoryBudgetMb(modelId: String, sizeBytes: Long = 0L): Long {
         return when {
-            modelId.contains("birefnet", ignoreCase = true) -> 2200L
-            modelId.contains("sd_turbo", ignoreCase = true) || modelId.contains("sdxs", ignoreCase = true) -> 1600L
-            modelId.contains("lama", ignoreCase = true) -> 1000L
-            modelId.contains("mobilesam", ignoreCase = true) -> 950L
-            modelId.contains("segformer", ignoreCase = true) -> 320L
-            modelId.contains("depth_anything", ignoreCase = true) -> 520L
-            else -> ((sizeBytes / (1024L * 1024L)) * 6L).coerceIn(320L, 2000L)
+            isBiRefNetModelId(modelId) -> 760L
+            modelId.contains("sd_turbo", ignoreCase = true) || modelId.contains("sdxs", ignoreCase = true) -> 1450L
+            modelId.contains("lama", ignoreCase = true) -> 850L
+            modelId.contains("mobilesam", ignoreCase = true) -> 800L
+            modelId.contains("segformer", ignoreCase = true) -> 300L
+            modelId.contains("depth_anything", ignoreCase = true) -> 480L
+            else -> ((sizeBytes / (1024L * 1024L)) * 6L).coerceIn(300L, 1800L)
+        }
+    }
+
+    /**
+     * Evaluates whether [modelId] fits inside device/emulator RAM bounds.
+     * BiRefNet uses a single-thread non-arena constrained path (`<= 780 MB`) so it can execute
+     * on emulators and 4GB devices without tripping the 1100 MB heavy-UNet circuit breaker.
+     */
+    fun canScheduleOnBudget(
+        modelId: String,
+        sizeBytes: Long,
+        availMb: Long,
+        totalMb: Long,
+        isLowMem: Boolean,
+        isEmulator: Boolean
+    ): Pair<Boolean, String> {
+        val reqMb = requiredMemoryBudgetMb(modelId, sizeBytes)
+        val constrainedEnv = isEmulator || totalMb in 1L..4_200L
+        val constrainedHeavyCpuModel = constrainedEnv && reqMb >= 1100L
+        val effectiveMinFreeMb = if (isBiRefNetModelId(modelId) && constrainedEnv) 420L else reqMb
+        val tightAvail = isLowMem || availMb < effectiveMinFreeMb
+        return if (constrainedHeavyCpuModel || tightAvail) {
+            false to "free=${availMb}MB total=${totalMb}MB req=${reqMb}MB minFree=${effectiveMinFreeMb}MB lowMem=$isLowMem"
+        } else {
+            true to "free=${availMb}MB total=${totalMb}MB req=${reqMb}MB"
         }
     }
 
@@ -363,14 +391,14 @@ object OnnxSessionManager {
             am.getMemoryInfo(mi)
             val availMb = mi.availMem / (1024L * 1024L)
             val totalMb = mi.totalMem / (1024L * 1024L)
-            val reqMb = requiredMemoryBudgetMb(modelId, sizeBytes)
-            val constrainedHeavyModel = isConstrainedMemoryDevice(context) && reqMb >= 2100L
-            val tightAvail = mi.lowMemory || availMb < reqMb
-            if (constrainedHeavyModel || tightAvail) {
-                false to "free=${availMb}MB total=${totalMb}MB req=${reqMb}MB lowMem=${mi.lowMemory}"
-            } else {
-                true to "free=${availMb}MB total=${totalMb}MB req=${reqMb}MB"
-            }
+            canScheduleOnBudget(
+                modelId = modelId,
+                sizeBytes = sizeBytes,
+                availMb = availMb,
+                totalMb = totalMb,
+                isLowMem = mi.lowMemory,
+                isEmulator = isEmulatorEnvironment()
+            )
         } catch (_: Throwable) {
             true to ""
         }

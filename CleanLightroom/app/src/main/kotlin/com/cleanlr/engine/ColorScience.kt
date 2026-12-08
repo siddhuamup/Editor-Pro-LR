@@ -86,6 +86,64 @@ object ColorScience {
     }
 
     /**
+     * Inverse WB Eyedropper solver: given an average sRGB triple `(r, g, b)` sampled
+     * from a scene-neutral grey/white surface in `[0..1]`, returns the `(temperature, tint)`
+     * pair whose Bradford CAT gains bring `R*gainR == G == B*gainB`.
+     */
+    fun solveWhiteBalanceFromSampleRgb(r: Float, g: Float, b: Float): Pair<Float, Float> {
+        val sr = r.coerceIn(0.02f, 1.0f)
+        val sg = g.coerceIn(0.02f, 1.0f)
+        val sb = b.coerceIn(0.02f, 1.0f)
+        val targetR = sg / sr
+        val targetB = sg / sb
+        val logTargetR = ln(targetR)
+        val logTargetB = ln(targetB)
+
+        // Coarse log-spaced Kelvin + linear Tint search, followed by coordinate refinement
+        var bestK = 5500f
+        var bestT = 0f
+        var bestErr = Float.MAX_VALUE
+
+        for (i in 0..40) {
+            val k = 2000f * kotlin.math.exp((i / 40f) * ln(25.0f)) // 2000K..50000K
+            for (j in -15..15 step 3) {
+                val t = j * 10f
+                val gains = kelvinTintToRgbGain(k, t)
+                val er = ln(max(gains[0], 0.01f)) - logTargetR
+                val eb = ln(max(gains[2], 0.01f)) - logTargetB
+                val err = er * er + eb * eb
+                if (err < bestErr) {
+                    bestErr = err
+                    bestK = k
+                    bestT = t
+                }
+            }
+        }
+
+        // Local fine grid refinement
+        val kLo = (bestK * 0.78f).coerceIn(2000f, 50000f)
+        val kHi = (bestK * 1.25f).coerceIn(2000f, 50000f)
+        val tLo = (bestT - 30f).coerceIn(-150f, 150f)
+        val tHi = (bestT + 30f).coerceIn(-150f, 150f)
+        for (i in 0..16) {
+            val k = kLo + (kHi - kLo) * (i / 16f)
+            for (j in 0..12) {
+                val t = tLo + (tHi - tLo) * (j / 12f)
+                val gains = kelvinTintToRgbGain(k, t)
+                val er = ln(max(gains[0], 0.01f)) - logTargetR
+                val eb = ln(max(gains[2], 0.01f)) - logTargetB
+                val err = er * er + eb * eb
+                if (err < bestErr) {
+                    bestErr = err
+                    bestK = k
+                    bestT = t
+                }
+            }
+        }
+        return bestK.coerceIn(2000f, 50000f) to bestT.coerceIn(-150f, 150f)
+    }
+
+    /**
      * Non-linear Ramped Slider Mapping:
      * Slows down touch adjustment by ~35% around zero for precision,
      * accelerates towards extremities.

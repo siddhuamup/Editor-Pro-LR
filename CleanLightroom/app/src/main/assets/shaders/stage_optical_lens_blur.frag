@@ -126,6 +126,9 @@ float apertureShapeWeight(vec2 diskPt, float rNorm, vec2 screenCentered) {
         vec2 edgeDir = screenCentered * 1.15;
         float vignetteClip = length(diskPt - edgeDir * 0.42);
         return 1.0 - smoothstep(0.72, 0.95, vignetteClip);
+    } else if (uBokehShape == 7) {
+        // Reflex mirror-lens concentric ring (donut) bokeh
+        return smoothstep(0.32, 0.56, rNorm) * (1.0 - smoothstep(0.88, 1.0, rNorm)) * 1.45;
     }
     return 1.0;
 }

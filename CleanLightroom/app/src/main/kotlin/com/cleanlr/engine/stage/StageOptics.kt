@@ -25,6 +25,8 @@ class StageOptics(private val context: Context) {
     private var locProfileK1 = -1
     private var locProfileK2 = -1
     private var locProfileK3 = -1
+    private var locPurpleHueRange = -1
+    private var locGreenHueRange = -1
 
     var isInitialized = false
         private set
@@ -45,6 +47,8 @@ class StageOptics(private val context: Context) {
         locProfileK1 = GLES30.glGetUniformLocation(programId, "uProfileK1")
         locProfileK2 = GLES30.glGetUniformLocation(programId, "uProfileK2")
         locProfileK3 = GLES30.glGetUniformLocation(programId, "uProfileK3")
+        locPurpleHueRange = GLES30.glGetUniformLocation(programId, "uPurpleHueRange")
+        locGreenHueRange = GLES30.glGetUniformLocation(programId, "uGreenHueRange")
         isInitialized = true
     }
 
@@ -92,6 +96,16 @@ class StageOptics(private val context: Context) {
         if (locProfileK1 >= 0) GLES30.glUniform1f(locProfileK1, if (optics.enableLensCorrections) matchedProfile.k1 else 0f)
         if (locProfileK2 >= 0) GLES30.glUniform1f(locProfileK2, if (optics.enableLensCorrections) matchedProfile.k2 else 0f)
         if (locProfileK3 >= 0) GLES30.glUniform1f(locProfileK3, if (optics.enableLensCorrections) matchedProfile.k3 else 0f)
+        if (locPurpleHueRange >= 0) {
+            val lo = minOf(optics.purpleHueMin, optics.purpleHueMax).coerceIn(0f, 100f) / 100f
+            val hi = maxOf(optics.purpleHueMin, optics.purpleHueMax).coerceIn(0f, 100f) / 100f
+            GLES30.glUniform2f(locPurpleHueRange, lo, hi)
+        }
+        if (locGreenHueRange >= 0) {
+            val lo = minOf(optics.greenHueMin, optics.greenHueMax).coerceIn(0f, 100f) / 100f
+            val hi = maxOf(optics.greenHueMin, optics.greenHueMax).coerceIn(0f, 100f) / 100f
+            GLES30.glUniform2f(locGreenHueRange, lo, hi)
+        }
 
         GLES30.glBindVertexArray(vaoId)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)

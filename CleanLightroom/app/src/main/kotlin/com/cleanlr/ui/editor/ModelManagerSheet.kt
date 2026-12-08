@@ -167,9 +167,14 @@ fun ModelManagerBottomSheet(
     onDeleteModel: (String) -> Unit,
     onStartLanScan: () -> Unit,
     onConnectLanServer: (DiscoveredLanServer) -> Unit,
-    onOpenCustomEndpointDialog: () -> Unit
+    onOpenCustomEndpointDialog: () -> Unit,
+    initialCustomBaseUrl: String = "",
+    hasRemoteUrlConfigured: Boolean = false,
+    onSaveCustomBaseUrl: (String) -> Unit = {},
+    onCopySideloadCommand: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var baseUrlDraft by remember(initialCustomBaseUrl) { mutableStateOf(initialCustomBaseUrl) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -262,6 +267,76 @@ fun ModelManagerBottomSheet(
                         color = Color(0xFF7FD1AE),
                         fontSize = 10.sp
                     )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Remote URL Base / Local ADB Sideload Guidance Card (when TODO_MODEL_URL placeholders remain)
+            Surface(
+                color = if (hasRemoteUrlConfigured) Color(0xFF1A2520) else Color(0xFF282119),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, if (hasRemoteUrlConfigured) Color(0xFF2F6F4E) else Color(0xFF7B5728)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (hasRemoteUrlConfigured) "Hosted Models Base URL Configured" else "Model URLs Pending Setup (Offline Fallbacks Active)",
+                        color = if (hasRemoteUrlConfigured) Color(0xFF7FD1AE) else Color(0xFFFFCA7A),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Enter your GitHub Release / Hugging Face base URL or push hosted_ai_models/ via ADB (${com.cleanlr.ai.ModelRegistry.SIDELOAD_DEVICE_DIR}/). ${com.cleanlr.ai.ModelRegistry.MISSING_SEGFORMER_NOTE}",
+                        color = Color(0xFFCCCCCC),
+                        fontSize = 10.sp,
+                        lineHeight = 13.5.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = baseUrlDraft,
+                            onValueChange = { baseUrlDraft = it },
+                            placeholder = { Text("https://.../models/v1", fontSize = 10.sp) },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = Color.White),
+                            colors = spectrumTextFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            color = SpectrumBlue,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.clickable { onSaveCustomBaseUrl(baseUrlDraft) }
+                        ) {
+                            Text(
+                                text = "Save URL",
+                                color = Color.White,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onCopySideloadCommand() },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = com.cleanlr.ai.ModelRegistry.SIDELOAD_ADB_COMMAND,
+                            color = Color(0xFF9AB4D2),
+                            fontSize = 9.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Text("Copy ADB", color = SpectrumBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 

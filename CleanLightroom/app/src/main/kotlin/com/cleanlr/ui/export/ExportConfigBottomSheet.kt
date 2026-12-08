@@ -92,6 +92,7 @@ fun ExportConfigBottomSheet(
     var customCaption by remember { mutableStateOf(initialConfig.customCaption) }
     var customKeywords by remember { mutableStateOf(initialConfig.customKeywords) }
     var customPersonInfo by remember { mutableStateOf(initialConfig.customPersonInfo) }
+    var includeContentCredentials by remember { mutableStateOf(initialConfig.includeContentCredentials) }
 
     // Watermark State (Text, Badge, PNG Logo)
     var includeWatermark by remember { mutableStateOf(initialConfig.includeWatermark) }
@@ -194,7 +195,8 @@ fun ExportConfigBottomSheet(
         customTitle = customTitle,
         customCaption = customCaption,
         customKeywords = customKeywords,
-        customPersonInfo = customPersonInfo
+        customPersonInfo = customPersonInfo,
+        includeContentCredentials = includeContentCredentials
     )
 
     ModalBottomSheet(
@@ -635,6 +637,14 @@ fun ExportConfigBottomSheet(
                                 metaLocation = checked
                                 stripLocationInfo = !checked
                                 syncAllMetaFlag()
+                            }
+                        )
+
+                        MetadataCheckRow(
+                            label = "Content Credentials (Attribution & Provenance)",
+                            checked = includeContentCredentials,
+                            onCheckedChange = { checked ->
+                                includeContentCredentials = checked
                             }
                         )
                     }

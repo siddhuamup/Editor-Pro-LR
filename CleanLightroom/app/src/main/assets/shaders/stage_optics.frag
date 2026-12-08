@@ -18,6 +18,8 @@ uniform float uImageAspect;
 uniform float uProfileK1;            // EXIF Lens Profile Brown-Conrady k1
 uniform float uProfileK2;            // EXIF Lens Profile Brown-Conrady k2
 uniform float uProfileK3;            // EXIF Lens Profile Brown-Conrady k3
+uniform vec2 uPurpleHueRange;        // [0..1, 0..1] purple hue selectivity
+uniform vec2 uGreenHueRange;         // [0..1, 0..1] green hue selectivity
 
 vec2 distortUv(vec2 uv, float k1, float k2, float k3) {
     vec2 c = uv - vec2(0.5);
@@ -75,20 +77,28 @@ void main() {
         col *= clamp(1.0 + vigComp * smoothstep(0.08, 0.75, r2), 0.4, 2.2);
     }
 
-    // Manual Purple / Green Fringe Suppression near high-contrast edges
+    // Manual Purple / Green Fringe Suppression near high-contrast edges with hue-range gating
     if (uDefringePurple > 0.001 || uDefringeGreen > 0.001) {
         float avg = (col.r + col.g + col.b) / 3.0;
-        // Purple/magenta fringe has R & B > G
+        // Purple/magenta fringe has R & B > G; bias ratio measures blue vs red purple hue balance [0..1]
         if (uDefringePurple > 0.001 && col.r > col.g && col.b > col.g) {
             float magentaExcess = min(col.r - col.g, col.b - col.g);
-            float weight = smoothstep(0.03, 0.25, magentaExcess) * uDefringePurple;
-            col = mix(col, vec3(avg), weight * 0.85);
+            float pBias = clamp((col.b - col.r) / max(col.b + col.r - 2.0 * col.g, 0.001) * 0.5 + 0.5, 0.0, 1.0);
+            float pMin = min(uPurpleHueRange.x, uPurpleHueRange.y);
+            float pMax = max(uPurpleHueRange.x, uPurpleHueRange.y);
+            float hueGate = smoothstep(pMin - 0.12, pMin + 0.05, pBias) * (1.0 - smoothstep(pMax - 0.05, pMax + 0.12, pBias));
+            float weight = smoothstep(0.025, 0.24, magentaExcess) * uDefringePurple * hueGate;
+            col = mix(col, vec3(avg), weight * 0.88);
         }
-        // Green fringe has G > max(R, B)
+        // Green fringe has G > max(R, B); bias ratio measures yellow-green vs cyan-green hue balance [0..1]
         if (uDefringeGreen > 0.001 && col.g > max(col.r, col.b)) {
             float greenExcess = col.g - max(col.r, col.b);
-            float weight = smoothstep(0.03, 0.25, greenExcess) * uDefringeGreen;
-            col = mix(col, vec3(avg), weight * 0.85);
+            float gBias = clamp((col.b - col.r) / max(2.0 * col.g - col.r - col.b, 0.001) * 0.5 + 0.5, 0.0, 1.0);
+            float gMin = min(uGreenHueRange.x, uGreenHueRange.y);
+            float gMax = max(uGreenHueRange.x, uGreenHueRange.y);
+            float hueGate = smoothstep(gMin - 0.12, gMin + 0.05, gBias) * (1.0 - smoothstep(gMax - 0.05, gMax + 0.12, gBias));
+            float weight = smoothstep(0.025, 0.24, greenExcess) * uDefringeGreen * hueGate;
+            col = mix(col, vec3(avg), weight * 0.88);
         }
     }
 

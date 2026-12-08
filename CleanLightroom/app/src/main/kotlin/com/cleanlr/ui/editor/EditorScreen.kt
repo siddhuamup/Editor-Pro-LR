@@ -129,8 +129,6 @@ fun EditorScreen(
     val altClippingMode by viewModel.altClippingMode.collectAsState()
     val isComparingOriginal by viewModel.isComparingOriginal.collectAsState()
     val activeTab by viewModel.activeTab.collectAsState()
-    val exportStatus by viewModel.exportStatus.collectAsState()
-    val transientToast by viewModel.transientToast.collectAsState()
     val isTatActive by viewModel.isTatActive.collectAsState()
     val tatMode by viewModel.tatMode.collectAsState()
     val activeTatTargetName by viewModel.activeTatTargetName.collectAsState()
@@ -179,6 +177,8 @@ fun EditorScreen(
     val isSliderDragging by viewModel.isSliderDragging.collectAsState()
     val bypassedTabs by viewModel.bypassedTabs.collectAsState()
     val showOnlyUsedTools by viewModel.showOnlyUsedTools.collectAsState()
+    val showFilmstrip by viewModel.showFilmstrip.collectAsState()
+    val showReviewBar by viewModel.showReviewBar.collectAsState()
     val isColorWbExpanded by viewModel.isColorWbExpanded.collectAsState()
     val isColorVibranceExpanded by viewModel.isColorVibranceExpanded.collectAsState()
     val isColorMixerExpanded by viewModel.isColorMixerExpanded.collectAsState()
@@ -191,13 +191,27 @@ fun EditorScreen(
     val isInfoOverlayVisible by viewModel.isInfoOverlayVisible.collectAsState()
     val photoExif by viewModel.photoExif.collectAsState()
     val aspectRatioGuide by viewModel.aspectRatioGuide.collectAsState()
+    val starRating by viewModel.starRating.collectAsState()
+    val flagState by viewModel.flagState.collectAsState()
+    val colorLabel by viewModel.colorLabel.collectAsState()
+    val filmstripAssets by viewModel.filmstripAssets.collectAsState()
+    val isFilmstripLoading by viewModel.isFilmstripLoading.collectAsState()
+    val sourceUri by viewModel.sourceUri.collectAsState()
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshFilmstripIfNeeded()
+    }
 
     var showHistoryMenu by remember { mutableStateOf(false) }
     var showViewOptionsMenu by remember { mutableStateOf(false) }
     var showEditorOverflowMenu by remember { mutableStateOf(false) }
     var showCopySettingsDialog by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
+    var exportInitialC2pa by remember { mutableStateOf(false) }
     var showExportConfigSheet by remember { mutableStateOf(false) }
+    var showAddToAlbumDialog by remember { mutableStateOf(false) }
+    var showYourProfileDialog by remember { mutableStateOf(false) }
+    var showPublishCommunityDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var selectedMobileTool by rememberSaveable { mutableStateOf<String?>("Edit") }
     var showCreateMaskSheet by remember { mutableStateOf(false) }
@@ -228,8 +242,6 @@ fun EditorScreen(
         }
     }
 
-    var isHdrModeActive by remember { mutableStateOf(false) }
-    var hdrLimitEv by remember { mutableFloatStateOf(1.0f) }
     var lensBlurAmount by remember { mutableFloatStateOf(0f) }
     var selectedBokehShape by remember { mutableStateOf("Circle") }
     var removeChromaticAberration by remember { mutableStateOf(false) }
@@ -536,7 +548,7 @@ fun EditorScreen(
                         val isRemove = selectedMobileTool == "Remove"
 
                         // HDR Mode Pill Badge (Screenshot 14)
-                        if (!isPresetsOrActions && (isHdrModeActive || recipe.isHdrEnabled)) {
+                        if (!isPresetsOrActions && recipe.isHdrEnabled) {
                             Surface(
                                 color = SpectrumBlue,
                                 shape = RoundedCornerShape(4.dp),
@@ -762,6 +774,46 @@ fun EditorScreen(
                                         viewModel.applyFromPrevious()
                                     }
                                 )
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(painter = painterResource(R.drawable.ic_lr_paste_settings), contentDescription = null, tint = SpectrumTextPrimary, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(12.dp))
+                                            Text("Paste Masking from Previous", color = SpectrumTextPrimary, fontSize = 14.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        showEditorOverflowMenu = false
+                                        viewModel.pasteMasksFromPrevious()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(painter = painterResource(R.drawable.ic_lr_share_export), contentDescription = null, tint = SpectrumTextPrimary, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(12.dp))
+                                            Text("Export as...", color = SpectrumTextPrimary, fontSize = 14.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        showEditorOverflowMenu = false
+                                        exportInitialC2pa = false
+                                        showExportConfigSheet = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(painter = painterResource(R.drawable.ic_lr_add_to_album), contentDescription = null, tint = SpectrumTextPrimary, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(12.dp))
+                                            Text("Add to album...", color = SpectrumTextPrimary, fontSize = 14.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        showEditorOverflowMenu = false
+                                        showAddToAlbumDialog = true
+                                    }
+                                )
                                 HorizontalDivider(color = SpectrumInnerBorder)
                                 DropdownMenuItem(
                                     text = {
@@ -786,7 +838,7 @@ fun EditorScreen(
                                     },
                                     onClick = {
                                         showEditorOverflowMenu = false
-                                        activeHelpTopic = "Your Profile"
+                                        showYourProfileDialog = true
                                     }
                                 )
                             }
@@ -896,100 +948,63 @@ fun EditorScreen(
                         }
                     )
             ) {
-                PortraitLoupeCanvasHost(
-                    viewModel = viewModel,
-                    bitmap = bitmap,
-                    recipe = recipe,
-                    altClippingMode = altClippingMode,
-                    isComparingOriginal = isComparingOriginal,
-                    activeTab = activeTab,
-                    selectedMobileTool = selectedMobileTool,
-                    isCropActive = isCropActive,
-                    cropSubPage = cropSubPage,
-                    isSplitView = isSplitView,
-                    splitPosition = splitPosition,
-                    isSplitHorizontal = isSplitHorizontal,
-                    isInfoOverlayVisible = isInfoOverlayVisible,
-                    photoExif = photoExif,
-                    aspectRatioGuide = aspectRatioGuide,
-                    isTatActive = isTatActive,
-                    activeTatTargetName = activeTatTargetName,
-                    activeTool = activeTool,
-                    brushSize = brushSize,
-                    brushFeather = brushFeather,
-                    removeBrushPoints = removeBrushPoints,
-                    removeStrokeBreakIndices = removeStrokeBreakIndices,
-                    removeToolMode = removeToolMode,
-                    isRefineEraseMode = isRefineEraseMode,
-                    healCloneSourceNorm = healCloneSourceNorm,
-                    isGenAiProcessing = isGenAiProcessing,
-                    opticalBlurPack = opticalBlurPack,
-                    blurUi = blurUi,
-                    activeMaskBitmap = activeMaskBitmap,
-                    maskPreviewBitmaps = maskPreviewBitmaps,
-                    pointColorVisualize = pointColorVisualize,
-                    isPointColorSampling = isPointColorSampling,
-                    isParametricCurveMode = isParametricCurveMode,
-                    selectedCurveChannel = selectedCurveChannel,
-                    histogramData = histogramData,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                // Tip 35: Floating Pill Dark Toast (#2C2C2C, #3E3E3E border, 12.dp radius)
-                val activeToast = transientToast ?: exportStatus
-                activeToast?.let { status ->
-                    val lastExportedUri by viewModel.lastExportedUri.collectAsState()
-                    val context = androidx.compose.ui.platform.LocalContext.current
-                    Surface(
-                        color = SpectrumToastSurface,
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, SpectrumToastBorder),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 16.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = status,
-                                color = SpectrumTextPrimary,
-                                fontSize = 12.sp,
-                                modifier = Modifier.clickable {
-                                    viewModel.clearTransientToast()
-                                    viewModel.clearExportStatus()
-                                }
-                            )
-
-                            if (lastExportedUri != null && status.contains("Exported")) {
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(SpectrumBlue)
-                                        .clickable { viewModel.shareLastExport(context) }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_lr_share_export),
-                                        contentDescription = "Share",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Share",
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                if (bitmap != null) {
+                    PortraitLoupeCanvasHost(
+                        viewModel = viewModel,
+                        bitmap = bitmap,
+                        recipe = recipe,
+                        altClippingMode = altClippingMode,
+                        isComparingOriginal = isComparingOriginal,
+                        activeTab = activeTab,
+                        selectedMobileTool = selectedMobileTool,
+                        isCropActive = isCropActive,
+                        cropSubPage = cropSubPage,
+                        isSplitView = isSplitView,
+                        splitPosition = splitPosition,
+                        isSplitHorizontal = isSplitHorizontal,
+                        isInfoOverlayVisible = isInfoOverlayVisible,
+                        photoExif = photoExif,
+                        aspectRatioGuide = aspectRatioGuide,
+                        isTatActive = isTatActive,
+                        activeTatTargetName = activeTatTargetName,
+                        activeTool = activeTool,
+                        brushSize = brushSize,
+                        brushFeather = brushFeather,
+                        removeBrushPoints = removeBrushPoints,
+                        removeStrokeBreakIndices = removeStrokeBreakIndices,
+                        removeToolMode = removeToolMode,
+                        isRefineEraseMode = isRefineEraseMode,
+                        healCloneSourceNorm = healCloneSourceNorm,
+                        isGenAiProcessing = isGenAiProcessing,
+                        opticalBlurPack = opticalBlurPack,
+                        blurUi = blurUi,
+                        activeMaskBitmap = activeMaskBitmap,
+                        maskPreviewBitmaps = maskPreviewBitmaps,
+                        pointColorVisualize = pointColorVisualize,
+                        isPointColorSampling = isPointColorSampling,
+                        isParametricCurveMode = isParametricCurveMode,
+                        selectedCurveChannel = selectedCurveChannel,
+                        histogramData = histogramData,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    EditorEmptyPhotoPlaceholder(
+                        hasSourceUri = sourceUri != null,
+                        onOpenLibrary = {
+                            if (onBack != null) onBack() else imagePickerLauncher.launch("image/*")
+                        },
+                        onLoadDemoSample = { viewModel.loadDemoSampleExplicitly() },
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
+
+                // Shared floating toast banner (auto-dismissing + red alert styling on errors)
+                EditorToastBanner(
+                    viewModel = viewModel,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 16.dp)
+                )
 
                 // Full Adobe Lightroom Mobile Masking Canvas Overlay, Interactive Grids & Floating Docks
                 // (Reference Screenshots 083730, 083741, 201028, 201040, 201104–201117)
@@ -1173,6 +1188,42 @@ fun EditorScreen(
                     }
                 )
 
+                if (!isCleanScreenMode && showFilmstrip && !isCropActive && selectedMobileTool != "Crop") {
+                    EditorFilmstripBar(
+                        assets = filmstripAssets,
+                        activeUri = sourceUri,
+                        isLoading = isFilmstripLoading,
+                        onSelectAsset = { asset -> viewModel.loadFromUri(asset.uri) }
+                    )
+                }
+
+                if (!isCleanScreenMode && showReviewBar && !isCropActive && selectedMobileTool in listOf("Edit", "Presets", null)) {
+                    EditorRatingReviewBar(
+                        starRating = starRating,
+                        flagState = flagState,
+                        colorLabel = colorLabel,
+                        showFilmstrip = showFilmstrip,
+                        onStarRatingChange = { viewModel.setStarRating(it) },
+                        onFlagChange = { viewModel.setFlagState(it) },
+                        onColorLabelSelect = { viewModel.setColorLabel(it) },
+                        onToggleFilmstrip = { viewModel.toggleFilmstrip() }
+                    )
+                }
+
+                val hasCollapsibleToolPanel = !isCleanScreenMode &&
+                    selectedMobileTool != null &&
+                    selectedMobileTool != "Crop" &&
+                    !isCropActive &&
+                    !(selectedMobileTool == "Masking" && recipe.masks.isEmpty()) &&
+                    !(selectedMobileTool == "Actions" && activeQuickAction == null)
+                if (hasCollapsibleToolPanel) {
+                    EditorPanelDragHandle(
+                        panelSnapState = panelSnapState,
+                        onCycleSnap = { viewModel.cyclePanelSnapState() },
+                        onSetSnap = { viewModel.setPanelSnapState(it) }
+                    )
+                }
+
                 if (!isCleanScreenMode && animatedPanelHeight > 0.dp && selectedMobileTool != null) {
                     // Active Panel Controls (Scrollable)
                     Box(
@@ -1304,6 +1355,7 @@ fun EditorScreen(
                                 minVal = -5.0f,
                                 maxVal = 5.0f,
                                 formatPattern = "%.2f",
+                                showEvStops = true,
                                 onValueChangeStart = { viewModel.onSliderTouchStart() },
                                 onValueChange = { viewModel.updateRecipe { r -> r.copy(basic = r.basic.copy(exposure = it)) } },
                                 onValueChangeEnd = { viewModel.onSliderTouchEnd("Exposure") }
@@ -1374,7 +1426,7 @@ fun EditorScreen(
                             Surface(
                                 color = Color(0xFF1E1E1E),
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, if (isHdrModeActive) SpectrumBlue else SpectrumInnerBorder),
+                                border = BorderStroke(1.dp, if (recipe.isHdrEnabled) SpectrumBlue else SpectrumInnerBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -1387,7 +1439,7 @@ fun EditorScreen(
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Surface(
-                                                color = if (isHdrModeActive) SpectrumBlue else Color(0xFF333333),
+                                                color = if (recipe.isHdrEnabled) SpectrumBlue else Color(0xFF333333),
                                                 shape = RoundedCornerShape(4.dp)
                                             ) {
                                                 Text(
@@ -1414,19 +1466,18 @@ fun EditorScreen(
                                             }
                                         }
                                         SpectrumSwitch(
-                                            checked = isHdrModeActive,
+                                            checked = recipe.isHdrEnabled,
                                             onCheckedChange = {
-                                                isHdrModeActive = it
                                                 viewModel.updateRecipe("Toggle HDR Mode") { r -> r.copy(isHdrEnabled = it) }
                                             }
                                         )
                                     }
 
-                                    if (isHdrModeActive) {
+                                    if (recipe.isHdrEnabled) {
                                         Spacer(Modifier.height(10.dp))
                                         RampedSlider(
                                             label = "HDR Limit",
-                                            value = hdrLimitEv,
+                                            value = recipe.hdrLimitEv,
                                             minVal = 1.0f,
                                             maxVal = 4.0f,
                                             defaultValue = 1.0f,
@@ -1434,7 +1485,7 @@ fun EditorScreen(
                                             formatPattern = "+%.1f",
                                             unitSuffix = "EV",
                                             onValueChangeStart = { viewModel.onSliderTouchStart() },
-                                            onValueChange = { hdrLimitEv = it },
+                                            onValueChange = { ev -> viewModel.updateRecipe { r -> r.copy(hdrLimitEv = ev) } },
                                             onValueChangeEnd = { viewModel.onSliderTouchEnd("HDR Limit") }
                                         )
                                     }
@@ -1578,18 +1629,19 @@ fun EditorScreen(
 
                             when (colorSubTab) {
                                 "WB" -> {
+                                    val isWbSampling by viewModel.isWbSampling.collectAsState()
                                     WhiteBalancePresetHeaderRow(
                                         temperature = recipe.basic.temperature,
                                         tint = recipe.basic.tint,
+                                        isEyedropperActive = isWbSampling,
                                         onSelectPreset = { label, temp, tint ->
+                                            viewModel.setWbSampling(false)
                                             viewModel.updateRecipe("WB: $label") {
                                                 it.copy(basic = it.basic.copy(temperature = temp, tint = tint)).syncLegacyFields()
                                             }
                                         },
                                         onEyedropperNeutral = {
-                                            viewModel.updateRecipe("Auto Neutral WB") {
-                                                it.copy(basic = it.basic.copy(temperature = 5500f, tint = 0f)).syncLegacyFields()
-                                            }
+                                            viewModel.setWbSampling(!isWbSampling)
                                         }
                                     )
 
@@ -1887,6 +1939,15 @@ fun EditorScreen(
                                         onValueChange = { viewModel.updateRecipe { r -> r.copy(detail = r.detail.copy(luminanceContrast = it)).syncLegacyFields() } },
                                         onValueChangeEnd = { viewModel.onSliderTouchEnd("Noise Contrast") }
                                     )
+                                    val isAiDenoiseProcessing by viewModel.isAiDenoiseProcessing.collectAsState()
+                                    AiDenoiseControlCard(
+                                        isProcessing = isAiDenoiseProcessing,
+                                        canRestore = viewModel.canUndoGenerativeEdit(),
+                                        onApplyDenoise = { strength -> viewModel.applyAiDenoise(strength) },
+                                        onRestoreOriginal = { viewModel.undoLastGenerativeEdit() },
+                                        onTouchStart = { viewModel.onSliderTouchStart() },
+                                        onTouchEnd = { label -> viewModel.onSliderTouchEnd(label) }
+                                    )
                                 }
                                 "Color noise" -> {
                                     RampedSlider(
@@ -1970,32 +2031,43 @@ fun EditorScreen(
 
                         EditorToolTab.OPTICS -> {
                             OpticsPanel(
-                                removeChromaticAberration = recipe.optics.removeChromaticAberration,
+                                optics = recipe.optics,
                                 onRemoveChromaticAberrationChange = { rca ->
                                     viewModel.updateRecipe("Chromatic Aberration") { it.copy(optics = it.optics.copy(removeChromaticAberration = rca)) }
                                 },
-                                enableLensCorrections = recipe.optics.enableLensCorrections,
                                 onEnableLensCorrectionsChange = { elc ->
                                     viewModel.updateRecipe("Lens Profile Correction") { it.copy(optics = it.optics.copy(enableLensCorrections = elc)) }
                                 },
-                                distortion = recipe.optics.distortion,
+                                onSelectLensProfile = { make, model ->
+                                    viewModel.updateRecipe("Select Lens Profile") {
+                                        it.copy(optics = it.optics.copy(enableLensCorrections = true, lensMake = make, lensModel = model))
+                                    }
+                                },
                                 onDistortionChange = { d ->
                                     viewModel.updateRecipe { it.copy(optics = it.optics.copy(distortion = d)) }
                                 },
-                                vignetteAmount = recipe.optics.vignetteAmount,
                                 onVignetteAmountChange = { v ->
                                     viewModel.updateRecipe { it.copy(optics = it.optics.copy(vignetteAmount = v)) }
                                 },
-                                defringePurpleAmount = recipe.optics.defringePurpleAmount,
                                 onDefringePurpleChange = { p ->
                                     viewModel.updateRecipe { it.copy(optics = it.optics.copy(defringePurpleAmount = p)) }
                                 },
-                                defringeGreenAmount = recipe.optics.defringeGreenAmount,
+                                onPurpleHueMinChange = { v ->
+                                    viewModel.updateRecipe { it.copy(optics = it.optics.copy(purpleHueMin = v)) }
+                                },
+                                onPurpleHueMaxChange = { v ->
+                                    viewModel.updateRecipe { it.copy(optics = it.optics.copy(purpleHueMax = v)) }
+                                },
                                 onDefringeGreenChange = { g ->
                                     viewModel.updateRecipe { it.copy(optics = it.optics.copy(defringeGreenAmount = g)) }
                                 },
-                                lensMake = photoExif?.cameraModel?.ifBlank { null } ?: recipe.optics.lensMake,
-                                lensModel = photoExif?.lensModel?.ifBlank { null } ?: recipe.optics.lensModel,
+                                onGreenHueMinChange = { v ->
+                                    viewModel.updateRecipe { it.copy(optics = it.optics.copy(greenHueMin = v)) }
+                                },
+                                onGreenHueMaxChange = { v ->
+                                    viewModel.updateRecipe { it.copy(optics = it.optics.copy(greenHueMax = v)) }
+                                },
+                                photoExif = photoExif,
                                 onTouchStart = { viewModel.onSliderTouchStart() },
                                 onTouchEnd = { label -> viewModel.onSliderTouchEnd(label) }
                             )
@@ -2036,6 +2108,8 @@ fun EditorScreen(
                         }
 
                         EditorToolTab.MASKS -> {
+                            val detectedPersons by viewModel.detectedPersons.collectAsState()
+                            LaunchedEffect(bitmap) { viewModel.refreshDetectedPersons() }
                             MaskingSlidersPanel(
                                 layers = recipe.masks,
                                 activeLayerIndex = activeMaskLayerIndex,
@@ -2044,7 +2118,9 @@ fun EditorScreen(
                                 onUpdateLayerAdjustments = { layer -> viewModel.updateMaskLayer(layer) },
                                 onDeleteActiveLayer = { viewModel.deleteActiveMaskLayer() },
                                 onAddSubMaskToActive = { subMask -> viewModel.addSubMaskToActive(subMask) },
-                                showCategoryTabs = true
+                                showCategoryTabs = true,
+                                detectedPersons = detectedPersons,
+                                sourceBitmap = bitmap
                             )
                         }
 
@@ -2197,6 +2273,33 @@ fun EditorScreen(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Auto",
+                                    color = SpectrumTextPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+                        }
+                        item {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        viewModel.autoStraighten()
+                                        viewModel.showTransientToast("Fixed horizon angle")
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_upright_level),
+                                    contentDescription = "Fix angle",
+                                    tint = SpectrumIconNormal,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Fix angle",
                                     color = SpectrumTextPrimary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium
@@ -2595,8 +2698,40 @@ fun EditorScreen(
             onDismiss = { activeHelpTopic = null }
         )
 
-        // Cleanroom: zero external model selector / LAN AI popups
-        // Device AI runs natively without intrusive sheets
+        EditorWorkspaceDialogsHost(
+            viewModel = viewModel,
+            showAddToAlbumDialog = showAddToAlbumDialog,
+            onDismissAddToAlbum = { showAddToAlbumDialog = false },
+            showYourProfileDialog = showYourProfileDialog,
+            onDismissYourProfile = { showYourProfileDialog = false },
+            showPublishCommunityDialog = showPublishCommunityDialog,
+            onDismissPublishCommunity = { showPublishCommunityDialog = false },
+            photoExif = photoExif
+        )
+
+        if (showModelManagerSheet) {
+            ModelManagerBottomSheet(
+                modelStates = modelStates,
+                storageSummary = viewModel.modelManager.getStorageSummary(),
+                discoveredLanServers = discoveredLanServers,
+                isLanScanning = isLanScanning,
+                onDismiss = { viewModel.dismissModelManagerSheet() },
+                onDownloadModel = { modelId -> viewModel.downloadByomModel(modelId) },
+                onPauseDownload = { modelId -> viewModel.pauseByomModelDownload(modelId) },
+                onImportLocalModel = { modelId ->
+                    pendingImportModelId = modelId
+                    localModelPickerLauncher.launch("*/*")
+                },
+                onDeleteModel = { modelId -> viewModel.deleteByomModel(modelId) },
+                onStartLanScan = { viewModel.startLanBridgeScan() },
+                onConnectLanServer = { server -> viewModel.connectLanServer(server) },
+                onOpenCustomEndpointDialog = { viewModel.openGenAiSettingsDialog() },
+                initialCustomBaseUrl = viewModel.modelManager.getCustomBaseUrl(),
+                hasRemoteUrlConfigured = viewModel.modelManager.hasAnyRemoteDownloadUrlConfigured(),
+                onSaveCustomBaseUrl = { viewModel.saveCustomModelBaseUrl(it) },
+                onCopySideloadCommand = { viewModel.copyModelSideloadCommand(context) }
+            )
+        }
 
     if (showSavePresetDialog) {
         SpectrumModalDialog(
@@ -2625,245 +2760,19 @@ fun EditorScreen(
     }
 
         if (showShareSheet) {
-            val shareSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ModalBottomSheet(
-                onDismissRequest = { showShareSheet = false },
-                sheetState = shareSheetState,
-                containerColor = LrSheetBg,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
-                dragHandle = { SpectrumSheetDragHandle() }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = 28.dp)
-                ) {
-                    // Header Row (Screenshot 083231: [←] Share 1 Photo ... [Select All])
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = { showShareSheet = false },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lr_back_chevron),
-                                contentDescription = "Back",
-                                tint = Color.White
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = "Share 1 Photo",
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Surface(
-                            color = Color(0xFF2C2C2E),
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, Color(0xFF444444)),
-                            modifier = Modifier.clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            }
-                        ) {
-                            Text(
-                                text = "Select All",
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
-
-                    // Photo Carousel with blue selection border & checkbox (Screenshot 083231)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.55f)
-                                .aspectRatio(16f / 10f)
-                                .clip(RoundedCornerShape(4.dp))
-                                .border(2.5.dp, Color(0xFF1473E6), RoundedCornerShape(4.dp))
-                                .background(Color.Black),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (bitmap != null) {
-                                Image(
-                                    bitmap = bitmap!!.asImageBitmap(),
-                                    contentDescription = "Selected photo",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Surface(
-                            color = Color(0xFF1473E6),
-                            shape = RoundedCornerShape(2.dp),
-                            modifier = Modifier.size(18.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lr_select_checkmark),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.padding(2.dp)
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = Color(0xFF282828), thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
-
-                    // Quick Actions: Circular Buttons [Share | Export as...] (Screenshot 083231)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clickable {
-                                    showShareSheet = false
-                                    viewModel.shareLastExport(context)
-                                }
-                                .padding(horizontal = 32.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF262628))
-                                    .border(0.5.dp, Color(0xFF242424), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(painter = painterResource(R.drawable.ic_lr_share_export), contentDescription = "Share", tint = Color.White, modifier = Modifier.size(24.dp))
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text("Share", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Normal)
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clickable {
-                                    showShareSheet = false
-                                    showExportConfigSheet = true
-                                }
-                                .padding(horizontal = 32.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF262628))
-                                    .border(0.5.dp, Color(0xFF242424), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(painter = painterResource(R.drawable.ic_lr_share_export), contentDescription = "Export as...", tint = Color.White, modifier = Modifier.size(24.dp))
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text("Export as...", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Normal)
-                        }
-                    }
-
-                    HorizontalDivider(color = Color(0xFF282828), thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
-
-                    // Options List (Screenshot 083231)
-                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showShareSheet = false
-                                    viewModel.exportImage(com.cleanlr.export.ExportConfig())
-                                }
-                                .padding(vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(painter = painterResource(R.drawable.ic_lr_save_to_device), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(18.dp))
-                            Text("Save copy to device", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                            IconButton(
-                                onClick = {
-                                    showShareSheet = false
-                                    showExportConfigSheet = true
-                                },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(painter = painterResource(R.drawable.ic_lr_more_options), contentDescription = "Export settings", tint = Color(0xFF888888), modifier = Modifier.size(20.dp))
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showShareSheet = false
-                                    viewModel.exportImage(com.cleanlr.export.ExportConfig())
-                                    viewModel.showTransientToast("Exporting copy to share...")
-                                }
-                                .padding(vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(painter = painterResource(R.drawable.ic_lr_aspect_ratio), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(18.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Get shareable link", color = Color.White, fontSize = 15.sp)
-                                Text("Create and share customized albums", color = Color(0xFF8E8E93), fontSize = 12.sp)
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showShareSheet = false
-                                    viewModel.createEditReplayVideo(context)
-                                }
-                                .padding(vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(painter = painterResource(R.drawable.ic_lr_edit_replay_video), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(18.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Create edit replay", color = Color.White, fontSize = 15.sp)
-                                Text("Save and share a video of your edits", color = Color(0xFF8E8E93), fontSize = 12.sp)
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showShareSheet = false
-                                    viewModel.showTransientToast("Published to Discover Community")
-                                }
-                                .padding(vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(painter = painterResource(R.drawable.ic_lr_community_tab), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(18.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Post to Community", color = Color.White, fontSize = 15.sp)
-                                Text("Share your edits and get remixes", color = Color(0xFF8E8E93), fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
+            EditorShareBottomSheet(
+                viewModel = viewModel,
+                bitmap = bitmap,
+                recipe = recipe,
+                sourceUri = sourceUri,
+                filmstripAssets = filmstripAssets,
+                onDismiss = { showShareSheet = false },
+                onOpenExportConfig = { defaultC2pa ->
+                    exportInitialC2pa = defaultC2pa
+                    showExportConfigSheet = true
+                },
+                onOpenPublishCommunity = { showPublishCommunityDialog = true }
+            )
         }
 
         if (showViewOptionsMenu) {
@@ -2882,7 +2791,8 @@ fun EditorScreen(
                 onBatchExportRequested = { config ->
                     pendingBatchConfig = config
                     batchPickerLauncher.launch("image/*")
-                }
+                },
+                initialConfig = com.cleanlr.export.ExportConfig(includeContentCredentials = exportInitialC2pa)
             )
         }
 
@@ -4442,23 +4352,31 @@ private fun FluxFillServerConfigDialog(
  */
 @Composable
 private fun OpticsPanel(
-    removeChromaticAberration: Boolean,
+    optics: com.cleanlr.model.OpticsAdjustments,
     onRemoveChromaticAberrationChange: (Boolean) -> Unit,
-    enableLensCorrections: Boolean,
     onEnableLensCorrectionsChange: (Boolean) -> Unit,
-    distortion: Float = 0f,
+    onSelectLensProfile: (make: String, model: String) -> Unit,
     onDistortionChange: (Float) -> Unit = {},
-    vignetteAmount: Float = 0f,
     onVignetteAmountChange: (Float) -> Unit = {},
-    defringePurpleAmount: Float = 0f,
     onDefringePurpleChange: (Float) -> Unit = {},
-    defringeGreenAmount: Float = 0f,
+    onPurpleHueMinChange: (Float) -> Unit = {},
+    onPurpleHueMaxChange: (Float) -> Unit = {},
     onDefringeGreenChange: (Float) -> Unit = {},
-    lensMake: String = "Auto",
-    lensModel: String = "Default Lens Profile",
+    onGreenHueMinChange: (Float) -> Unit = {},
+    onGreenHueMaxChange: (Float) -> Unit = {},
+    photoExif: PhotoExifInfo? = null,
     onTouchStart: () -> Unit = {},
     onTouchEnd: (String) -> Unit = {}
 ) {
+    val effectiveMake = if (optics.lensModel != "Default Lens Profile") optics.lensMake else (photoExif?.cameraModel?.ifBlank { null } ?: optics.lensMake)
+    val effectiveModel = if (optics.lensModel != "Default Lens Profile") optics.lensModel else (photoExif?.lensModel?.ifBlank { null } ?: optics.lensModel)
+    val matchedProfile = com.cleanlr.engine.OpticsProfileDatabase.matchProfile(
+        cameraModel = effectiveMake,
+        lensMake = effectiveMake,
+        lensModel = effectiveModel,
+        focalLengthStr = photoExif?.focalLength
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -4468,7 +4386,7 @@ private fun OpticsPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onRemoveChromaticAberrationChange(!removeChromaticAberration) },
+                .clickable { onRemoveChromaticAberrationChange(!optics.removeChromaticAberration) },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -4486,7 +4404,7 @@ private fun OpticsPanel(
                 modifier = Modifier.weight(1f)
             )
             SpectrumToggleSwitch(
-                checked = removeChromaticAberration,
+                checked = optics.removeChromaticAberration,
                 onCheckedChange = onRemoveChromaticAberrationChange
             )
         }
@@ -4494,7 +4412,7 @@ private fun OpticsPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onEnableLensCorrectionsChange(!enableLensCorrections) },
+                .clickable { onEnableLensCorrectionsChange(!optics.enableLensCorrections) },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -4504,37 +4422,31 @@ private fun OpticsPanel(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Enable Lens Corrections",
-                    color = SpectrumSliderLabel,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Normal
-                )
-                if (enableLensCorrections) {
-                    val matchedProfile = com.cleanlr.engine.OpticsProfileDatabase.matchProfile(
-                        cameraModel = lensMake,
-                        lensMake = lensMake,
-                        lensModel = lensModel
-                    )
-                    Text(
-                        text = matchedProfile.displayName,
-                        color = SpectrumBlue,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            Text(
+                text = "Enable Lens Corrections",
+                color = SpectrumSliderLabel,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier.weight(1f)
+            )
             SpectrumToggleSwitch(
-                checked = enableLensCorrections,
+                checked = optics.enableLensCorrections,
                 onCheckedChange = onEnableLensCorrectionsChange
+            )
+        }
+
+        if (optics.enableLensCorrections) {
+            OpticsLensProfilePickerRow(
+                lensMake = optics.lensMake,
+                lensModel = optics.lensModel,
+                matchedDisplayName = matchedProfile.displayName,
+                onSelectProfile = onSelectLensProfile
             )
         }
 
         RampedSlider(
             label = "Distortion",
-            value = distortion,
+            value = optics.distortion,
             minVal = -100f,
             maxVal = 100f,
             defaultValue = 0f,
@@ -4546,7 +4458,7 @@ private fun OpticsPanel(
 
         RampedSlider(
             label = "Lens Vignette",
-            value = vignetteAmount,
+            value = optics.vignetteAmount,
             minVal = -100f,
             maxVal = 100f,
             defaultValue = 0f,
@@ -4556,28 +4468,16 @@ private fun OpticsPanel(
             onValueChangeEnd = { onTouchEnd("Optics Vignette") }
         )
 
-        RampedSlider(
-            label = "Defringe Purple",
-            value = defringePurpleAmount,
-            minVal = 0f,
-            maxVal = 100f,
-            defaultValue = 0f,
-            isBipolar = false,
-            onValueChangeStart = onTouchStart,
-            onValueChange = onDefringePurpleChange,
-            onValueChangeEnd = { onTouchEnd("Defringe Purple") }
-        )
-
-        RampedSlider(
-            label = "Defringe Green",
-            value = defringeGreenAmount,
-            minVal = 0f,
-            maxVal = 100f,
-            defaultValue = 0f,
-            isBipolar = false,
-            onValueChangeStart = onTouchStart,
-            onValueChange = onDefringeGreenChange,
-            onValueChangeEnd = { onTouchEnd("Defringe Green") }
+        OpticsDefringeSection(
+            optics = optics,
+            onDefringePurpleChange = onDefringePurpleChange,
+            onPurpleHueMinChange = onPurpleHueMinChange,
+            onPurpleHueMaxChange = onPurpleHueMaxChange,
+            onDefringeGreenChange = onDefringeGreenChange,
+            onGreenHueMinChange = onGreenHueMinChange,
+            onGreenHueMaxChange = onGreenHueMaxChange,
+            onTouchStart = onTouchStart,
+            onTouchEnd = onTouchEnd
         )
     }
 }
@@ -4679,6 +4579,7 @@ private fun PortraitLoupeCanvasHost(
     val isHistogramVisible by viewModel.isHistogramVisible.collectAsState()
     val isZoomLocked by viewModel.isZoomLocked.collectAsState()
     val doubleTapZoomMode by viewModel.doubleTapZoomMode.collectAsState()
+    val isWbSampling by viewModel.isWbSampling.collectAsState()
 
     LoupeCanvas(
         bitmap = bitmap,
@@ -4766,6 +4667,9 @@ private fun PortraitLoupeCanvasHost(
         isPointColorVisualize = pointColorVisualize,
         isPointColorSampling = isPointColorSampling,
         onPointColorSample = { nx, ny -> viewModel.samplePointColorAt(nx, ny) },
+        isWbSampling = isWbSampling,
+        onWbSample = { nx, ny -> viewModel.sampleWhiteBalanceAt(nx, ny) },
+        onWbSamplingDismiss = { viewModel.setWbSampling(false) },
         isBlurPointFocusActive = (activeTab == EditorToolTab.BLUR && (recipe.blur.focusMode == "Point" || blurUi.isVisualizeDepth)),
         onBlurPointFocusTap = { nx, ny -> viewModel.sampleFocusPointAt(nx, ny) },
         isBlurRefineBrushActive = (activeTab == EditorToolTab.BLUR && blurUi.isRefineActive),
@@ -4936,11 +4840,7 @@ private fun EditorProfilesHost(
         selectedGroup = selectedProfileGroup,
         onGroupSelected = onGroupSelected,
         selectedProfile = recipe.profile,
-        onProfileSelected = { prof ->
-            viewModel.updateRecipe("Profile: $prof") { current ->
-                ProfilePreviewEngine.applyProfileLookToRecipe(prof, current, customProfiles)
-            }
-        },
+        onProfileSelected = { prof -> viewModel.selectProfile(prof) },
         profileAmount = recipe.profileAmount,
         onProfileAmountChange = { amt ->
             viewModel.updateRecipe { current -> current.copy(profileAmount = amt) }
@@ -4966,6 +4866,8 @@ internal fun EditorViewOptionsDialog(
     val isHistogramVisible by viewModel.isHistogramVisible.collectAsState()
     val canvasBackground by viewModel.canvasBackground.collectAsState()
     val showOnlyUsedTools by viewModel.showOnlyUsedTools.collectAsState()
+    val showFilmstrip by viewModel.showFilmstrip.collectAsState()
+    val showReviewBar by viewModel.showReviewBar.collectAsState()
     val isZoomLocked by viewModel.isZoomLocked.collectAsState()
     val isSplitView by viewModel.isSplitView.collectAsState()
     val isSplitHorizontal by viewModel.isSplitHorizontal.collectAsState()
@@ -5134,6 +5036,32 @@ internal fun EditorViewOptionsDialog(
                 )
             }
 
+            // Show Filmstrip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Show Filmstrip", color = SpectrumTextPrimary, fontSize = 13.5.sp)
+                SpectrumSwitch(
+                    checked = showFilmstrip,
+                    onCheckedChange = { viewModel.toggleFilmstrip() }
+                )
+            }
+
+            // Show Rate & Review Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Show Rate & Review Bar", color = SpectrumTextPrimary, fontSize = 13.5.sp)
+                SpectrumSwitch(
+                    checked = showReviewBar,
+                    onCheckedChange = { viewModel.toggleReviewBar() }
+                )
+            }
+
             // Lock 100% Zoom
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -5250,6 +5178,7 @@ internal fun CustomAspectRatioDialog(
 internal fun WhiteBalancePresetHeaderRow(
     temperature: Float,
     tint: Float,
+    isEyedropperActive: Boolean = false,
     onSelectPreset: (String, Float, Float) -> Unit,
     onEyedropperNeutral: () -> Unit
 ) {
@@ -5350,7 +5279,7 @@ internal fun WhiteBalancePresetHeaderRow(
             Icon(
                 painter = painterResource(R.drawable.ic_lr_wb_eyedropper),
                 contentDescription = "White Balance Eyedropper",
-                tint = Color.White,
+                tint = if (isEyedropperActive) SpectrumBlue else Color.White,
                 modifier = Modifier.size(20.dp)
             )
         }
