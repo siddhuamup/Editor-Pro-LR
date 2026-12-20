@@ -483,7 +483,7 @@ fun AuthenticLensBlurPanel(
                     )
                 }
                 Surface(
-                    color = Color(0xFF1473E6),
+                    color = Color(0xFF0E7C7B),
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.clickable {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)

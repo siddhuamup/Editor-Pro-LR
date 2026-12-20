@@ -1,0 +1,145 @@
+{
+  "mode": "layout",
+  "original": {
+    "width": 1220,
+    "height": 2712
+  },
+  "clone": {
+    "width": 1080,
+    "height": 2424
+  },
+  "compared_at": {
+    "width": 480,
+    "height": 1067
+  },
+  "height_delta_pct": 0.9,
+  "score": 27.5,
+  "verdict": "different",
+  "regions": [
+    {
+      "x": 101,
+      "y": 0,
+      "w": 1118,
+      "h": 1220,
+      "cells": 49,
+      "where": "top centre"
+    },
+    {
+      "x": 0,
+      "y": 2236,
+      "w": 1220,
+      "h": 476,
+      "cells": 34,
+      "where": "bottom centre"
+    },
+    {
+      "x": 0,
+      "y": 1525,
+      "w": 1220,
+      "h": 508,
+      "cells": 26,
+      "where": "middle centre"
+    },
+    {
+      "x": 406,
+      "y": 2541,
+      "w": 406,
+      "h": 171,
+      "cells": 6,
+      "where": "bottom centre"
+    },
+    {
+      "x": 915,
+      "y": 1830,
+      "w": 305,
+      "h": 203,
+      "cells": 4,
+      "where": "bottom right"
+    },
+    {
+      "x": 1016,
+      "y": 915,
+      "w": 203,
+      "h": 203,
+      "cells": 3,
+      "where": "middle right"
+    },
+    {
+      "x": 711,
+      "y": 1220,
+      "w": 203,
+      "h": 203,
+      "cells": 3,
+      "where": "middle right"
+    },
+    {
+      "x": 0,
+      "y": 0,
+      "w": 101,
+      "h": 203,
+      "cells": 2,
+      "where": "top left"
+    },
+    {
+      "x": 508,
+      "y": 1423,
+      "w": 203,
+      "h": 101,
+      "cells": 2,
+      "where": "middle centre"
+    },
+    {
+      "x": 203,
+      "y": 0,
+      "w": 101,
+      "h": 101,
+      "cells": 1,
+      "where": "top left"
+    },
+    {
+      "x": 813,
+      "y": 0,
+      "w": 101,
+      "h": 101,
+      "cells": 1,
+      "where": "top right"
+    },
+    {
+      "x": 0,
+      "y": 1016,
+      "w": 101,
+      "h": 101,
+      "cells": 1,
+      "where": "middle left"
+    },
+    {
+      "x": 406,
+      "y": 1321,
+      "w": 101,
+      "h": 101,
+      "cells": 1,
+      "where": "middle centre"
+    },
+    {
+      "x": 203,
+      "y": 2033,
+      "w": 101,
+      "h": 101,
+      "cells": 1,
+      "where": "bottom left"
+    },
+    {
+      "x": 508,
+      "y": 2033,
+      "w": 101,
+      "h": 101,
+      "cells": 1,
+      "where": "bottom centre"
+    }
+  ],
+  "files": {
+    "original": "C:\\Users\\Siddhu\\Desktop\\apps testing\\CleanLightroom\\design-reference\\Light\\Screenshot_20261019-083341_Lightroom.png",
+    "clone": "c:\\Users\\Siddhu\\Desktop\\apps testing\\CleanLightroom\\replica\\clone-screens\\sr_loupe.png"
+  },
+  "diff_image": "c:\\Users\\Siddhu\\Desktop\\apps testing\\CleanLightroom\\replica\\diffs\\light_diff.png"
+}

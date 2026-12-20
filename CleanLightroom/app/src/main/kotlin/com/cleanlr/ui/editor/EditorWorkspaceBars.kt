@@ -997,7 +997,7 @@ internal fun EditorShareBottomSheet(
                             .fillMaxWidth(0.55f)
                             .aspectRatio(16f / 10f)
                             .clip(RoundedCornerShape(4.dp))
-                            .border(2.5.dp, Color(0xFF1473E6), RoundedCornerShape(4.dp))
+                            .border(2.5.dp, Color(0xFF0E7C7B), RoundedCornerShape(4.dp))
                             .background(Color.Black),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1012,7 +1012,7 @@ internal fun EditorShareBottomSheet(
                     }
                     Spacer(Modifier.height(10.dp))
                     Surface(
-                        color = Color(0xFF1473E6),
+                        color = Color(0xFF0E7C7B),
                         shape = RoundedCornerShape(2.dp),
                         modifier = Modifier.size(18.dp)
                     ) {
@@ -1064,7 +1064,7 @@ internal fun EditorShareBottomSheet(
                                     .clip(RoundedCornerShape(4.dp))
                                     .border(
                                         width = if (isChecked) 2.5.dp else 1.dp,
-                                        color = if (isChecked) Color(0xFF1473E6) else Color(0xFF3A3A3C),
+                                        color = if (isChecked) Color(0xFF0E7C7B) else Color(0xFF3A3A3C),
                                         shape = RoundedCornerShape(4.dp)
                                     )
                                     .background(Color(0xFF121214)),
@@ -1090,10 +1090,10 @@ internal fun EditorShareBottomSheet(
                                 modifier = Modifier
                                     .size(18.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(if (isChecked) Color(0xFF1473E6) else Color.Transparent)
+                                    .background(if (isChecked) Color(0xFF0E7C7B) else Color.Transparent)
                                     .border(
                                         width = 1.5.dp,
-                                        color = if (isChecked) Color(0xFF1473E6) else Color(0xFF777777),
+                                        color = if (isChecked) Color(0xFF0E7C7B) else Color(0xFF777777),
                                         shape = RoundedCornerShape(3.dp)
                                     ),
                                 contentAlignment = Alignment.Center

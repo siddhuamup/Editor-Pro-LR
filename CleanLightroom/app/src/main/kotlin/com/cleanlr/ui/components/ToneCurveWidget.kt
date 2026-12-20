@@ -691,7 +691,7 @@ fun ToneCurveWidget(
                             lineTo(sx + 5.dp.toPx(), inset + innerH + 8.dp.toPx())
                             close()
                         }
-                        drawPath(triPath, color = Color(0xFF1473E6))
+                        drawPath(triPath, color = Color(0xFF0E7C7B))
                     }
                 }
             }

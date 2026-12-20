@@ -67,7 +67,7 @@ import kotlin.math.sign
  * 51–60: Dynamic semantic track gradients (per-slider)
  * 61: Hollow vs Solid thumb
  * 62: Color dot inside thumb on gradient tracks
- * 63: Bipolar active line: 3.dp #1473E6 from center, 2.dp #383838 inactive
+ * 63: Bipolar active line: 3.dp #0E7C7B from center, 2.dp #383838 inactive
  * 64: [Preset marker — API ready]
  * 65: Compact 44.dp row height
  * 66–67: Inline layout option
@@ -777,7 +777,7 @@ fun SpectrumToggleSwitch(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val trackH = 18.dp.toPx()
             val trackY = (size.height - trackH) / 2f
-            val trackColor = if (checked) Color(0xFF2680EB) else Color(0xFF2C2C2E)
+            val trackColor = if (checked) Color(0xFF1DB5A6) else Color(0xFF2C2C2E)
             drawRoundRect(
                 color = trackColor,
                 topLeft = Offset(0f, trackY),
@@ -789,7 +789,7 @@ fun SpectrumToggleSwitch(
             val cx = thumbR + 1.dp.toPx() + thumbProgress * (size.width - (thumbR + 1.dp.toPx()) * 2f)
             val cy = size.height / 2f
             drawCircle(
-                color = if (checked) Color(0xFF2680EB) else Color(0xFF1A1A1A),
+                color = if (checked) Color(0xFF1DB5A6) else Color(0xFF1A1A1A),
                 radius = thumbR,
                 center = Offset(cx, cy)
             )

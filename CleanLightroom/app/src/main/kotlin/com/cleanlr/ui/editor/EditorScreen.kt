@@ -1069,9 +1069,9 @@ fun EditorScreen(
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 14.dp, start = 12.dp, end = 12.dp)
+                            .padding(bottom = 14.dp, start = 10.dp, end = 10.dp)
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
@@ -1084,20 +1084,20 @@ fun EditorScreen(
                             }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lr_distracting_people),
                                     contentDescription = "Remove extra people",
                                     tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(Modifier.width(7.dp))
-                                Text("Extra people", color = Color(0xFFE8E8EA), fontSize = 12.5.sp)
+                                Spacer(Modifier.width(6.dp))
+                                Text("People", color = Color(0xFFE8E8EA), fontSize = 12.sp)
                             }
                         }
-                        listOf("wires" to "Wires", "reflections" to "Reflections", "dust" to "Sensor Dust").forEach { (kind, label) ->
+                        listOf("wires" to "Wires", "reflections" to "Reflections", "dust" to "Dust").forEach { (kind, label) ->
                             Surface(
                                 color = Color(0xE62A2A2C),
                                 shape = RoundedCornerShape(24.dp),
@@ -1110,8 +1110,8 @@ fun EditorScreen(
                                 Text(
                                     text = label,
                                     color = Color(0xFFE8E8EA),
-                                    fontSize = 12.5.sp,
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
                                 )
                             }
                         }
@@ -1130,7 +1130,7 @@ fun EditorScreen(
                 // Floating blue depth detection banner for Lens Blur (Reference Screenshot 083626)
                 if (activeTab == EditorToolTab.BLUR && isLensBlurDepthDetecting && !isCleanScreenMode) {
                     Surface(
-                        color = Color(0xFF1473E6),
+                        color = Color(0xFF0E7C7B),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -3343,7 +3343,7 @@ private fun MobilePrimaryToolbar(
                                 modifier = Modifier
                                     .size(width = 48.dp, height = 42.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF2680EB))
+                                    .background(Color(0xFF1DB5A6))
                                     .clickable { onToolSelected(label) },
                                 contentAlignment = Alignment.Center
                             ) {

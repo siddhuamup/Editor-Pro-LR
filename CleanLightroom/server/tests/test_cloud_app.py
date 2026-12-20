@@ -225,3 +225,52 @@ def test_stripe_webhook_signature_and_idempotency(tmp_path, monkeypatch):
     me = client.get("/v1/auth/me", headers=hdr).json()
     assert me["plan_tier"] == "pro"
     assert me["ai_credits"] == 525
+
+
+def test_model_manifest_and_traversal_guard(tmp_path):
+    client = _make_client(tmp_path)
+    man = client.get("/v1/models/manifest")
+    assert man.status_code == 200
+    body = man.json()
+    assert body["count"] >= 7
+    names = {m["fileName"] for m in body["models"]}
+    assert "birefnet_lite_fp16.onnx" in names
+    assert "depth_anything_v2_small_fp16.onnx" in names
+    assert "lama_fp16.onnx" in names
+
+    bad = client.get("/v1/models/..%2Fcloud_app.py")
+    assert bad.status_code in (400, 404)
+
+
+def test_refresh_and_local_media_storage_roundtrip(tmp_path):
+    client = _make_client(tmp_path)
+    _, hdr = _register_and_header(client, "sync@example.com")
+
+    refreshed = client.post("/v1/auth/refresh", headers=hdr)
+    assert refreshed.status_code == 200
+    assert refreshed.json()["access_token"]
+
+    client.post(
+        "/v1/sync/push",
+        headers=hdr,
+        json={"ops": [{"op_id": "op-m1", "entity_type": "asset", "entity_id": "asset-m1", "operation": "upsert", "payload": {"file_name": "test.dng"}}]},
+    )
+    up = client.post(
+        "/v1/media/presign-upload",
+        headers=hdr,
+        json={"asset_id": "asset-m1", "file_name": "test.dng", "mime_type": "image/x-adobe-dng", "size_bytes": 12},
+    )
+    assert up.status_code == 200
+    obj_key = up.json()["object_key"]
+    bucket = up.json()["bucket"]
+
+    put_res = client.request("PUT", f"/storage/{bucket}/{obj_key}", content=b"RAW_TEST_DNG")
+    assert put_res.status_code == 200
+    assert put_res.json()["bytes"] == 12
+
+    dl = client.get("/v1/media/presign-download?asset_id=asset-m1", headers=hdr)
+    assert dl.status_code == 200
+    get_res = client.get(f"/storage/{bucket}/{obj_key}")
+    assert get_res.status_code == 200
+    assert get_res.content == b"RAW_TEST_DNG"
+

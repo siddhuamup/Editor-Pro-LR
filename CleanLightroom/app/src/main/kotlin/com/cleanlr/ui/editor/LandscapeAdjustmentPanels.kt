@@ -1286,7 +1286,7 @@ internal fun ProfilesLandscapeAdjustmentPanel(
                     val selected = selectedProfile == profItem.name
                     val isFav = profItem.id in favoriteProfileIds
                     Surface(
-                        color = if (selected) Color(0xFF2680EB).copy(alpha = 0.2f) else Color(0xFF1E1E1E),
+                        color = if (selected) Color(0xFF1DB5A6).copy(alpha = 0.2f) else Color(0xFF1E1E1E),
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
                         modifier = Modifier
@@ -1440,7 +1440,7 @@ internal fun RemoveLandscapeAdjustmentPanel(
     ) {
         Button(
             onClick = { },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1473E6)),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E7C7B)),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1527,7 +1527,7 @@ internal fun ActionsLandscapeAdjustmentPanel(
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = onAutoTone,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1686FF)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB5A6)),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1572,7 +1572,7 @@ internal fun ActionsLandscapeAdjustmentPanel(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(painter = painterResource(iconRes), contentDescription = null, tint = Color(0xFF1686FF), modifier = Modifier.size(16.dp))
+                    Icon(painter = painterResource(iconRes), contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(label, color = Color.White, fontSize = 12.sp)
                 }
@@ -1592,7 +1592,7 @@ internal fun ActionsLandscapeAdjustmentPanel(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(painter = painterResource(R.drawable.ic_lr_edit_replay_video), contentDescription = null, tint = Color(0xFF1686FF), modifier = Modifier.size(16.dp))
+                Icon(painter = painterResource(R.drawable.ic_lr_edit_replay_video), contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Edit Replay MP4", color = Color.White, fontSize = 12.sp)
             }

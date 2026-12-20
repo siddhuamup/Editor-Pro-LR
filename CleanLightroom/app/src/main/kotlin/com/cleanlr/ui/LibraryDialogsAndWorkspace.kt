@@ -300,7 +300,7 @@ fun LibraryDrawerDetailDialog(
                                 listOf(1 to "1 GB", 2 to "2 GB", 4 to "4 GB", 8 to "8 GB", -1 to "Max").forEach { (gb, label) ->
                                     val selected = maxCacheLimitGb == gb
                                     Surface(
-                                        color = if (selected) Color(0xFF1473E6) else Color(0xFF2C2C30),
+                                        color = if (selected) Color(0xFF0E7C7B) else Color(0xFF2C2C30),
                                         shape = RoundedCornerShape(6.dp),
                                         modifier = Modifier.clickable {
                                             maxCacheLimitGb = gb
@@ -339,8 +339,8 @@ fun LibraryDrawerDetailDialog(
                         )
                         highlights.forEach { Text(it, fontSize = 12.5.sp, color = Color(0xFFDCDCE0)) }
                     }
-                    "About Lightroom" -> {
-                        Text("CleanLightroom v11.8.15 Engine", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    "About StudioRAW" -> {
+                        Text("StudioRAW Engine v1.0", color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text("16-bit RGBA16F Linear ProPhoto GPU Pipeline (OpenGL ES 3.0)", fontSize = 12.sp, color = Color(0xFFAAAAB0))
                         Text("ONNX Runtime AI Vision Pipeline • Non-Destructive Recipe Engine", fontSize = 12.sp, color = Color(0xFF8E8E94))
                     }
@@ -361,9 +361,9 @@ fun LibraryDrawerDetailDialog(
                                 diskCacheBytes = store.getDiskCacheSizeBytes()
                                 statusNote = "Retouch & temp caches cleared"
                             },
-                            border = BorderStroke(1.dp, Color(0xFF1686FF))
+                            border = BorderStroke(1.dp, Color(0xFF1DB5A6))
                         ) {
-                            Text("Clear Cache", color = Color(0xFF1686FF))
+                            Text("Clear Cache", color = Color(0xFF1DB5A6))
                         }
                     }
                     "Help & Support" -> {
@@ -376,8 +376,8 @@ fun LibraryDrawerDetailDialog(
                         )
                         tips.forEach { Text(it, fontSize = 12.5.sp, color = Color(0xFFDCDCE0)) }
                     }
-                    "Rate Lightroom" -> {
-                        Text("Enjoying CleanLightroom?", color = Color.White, fontSize = 14.sp)
+                    "Rate StudioRAW" -> {
+                        Text("Enjoying StudioRAW?", color = Color.White, fontSize = 14.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (star in 1..5) {
                                 Icon(
@@ -491,9 +491,9 @@ fun CreateAlbumDialog(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
-                    color = if (selectedFolderId == null) Color(0xFF2680EB) else LrRecessedBg,
+                    color = if (selectedFolderId == null) Color(0xFF1DB5A6) else LrRecessedBg,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(0.8.dp, if (selectedFolderId == null) Color(0xFF2680EB) else LrDividerColor),
+                    border = BorderStroke(0.8.dp, if (selectedFolderId == null) Color(0xFF1DB5A6) else LrDividerColor),
                     modifier = Modifier.clickable { selectedFolderId = null }
                 ) {
                     Text("Top Level", color = Color.White, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
@@ -501,9 +501,9 @@ fun CreateAlbumDialog(
                 folders.forEach { folder ->
                     val sel = selectedFolderId == folder.id
                     Surface(
-                        color = if (sel) Color(0xFF2680EB) else LrRecessedBg,
+                        color = if (sel) Color(0xFF1DB5A6) else LrRecessedBg,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(0.8.dp, if (sel) Color(0xFF2680EB) else LrDividerColor),
+                        border = BorderStroke(0.8.dp, if (sel) Color(0xFF1DB5A6) else LrDividerColor),
                         modifier = Modifier.clickable { selectedFolderId = folder.id }
                     ) {
                         Text(folder.name, color = Color.White, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
@@ -565,7 +565,7 @@ fun MoveToAlbumDialog(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lr_move_to_album),
                                     contentDescription = null,
-                                    tint = Color(0xFF2680EB),
+                                    tint = Color(0xFF1DB5A6),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Column {
@@ -583,7 +583,7 @@ fun MoveToAlbumDialog(
 
             if (!showCreateInline) {
                 TextButton(onClick = { showCreateInline = true }) {
-                    Text("+ Create New Album", color = Color(0xFF2680EB), fontSize = 13.sp)
+                    Text("+ Create New Album", color = Color(0xFF1DB5A6), fontSize = 13.sp)
                 }
             } else {
                 HorizontalDivider(color = LrDividerColor)
@@ -605,9 +605,9 @@ fun MoveToAlbumDialog(
                         folders.forEach { folder ->
                             val sel = chosenFolderId == folder.id
                             Surface(
-                                color = if (sel) Color(0xFF2680EB) else LrRecessedBg,
+                                color = if (sel) Color(0xFF1DB5A6) else LrRecessedBg,
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(0.8.dp, if (sel) Color(0xFF2680EB) else LrDividerColor),
+                                border = BorderStroke(0.8.dp, if (sel) Color(0xFF1DB5A6) else LrDividerColor),
                                 modifier = Modifier.clickable {
                                     chosenFolderId = if (sel) null else folder.id
                                 }
@@ -625,7 +625,7 @@ fun MoveToAlbumDialog(
                         }
                     },
                     enabled = newAlbumName.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2680EB)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB5A6)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Create Album & Move", color = Color.White)
@@ -789,7 +789,7 @@ fun LibrarySlideshowDialog(
                         Icon(painter = painterResource(R.drawable.ic_lr_variation_prev), contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(22.dp))
                     }
                     Surface(
-                        color = Color(0xFF1686FF),
+                        color = Color(0xFF1DB5A6),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.clickable { isPlaying = !isPlaying }
                     ) {
@@ -818,7 +818,7 @@ data class PublishedCommunityPost(
     val title: String,
     val author: String = "@you",
     val category: String = "Cinematic",
-    val gear: String = "CleanLightroom Darkroom",
+    val gear: String = "StudioRAW Darkroom",
     val recipe: com.cleanlr.model.EditRecipe
 )
 
@@ -872,7 +872,7 @@ fun InteractiveCommunityWorkspace(
                         name = p.title,
                         group = p.category,
                         recipe = p.recipe,
-                        description = "Shared from CleanLightroom (${p.category})",
+                        description = "Shared from StudioRAW (${p.category})",
                         isCustom = true
                     ),
                     defaultFollowed = true
@@ -1061,7 +1061,7 @@ fun InteractiveCommunityWorkspace(
                             Icon(
                                 painter = painterResource(R.drawable.ic_lr_star_filled),
                                 contentDescription = null,
-                                tint = Color(0xFF1686FF),
+                                tint = Color(0xFF1DB5A6),
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -1269,7 +1269,7 @@ fun InteractiveCommunityWorkspace(
                                         .clip(RoundedCornerShape(6.dp))
                                         .border(
                                             width = if (isSel) 1.5.dp else 0.5.dp,
-                                            color = if (isSel) Color(0xFF1686FF) else Color(0xFF2E2E32),
+                                            color = if (isSel) Color(0xFF1DB5A6) else Color(0xFF2E2E32),
                                             shape = RoundedCornerShape(6.dp)
                                         )
                                         .clickable {
@@ -1316,7 +1316,7 @@ fun InteractiveCommunityWorkspace(
                         popularCategories.forEach { cat ->
                             val sel = cat == selectedCategory
                             Surface(
-                                color = if (sel) Color(0xFF1686FF) else Color(0xFF222226),
+                                color = if (sel) Color(0xFF1DB5A6) else Color(0xFF222226),
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.clickable { selectedCategory = cat }
                             ) {
@@ -1431,7 +1431,7 @@ fun InteractiveCommunityWorkspace(
                                     Surface(
                                         color = if (isAuthorFollowed) Color(0xCC1686FF) else Color(0xAA000000),
                                         shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(0.8.dp, if (isAuthorFollowed) Color(0xFF1686FF) else Color(0x66FFFFFF)),
+                                        border = BorderStroke(0.8.dp, if (isAuthorFollowed) Color(0xFF1DB5A6) else Color(0x66FFFFFF)),
                                         modifier = Modifier.clickable {
                                             val updated = if (isAuthorFollowed) followedAuthors - post.author else followedAuthors + post.author
                                             followedAuthors = updated
@@ -1469,7 +1469,7 @@ fun InteractiveCommunityWorkspace(
                                     Text(post.preset.description, color = Color(0xFF8E8E94), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Surface(
-                                    color = Color(0xFF1686FF),
+                                    color = Color(0xFF1DB5A6),
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.clickable {
                                         val firstPhoto = photos.firstOrNull()
@@ -1919,7 +1919,7 @@ fun OfflineLearnWorkspace(
             categories.forEach { cat ->
                 val selected = selectedCategory == cat
                 Surface(
-                    color = if (selected) Color(0xFF1686FF) else Color(0xFF1F1F23),
+                    color = if (selected) Color(0xFF1DB5A6) else Color(0xFF1F1F23),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.clickable { selectedCategory = cat }
                 ) {
@@ -2040,7 +2040,7 @@ fun OfflineLearnWorkspace(
                                     Surface(
                                         color = if (isCurrent) Color(0xFF1D2939) else Color(0xFF1D1D22),
                                         shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(0.8.dp, if (isCurrent) Color(0xFF1686FF) else Color(0xFF2D2D34)),
+                                        border = BorderStroke(0.8.dp, if (isCurrent) Color(0xFF1DB5A6) else Color(0xFF2D2D34)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
@@ -2054,7 +2054,7 @@ fun OfflineLearnWorkspace(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             Surface(
-                                                color = if (reached) Color(0xFF1686FF) else Color(0xFF33333A),
+                                                color = if (reached) Color(0xFF1DB5A6) else Color(0xFF33333A),
                                                 shape = RoundedCornerShape(6.dp)
                                             ) {
                                                 Text(
@@ -2082,7 +2082,7 @@ fun OfflineLearnWorkspace(
                                             onPickPhoto()
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1473E6)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E7C7B)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(

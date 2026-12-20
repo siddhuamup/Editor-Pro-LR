@@ -28,13 +28,13 @@ val SpectrumButtonBorder = Color(0xFF494949)
 // Slider Inactive Track (spectrum_darkest_gray5 / gray5): #626262
 val SpectrumSliderTrack = Color(0xFF626262)
 
-// Primary Accent (spectrum_400_blue): #1473E6 (सेव्ह बटण, चेकबॉक्स)
-val spectrum_400_blue = Color(0xFF1473E6)
+// Primary Accent (spectrum_400_blue): #0E7C7B (सेव्ह बटण, चेकबॉक्स)
+val spectrum_400_blue = Color(0xFF0E7C7B)
 
-// Active Blue Accent (spectrum_500_blue): #2680EB (अॅक्टिव्ह टूल्स, हायलाइट्स, सिलेक्टेड स्टेट्स)
-val spectrum_500_blue = Color(0xFF2680EB)
-val SpectrumBlue = Color(0xFF2680EB)
-val SpectrumBlueActive = Color(0xFF2680EB)
+// Active Blue Accent (spectrum_500_blue): #1DB5A6 (अॅक्टिव्ह टूल्स, हायलाइट्स, सिलेक्टेड स्टेट्स)
+val spectrum_500_blue = Color(0xFF1DB5A6)
+val SpectrumBlue = Color(0xFF1DB5A6)
+val SpectrumBlueActive = Color(0xFF1DB5A6)
 val SpectrumBlueHover = spectrum_500_blue
 
 // Text Primary (spectrum_text_primary): #FFFFFF (मुख्य लेबल्स, स्लाइडर व्हॅल्यूज)
@@ -108,7 +108,7 @@ val SpectrumTopHighlight = Color(0xFF3E3E3E)
 val SdrNitLockedWhite = Color(0xFFB0B0B0)
 
 // Tip 23: Active modification indicator dot
-val SpectrumActiveDot = Color(0xFF2680EB)
+val SpectrumActiveDot = Color(0xFF1DB5A6)
 
 // Tip 29 & 30: Typography & Value states (Adobe Spectrum Darkest Gray8 #E3E3E3)
 val SpectrumSliderLabel = Color(0xFFE3E3E3)

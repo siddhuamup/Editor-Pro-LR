@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StudioRAW — Offline-First RAW Photo &amp; Video Lab</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #1A1A1A;
+      --elevated: #2C2C2C;
+      --border: #393939;
+      --text: #FFFFFF;
+      --muted: #B5B5B5;
+      --accent: #0E7C7B;
+      --accent-bright: #1DB5A6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, Roboto, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 18px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand { font-weight: 700; font-size: 18px; letter-spacing: 0.3px; }
+    .brand span { color: var(--accent-bright); }
+    .nav-links a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 14px; }
+    .nav-links a:hover { color: var(--text); }
+    .hero { padding: 72px 0 56px; text-align: center; }
+    .hero h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.1; margin: 0 auto 18px; max-width: 780px; }
+    .hero p { color: var(--muted); font-size: 17px; max-width: 650px; margin: 0 auto 30px; }
+    .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-block;
+      padding: 12px 22px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: var(--surface);
+    }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+      margin: 28px 0 56px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 16px; color: var(--accent-bright); }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+    h2 { font-size: 26px; margin: 44px 0 12px; }
+    .price-val { font-size: 32px; font-weight: 700; margin: 10px 0 6px; }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      margin-top: 48px;
+    }
+    code { color: var(--accent-bright); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">Studio<span>RAW</span></div>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+        <a href="/docs">API Docs</a>
+        <a href="/v1/models/manifest">AI Models</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <h1>Offline-first RAW photo &amp; video lab. Zero cloud lock-in.</h1>
+      <p>9-stage GPU color grading, modular on-device ONNX AI masking, Pro Camera2 DNG/HDR/Pano, USB-C PTP camera tethering, Media3 video grading, and optional self-hosted sync.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="/v1/models/manifest">Inspect Hosted AI Models</a>
+        <a class="btn" href="/docs">Explore Sync &amp; Gallery API</a>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2>Built for working photographers</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>9-Stage GPU Develop</h3>
+          <p>Linearize, WB, Exposure, Presence, HSL/Point Color, 3-Way Grading, RGB Tone Curves, Detail, Optics &amp; wide-gamut Color Management.</p>
+        </div>
+        <div class="card">
+          <h3>On-Device ONNX AI</h3>
+          <p>BiRefNet matting, MobileSAM, Depth Anything V2 bokeh, LaMa removal, MobileCLIP search, BiSeNet portrait parsing, RealESRGAN 2x &amp; NAFNet denoise.</p>
+        </div>
+        <div class="card">
+          <h3>Video, Reels &amp; PTP</h3>
+          <p>Live GLSL video grading via Media3, trim, Frame Grab, 9:16 Reels with procedural beat tracks, and direct USB-C OTG DSLR/mirrorless import.</p>
+        </div>
+        <div class="card">
+          <h3>Own Your Catalog &amp; Keys</h3>
+          <p>SQLite WAL + FTS4 locally, ECDSA ES256 C2PA provenance, conflict-safe Virtual Copy sync, and one-click Stripe portal cancellation.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing">
+      <h2>Simple, honest pricing</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Free (Local Core)</h3>
+          <div class="price-val">$0</div>
+          <p>Full RAW editor, SQLite catalog, Camera2 HDR/Pano, USB PTP, Video/Reels, C2PA, and offline ONNX inference forever.</p>
+        </div>
+        <div class="card">
+          <h3>Pro (Cloud + Sync)</h3>
+          <div class="price-val">$5 / mo</div>
+          <p>$50 / yr. Managed delta sync, 100 GB backup, unlimited web proofing galleries, Community remixes &amp; 500 GenAI credits/mo.</p>
+        </div>
+        <div class="card">
+          <h3>Studio</h3>
+          <div class="price-val">$12 / mo</div>
+          <p>$120 / yr. 1 TB storage, priority cloud GenAI fill/expand (2,000 credits/mo), and custom proofing gallery branding.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      StudioRAW &mdash; Clean-room offline-first photo &amp; video lab. Health: <code>GET /health</code>
+    </footer>
+  </div>
+</body>
+</html>

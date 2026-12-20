@@ -47,12 +47,12 @@ class SpectrumThemeTokenTest {
         assertEquals("#393939", SpectrumBorder.toHexRgb())
 
         // 5. Accent Primary: spectrum_400_blue = #1473E6
-        assertEquals("#1473E6", spectrum_400_blue.toHexRgb())
+        assertEquals("#0E7C7B", spectrum_400_blue.toHexRgb())
 
         // 6. Accent Hover / Active: spectrum_500_blue = #2680EB
-        assertEquals("#2680EB", spectrum_500_blue.toHexRgb())
-        assertEquals("#2680EB", SpectrumBlue.toHexRgb())
-        assertEquals("#2680EB", SpectrumBlueHover.toHexRgb())
+        assertEquals("#1DB5A6", spectrum_500_blue.toHexRgb())
+        assertEquals("#1DB5A6", SpectrumBlue.toHexRgb())
+        assertEquals("#1DB5A6", SpectrumBlueHover.toHexRgb())
 
         // 7. Text Primary: spectrum_text_primary = #FFFFFF
         assertEquals("#FFFFFF", spectrum_text_primary.toHexRgb())

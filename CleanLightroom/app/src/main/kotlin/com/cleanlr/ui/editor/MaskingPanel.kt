@@ -278,18 +278,18 @@ fun ActiveMaskCentroidPin(
                 x = (centroidFraction.x * 200 - 100).dp,
                 y = (centroidFraction.y * 200 - 100).dp
             )
-            .shadow(elevation = 8.dp, shape = CircleShape, ambientColor = Color(0xFF1473E6), spotColor = Color(0xFF1473E6))
+            .shadow(elevation = 8.dp, shape = CircleShape, ambientColor = Color(0xFF0E7C7B), spotColor = Color(0xFF0E7C7B))
             .size(34.dp)
             .clip(CircleShape)
             .background(Color.White)
-            .border(2.dp, Color(0xFF1473E6), CircleShape)
+            .border(2.dp, Color(0xFF0E7C7B), CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = "Active Mask Centroid",
-            tint = Color(0xFF1473E6),
+            tint = Color(0xFF0E7C7B),
             modifier = Modifier.size(18.dp)
         )
     }
@@ -390,7 +390,7 @@ fun FloatingMaskDock(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF1473E6)),
+                        .background(Color(0xFF0E7C7B)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -452,7 +452,7 @@ fun FloatingMaskDock(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF1473E6))
+                        .background(Color(0xFF0E7C7B))
                         .clickable { onAddNewMaskClick() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -513,7 +513,7 @@ fun FloatingMaskDock(
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(
                                     if (isSelected) 1.5.dp else 1.dp,
-                                    if (isSelected) Color(0xFF1473E6) else Color(0xFF383838)
+                                    if (isSelected) Color(0xFF0E7C7B) else Color(0xFF383838)
                                 ),
                                 modifier = Modifier
                                     .width(76.dp)
@@ -688,7 +688,7 @@ fun FloatingMaskDock(
                                                     .padding(2.dp)
                                                     .size(10.dp)
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFF1473E6))
+                                                    .background(Color(0xFF0E7C7B))
                                             )
                                         }
                                     }
@@ -713,7 +713,7 @@ fun FloatingMaskDock(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF1473E6))
+                            .background(Color(0xFF0E7C7B))
                             .clickable { onAddNewMaskClick() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -798,7 +798,7 @@ fun SelectPeoplePersonPickerRow(
     ) {
         val isAllSelected = selectedPersonIndex == null
         Surface(
-            color = if (isAllSelected) Color(0xFF1473E6).copy(alpha = 0.22f) else Color(0xFF252529),
+            color = if (isAllSelected) Color(0xFF0E7C7B).copy(alpha = 0.22f) else Color(0xFF252529),
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(
                 width = if (isAllSelected) 1.5.dp else 1.dp,
@@ -854,7 +854,7 @@ fun SelectPeoplePersonPickerRow(
                 }.getOrNull()
             }
             Surface(
-                color = if (isPersonSelected) Color(0xFF1473E6).copy(alpha = 0.22f) else Color(0xFF252529),
+                color = if (isPersonSelected) Color(0xFF0E7C7B).copy(alpha = 0.22f) else Color(0xFF252529),
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(
                     width = if (isPersonSelected) 1.5.dp else 1.dp,
@@ -1059,7 +1059,7 @@ fun MaskingSlidersPanel(
                             SELECT_PEOPLE_PARTS.forEach { part ->
                                 val isPartSelected = primarySub.personPart == part
                                 Surface(
-                                    color = if (isPartSelected) Color(0xFF1473E6) else Color(0xFF252529),
+                                    color = if (isPartSelected) Color(0xFF0E7C7B) else Color(0xFF252529),
                                     shape = RoundedCornerShape(14.dp),
                                     border = BorderStroke(
                                         1.dp,
@@ -2140,9 +2140,9 @@ fun CombineSubMaskBottomSheet(
                 ).forEach { (mode, label) ->
                     val isSelected = combineMode == mode
                     Surface(
-                        color = if (isSelected) Color(0xFF1473E6) else Color(0xFF222222),
+                        color = if (isSelected) Color(0xFF0E7C7B) else Color(0xFF222222),
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, if (isSelected) Color(0xFF1473E6) else Color(0xFF333333)),
+                        border = BorderStroke(1.dp, if (isSelected) Color(0xFF0E7C7B) else Color(0xFF333333)),
                         modifier = Modifier
                             .weight(1f)
                             .clickable { combineMode = mode }

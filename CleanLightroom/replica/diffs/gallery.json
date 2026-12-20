@@ -13,40 +13,48 @@
     "height": 1067
   },
   "height_delta_pct": 0.9,
-  "score": 1.7,
+  "score": 14.4,
   "verdict": "different",
   "regions": [
     {
       "x": 0,
-      "y": 0,
+      "y": 406,
       "w": 1220,
-      "h": 2338,
-      "cells": 202,
+      "h": 2306,
+      "cells": 207,
       "where": "middle centre"
-    },
-    {
-      "x": 406,
-      "y": 2440,
-      "w": 406,
-      "h": 272,
-      "cells": 8,
-      "where": "bottom centre"
     },
     {
       "x": 101,
       "y": 2338,
       "w": 203,
       "h": 374,
-      "cells": 6,
+      "cells": 7,
       "where": "bottom left"
     },
     {
-      "x": 915,
-      "y": 2440,
-      "w": 203,
-      "h": 272,
-      "cells": 5,
-      "where": "bottom right"
+      "x": 0,
+      "y": 0,
+      "w": 305,
+      "h": 305,
+      "cells": 6,
+      "where": "top left"
+    },
+    {
+      "x": 0,
+      "y": 305,
+      "w": 508,
+      "h": 203,
+      "cells": 6,
+      "where": "top left"
+    },
+    {
+      "x": 610,
+      "y": 203,
+      "w": 406,
+      "h": 101,
+      "cells": 4,
+      "where": "top right"
     },
     {
       "x": 813,
@@ -66,16 +74,24 @@
     },
     {
       "x": 1118,
-      "y": 2135,
+      "y": 101,
       "w": 101,
       "h": 101,
       "cells": 1,
-      "where": "bottom right"
+      "where": "top right"
+    },
+    {
+      "x": 1118,
+      "y": 305,
+      "w": 101,
+      "h": 101,
+      "cells": 1,
+      "where": "top right"
     }
   ],
   "files": {
     "original": "C:\\Users\\Siddhu\\Desktop\\apps testing\\CleanLightroom\\design-reference\\Gallery\\Screenshot_20261019-082951_Lightroom.png",
-    "clone": "c:\\Users\\Siddhu\\Desktop\\apps testing\\CleanLightroom\\replica\\clone-screens\\gallery_live.png"
+    "clone": "c:\\Users\\Siddhu\\Desktop\\apps testing\\CleanLightroom\\replica\\clone-screens\\sr_now.png"
   },
   "diff_image": "c:\\Users\\Siddhu\\Desktop\\apps testing\\CleanLightroom\\replica\\diffs\\gallery_diff.png"
 }

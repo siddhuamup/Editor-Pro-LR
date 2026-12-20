@@ -232,7 +232,7 @@ fun EditorMaskingOverlayHost(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (isInverted) Color(0xFF1473E6) else Color.Transparent)
+                                    .background(if (isInverted) Color(0xFF0E7C7B) else Color.Transparent)
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         viewModel.invertMaskLayer(activeMaskIndex)
@@ -510,7 +510,7 @@ private fun InteractiveMaskOverlayCanvas(
         "White" -> Color.White.copy(alpha = a)
         "WhiteOnBlack" -> Color.White
         "ImageOnBlack" -> Color(0xFFFF0033).copy(alpha = (a * 0.85f).coerceIn(0.10f, 1.0f))
-        "ImageOnWhite" -> Color(0xFF1473E6).copy(alpha = (a * 0.85f).coerceIn(0.10f, 1.0f))
+        "ImageOnWhite" -> Color(0xFF0E7C7B).copy(alpha = (a * 0.85f).coerceIn(0.10f, 1.0f))
         else -> Color(0xFFFF0033).copy(alpha = a) // Authentic Lightroom Ruby Red (#FF0033)
     }
 
@@ -823,7 +823,7 @@ private fun InteractiveMaskOverlayCanvas(
                     }
                     // Glowing Blue/White Center Pin
                     drawCircle(Color.White, radius = 11.dp.toPx(), center = pMid)
-                    drawCircle(Color(0xFF1473E6), radius = 8.5.dp.toPx(), center = pMid)
+                    drawCircle(Color(0xFF0E7C7B), radius = 8.5.dp.toPx(), center = pMid)
                     drawCircle(Color.White, radius = 3.dp.toPx(), center = pMid)
                 }
 
@@ -876,7 +876,7 @@ private fun InteractiveMaskOverlayCanvas(
 
                     // Center Blue/White Pin
                     drawCircle(Color.White, radius = 11.dp.toPx(), center = Offset(cx, cy))
-                    drawCircle(Color(0xFF1473E6), radius = 8.5.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(Color(0xFF0E7C7B), radius = 8.5.dp.toPx(), center = Offset(cx, cy))
                     drawCircle(Color.White, radius = 3.dp.toPx(), center = Offset(cx, cy))
                 }
 
@@ -942,7 +942,7 @@ private fun InteractiveMaskOverlayCanvas(
                     val cx = disp.left + sub.tapX.coerceIn(0f, 1f) * disp.width
                     val cy = disp.top + sub.tapY.coerceIn(0f, 1f) * disp.height
                     drawCircle(Color.White, radius = 11.dp.toPx(), center = Offset(cx, cy))
-                    drawCircle(Color(0xFF1473E6), radius = 8.5.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(Color(0xFF0E7C7B), radius = 8.5.dp.toPx(), center = Offset(cx, cy))
                     drawCircle(Color.White, radius = 2.8.dp.toPx(), center = Offset(cx, cy))
                 }
 
@@ -977,17 +977,17 @@ private fun InteractiveMaskOverlayCanvas(
             Box(
                 modifier = Modifier
                     .offset { IntOffset(px.roundToInt(), py.roundToInt()) }
-                    .shadow(8.dp, CircleShape, ambientColor = Color(0xFF1473E6), spotColor = Color(0xFF1473E6))
+                    .shadow(8.dp, CircleShape, ambientColor = Color(0xFF0E7C7B), spotColor = Color(0xFF0E7C7B))
                     .size(34.dp)
                     .clip(CircleShape)
                     .background(Color.White)
-                    .border(2.dp, Color(0xFF1473E6), CircleShape),
+                    .border(2.dp, Color(0xFF0E7C7B), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(activePinIconRes),
                     contentDescription = "Active Mask Pin",
-                    tint = Color(0xFF1473E6),
+                    tint = Color(0xFF0E7C7B),
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -1276,7 +1276,7 @@ private fun ActiveSubMaskMiniControls(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Surface(
-                                color = if (isBrushErasing) Color(0xFF1473E6) else Color(0xFF2B2B30),
+                                color = if (isBrushErasing) Color(0xFF0E7C7B) else Color(0xFF2B2B30),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.clickable { onToggleBrushErase() }
                             ) {
@@ -1383,7 +1383,7 @@ private fun ActiveSubMaskMiniControls(
                         parts.forEach { part ->
                             val selected = subMask.personPart == part
                             Surface(
-                                color = if (selected) Color(0xFF1473E6) else Color(0xFF28282C),
+                                color = if (selected) Color(0xFF0E7C7B) else Color(0xFF28282C),
                                 shape = RoundedCornerShape(6.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1527,7 +1527,7 @@ fun AuthenticFloatingMaskDock(
                         modifier = Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF1473E6)),
+                            .background(Color(0xFF0E7C7B)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1597,7 +1597,7 @@ fun AuthenticFloatingMaskDock(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF1473E6))
+                            .background(Color(0xFF0E7C7B))
                             .clickable { onAddNewMaskClick() },
                         contentAlignment = Alignment.Center
                     ) {

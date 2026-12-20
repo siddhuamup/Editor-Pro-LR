@@ -43,7 +43,7 @@ data class ExportConfig(
     val colorSpace: ExportColorSpace = ExportColorSpace.SRGB,
     val outputSharpening: OutputSharpening = OutputSharpening.NONE,
     val includeWatermark: Boolean = false,
-    val watermarkText: String = "© CleanLightroom",
+    val watermarkText: String = "© StudioRAW",
     val filenameTemplate: String = "{name}_{date}",
     val customWidthPx: Int? = null,
     val customHeightPx: Int? = null,

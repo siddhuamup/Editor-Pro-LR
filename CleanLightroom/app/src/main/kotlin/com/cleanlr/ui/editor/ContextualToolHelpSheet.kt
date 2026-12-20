@@ -161,7 +161,7 @@ fun ContextualToolHelpSheet(
                 items(DEFAULT_HELP_TOPICS) { topic ->
                     val isSel = topic.id == selectedTopic.id
                     Surface(
-                        color = if (isSel) Color(0xFF1473E6) else Color(0xFF28282C),
+                        color = if (isSel) Color(0xFF0E7C7B) else Color(0xFF28282C),
                         shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, if (isSel) Color(0xFF38A9FF) else Color(0xFF3E3E44)),
                         modifier = Modifier.clickable { selectedTopic = topic }
@@ -199,7 +199,7 @@ fun ContextualToolHelpSheet(
                         style = Stroke(width = 2.dp.toPx())
                     )
                     drawCircle(
-                        color = Color(0xFF1473E6).copy(alpha = 0.35f),
+                        color = Color(0xFF0E7C7B).copy(alpha = 0.35f),
                         radius = 20.dp.toPx(),
                         center = c
                     )

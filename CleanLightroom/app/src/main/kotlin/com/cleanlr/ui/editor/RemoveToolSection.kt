@@ -170,7 +170,7 @@ fun RemoveToolPanel(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF1473E6)),
+                            .background(Color(0xFF0E7C7B)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -227,7 +227,7 @@ fun RemoveToolPanel(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (isSelected) Color(0xFF1473E6) else Color.Transparent)
+                                .background(if (isSelected) Color(0xFF0E7C7B) else Color.Transparent)
                                 .clickable {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                     onModeSelected(mode)
@@ -311,7 +311,7 @@ fun RemoveToolPanel(
                             )
                         }
                         Surface(
-                            color = Color(0xFF1473E6),
+                            color = Color(0xFF0E7C7B),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.clickable(enabled = !isProcessing) {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -349,7 +349,7 @@ fun RemoveToolPanel(
                         for (idx in 0 until variationCount.coerceAtMost(3)) {
                             val sel = idx == selectedVariationIndex
                             Surface(
-                                color = if (sel) Color(0xFF1473E6) else Color(0xFF242428),
+                                color = if (sel) Color(0xFF0E7C7B) else Color(0xFF242428),
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(0.8.dp, if (sel) Color(0xFF38A9FF) else Color(0xFF424246)),
                                 modifier = Modifier.clickable {
@@ -575,7 +575,7 @@ fun RemoveToolPanel(
                             )
                         }
                         Surface(
-                            color = Color(0xFF1473E6),
+                            color = Color(0xFF0E7C7B),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.clickable(enabled = !isProcessing) {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -603,7 +603,7 @@ fun LightroomCompactToggle(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val view = LocalView.current
-    val trackColor = if (checked) Color(0xFF1473E6) else Color(0xFFB5B5BA)
+    val trackColor = if (checked) Color(0xFF0E7C7B) else Color(0xFFB5B5BA)
     val thumbBg = if (checked) Color.White else Color(0xFF3E3E42)
     Box(
         modifier = Modifier
@@ -863,7 +863,7 @@ internal fun VignetteStyleDropdownRow(
                         text = {
                             Text(
                                 text = style,
-                                color = if (isSelected) Color(0xFF2680EB) else Color.White,
+                                color = if (isSelected) Color(0xFF1DB5A6) else Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                             )

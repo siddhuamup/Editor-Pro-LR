@@ -18,7 +18,7 @@ import java.io.InputStream
 object ExportMetadataWriter {
 
     const val RECIPE_COMMENT_PREFIX = "CLEANLR_RECIPE:"
-    const val SOFTWARE_TAG = "Clean Lightroom 1.0 (Adobe Lightroom Compatible)"
+    const val SOFTWARE_TAG = "StudioRAW 1.0"
 
     // Standard camera capture Exif tags to preserve from source
     val PRESERVED_TAGS = listOf(
@@ -426,7 +426,7 @@ object ExportMetadataWriter {
                 sb.append("\n          <c2pa:manifestDigest>").append(escapeXml(manifest.manifestDigestHex)).append("</c2pa:manifestDigest>")
                 sb.append("\n          <c2pa:signature>").append(escapeXml(manifest.signatureBase64)).append("</c2pa:signature>")
             } else {
-                sb.append("\n          <c2pa:claimGenerator>CleanLightroom 1.0</c2pa:claimGenerator>")
+                sb.append("\n          <c2pa:claimGenerator>StudioRAW 1.0</c2pa:claimGenerator>")
                 sb.append("\n          <c2pa:assertions>Non-Destructive Develop Edit, On-Device Provenance</c2pa:assertions>")
             }
         }

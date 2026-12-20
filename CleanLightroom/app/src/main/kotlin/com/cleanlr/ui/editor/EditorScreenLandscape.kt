@@ -1033,7 +1033,7 @@ internal fun LandscapeCanvasWorkspace(
 
             if (activeTab == EditorToolTab.BLUR && isLensBlurDepthDetecting) {
                 Surface(
-                    color = Color(0xFF1473E6),
+                    color = Color(0xFF0E7C7B),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1132,7 +1132,7 @@ internal fun LandscapeCanvasWorkspace(
                                     Icon(
                                         painter = painterResource(if (isAspectLocked) R.drawable.ic_lr_crop_lock_closed else R.drawable.ic_lr_crop_lock_open),
                                         contentDescription = "Aspect lock",
-                                        tint = if (isAspectLocked) Color(0xFF1686FF) else Color.White,
+                                        tint = if (isAspectLocked) Color(0xFF1DB5A6) else Color.White,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -2054,7 +2054,7 @@ private fun PrimaryDockRailItem(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF2680EB)),
+                    .background(Color(0xFF1DB5A6)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -2080,7 +2080,7 @@ private fun PrimaryDockRailItem(
         Spacer(Modifier.height(3.dp))
         Text(
             text = label,
-            color = if (isActive) Color(0xFF2680EB) else Color(0xFF9E9E9E),
+            color = if (isActive) Color(0xFF1DB5A6) else Color(0xFF9E9E9E),
             fontSize = 9.sp,
             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,

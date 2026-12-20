@@ -145,7 +145,7 @@ class ParityClosureTest {
             config = ExportConfig(includeContentCredentials = true)
         )
         assertTrue("Expected c2pa claimGenerator in XMP", xmp.contains("c2pa:claimGenerator"))
-        assertTrue("Expected c2pa assertions in XMP", xmp.contains("CleanLightroom 1.0"))
+        assertTrue("Expected c2pa assertions in XMP", xmp.contains("StudioRAW 1.0"))
     }
 
     @Test

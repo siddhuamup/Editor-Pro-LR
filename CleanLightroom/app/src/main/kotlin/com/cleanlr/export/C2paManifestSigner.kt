@@ -30,7 +30,7 @@ data class C2paActionAssertion(
 
 @Serializable
 data class C2paSignedManifest(
-    val claimGenerator: String = "StudioRAW/1.0 C2PA-2.0",
+    val claimGenerator: String = "StudioRAW 1.0",
     val instanceId: String,
     val issuedUtc: String,
     val assetSha256Hex: String,

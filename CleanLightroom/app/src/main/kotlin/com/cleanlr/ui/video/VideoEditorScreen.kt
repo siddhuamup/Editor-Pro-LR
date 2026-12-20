@@ -165,9 +165,9 @@ fun VideoEditorScreen(
                     }
                 }
             ) {
-                Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color(0xFF2680EB), modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Frame", color = Color(0xFF2680EB), fontSize = 13.sp)
+                Text("Frame", color = Color(0xFF1DB5A6), fontSize = 13.sp)
             }
             IconButton(
                 enabled = !isExporting,
@@ -192,7 +192,7 @@ fun VideoEditorScreen(
                 }
             ) {
                 if (isExporting) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF2680EB), strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF1DB5A6), strokeWidth = 2.dp)
                 } else {
                     Icon(Icons.Default.Share, contentDescription = "Export MP4", tint = Color.White)
                 }
@@ -252,7 +252,7 @@ fun VideoEditorScreen(
                     val sel = kotlin.math.abs(speed - spd) < 0.05f
                     Text(
                         text = "${spd}x",
-                        color = if (sel) Color(0xFF2680EB) else Color(0xFF9E9E9E),
+                        color = if (sel) Color(0xFF1DB5A6) else Color(0xFF9E9E9E),
                         fontSize = 12.sp,
                         fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
@@ -292,8 +292,8 @@ fun VideoEditorScreen(
                 },
                 valueRange = 0f..durFloat,
                 colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFF2680EB),
-                    activeTrackColor = Color(0xFF2680EB),
+                    thumbColor = Color(0xFF1DB5A6),
+                    activeTrackColor = Color(0xFF1DB5A6),
                     inactiveTrackColor = Color(0xFF393939)
                 )
             )
@@ -317,7 +317,7 @@ fun VideoEditorScreen(
                     val active = selectedTab == tab
                     Text(
                         text = tab,
-                        color = if (active) Color(0xFF2680EB) else Color(0xFFA2A2A2),
+                        color = if (active) Color(0xFF1DB5A6) else Color(0xFFA2A2A2),
                         fontSize = 13.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier

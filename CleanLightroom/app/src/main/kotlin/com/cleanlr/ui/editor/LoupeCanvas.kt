@@ -1470,7 +1470,7 @@ fun LoupeCanvas(
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Surface(
-                    color = Color(0xFF1473E6),
+                    color = Color(0xFF0E7C7B),
                     shape = RoundedCornerShape(12.dp),
                     shadowElevation = 8.dp,
                     modifier = Modifier
@@ -1646,7 +1646,7 @@ private fun CropOverlayBrackets(
             if (isExpandEnabled) {
                 val dashEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
                 drawRect(
-                    color = Color(0xFF1686FF).copy(alpha = 0.65f),
+                    color = Color(0xFF1DB5A6).copy(alpha = 0.65f),
                     topLeft = Offset(disp.left, disp.top),
                     size = Size(disp.width, disp.height),
                     style = Stroke(width = 1.dp.toPx(), pathEffect = dashEffect)
@@ -1709,7 +1709,7 @@ private fun CropOverlayBrackets(
             Surface(
                 color = Color(0xE61A1A1D),
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, if (expandRegion.hasExpansion) Color(0xFF1686FF) else Color(0xFF48484D)),
+                border = BorderStroke(1.dp, if (expandRegion.hasExpansion) Color(0xFF1DB5A6) else Color(0xFF48484D)),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp)
@@ -1736,7 +1736,7 @@ private fun CropOverlayBrackets(
                     )
                     if (expandRegion.hasExpansion) {
                         Surface(
-                            color = Color(0xFF1686FF),
+                            color = Color(0xFF1DB5A6),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
@@ -1874,7 +1874,7 @@ private fun GuidedUprightOverlay(
                     val isEpActive = draggingEndpoint == (line.id to epIdx)
                     val radius = if (isEpActive) 13.dp.toPx() else 10.dp.toPx()
                     drawCircle(Color.Black.copy(alpha = 0.55f), radius = radius + 2.dp.toPx(), center = pt)
-                    drawCircle(if (isEpActive) Color(0xFF1686FF) else Color.White, radius = radius, center = pt, style = Stroke(2.dp.toPx()))
+                    drawCircle(if (isEpActive) Color(0xFF1DB5A6) else Color.White, radius = radius, center = pt, style = Stroke(2.dp.toPx()))
                     drawCircle(Color.White, radius = 3.dp.toPx(), center = pt)
                 }
             }
@@ -2124,7 +2124,7 @@ private fun RemoveBrushCanvasOverlay(
                     style = Stroke(1.8.dp.toPx())
                 )
                 drawCircle(
-                    color = Color(0xFF1473E6),
+                    color = Color(0xFF0E7C7B),
                     radius = 4.dp.toPx(),
                     center = sourceCenter
                 )

@@ -143,7 +143,7 @@ fun PtpImportScreen(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1473E6))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E7C7B))
                 ) {
                     Text(if (isImporting) "Importing..." else "Import (${selectedHandles.size})", fontSize = 12.sp)
                 }
@@ -155,7 +155,7 @@ fun PtpImportScreen(
             cam == null -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(28.dp)) {
-                        Icon(Icons.Default.Usb, contentDescription = null, tint = Color(0xFF2680EB), modifier = Modifier.size(56.dp))
+                        Icon(Icons.Default.Usb, contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(56.dp))
                         Spacer(Modifier.height(12.dp))
                         Text("Connect a DSLR / Mirrorless Camera", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
@@ -174,7 +174,7 @@ fun PtpImportScreen(
                         Spacer(Modifier.height(12.dp))
                         Button(
                             onClick = { PtpImportManager.requestPermission(context, cam.device) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1473E6))
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E7C7B))
                         ) {
                             Text("Grant USB PTP Permission")
                         }
@@ -183,7 +183,7 @@ fun PtpImportScreen(
             }
             isScanning -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Color(0xFF2680EB))
+                    CircularProgressIndicator(color = Color(0xFF1DB5A6))
                 }
             }
             remoteObjects.isEmpty() -> {
@@ -206,7 +206,7 @@ fun PtpImportScreen(
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(Color(0xFF242424))
-                                .border(if (isSel) 2.5.dp else 0.dp, if (isSel) Color(0xFF1473E6) else Color.Transparent, RoundedCornerShape(4.dp))
+                                .border(if (isSel) 2.5.dp else 0.dp, if (isSel) Color(0xFF0E7C7B) else Color.Transparent, RoundedCornerShape(4.dp))
                                 .clickable {
                                     selectedHandles = if (isSel) selectedHandles - item.objectHandle else selectedHandles + item.objectHandle
                                 }
@@ -236,7 +236,7 @@ fun PtpImportScreen(
                                 Icon(
                                     Icons.Default.CheckCircle,
                                     contentDescription = "Selected",
-                                    tint = Color(0xFF2680EB),
+                                    tint = Color(0xFF1DB5A6),
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
                                         .padding(4.dp)

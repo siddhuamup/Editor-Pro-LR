@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 private val DarkColorScheme = darkColorScheme(
     primary = SpectrumBlue,
     secondary = SpectrumBlueHover,
-    primaryContainer = Color(0xFF1473E6),
+    primaryContainer = Color(0xFF0E7C7B),
     onPrimaryContainer = SpectrumTextPrimary,
     background = SpectrumCanvas,
     surface = SpectrumSurface,

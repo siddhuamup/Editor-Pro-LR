@@ -9,7 +9,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from auth import (
@@ -30,6 +30,17 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
 
     app = FastAPI(title="StudioRAW Cloud & Sync API", version="1.0.0")
     app.state.db = conn
+    models_dir = os.environ.get(
+        "CLEANLR_MODELS_DIR",
+        os.path.join(os.path.dirname(os.path.dirname(__file__)), "hosted_ai_models"),
+    )
+    local_storage_dir = os.environ.get(
+        "CLEANLR_STORAGE_DIR",
+        os.path.join(os.path.dirname(__file__), ".local_storage"),
+    )
+    landing_html_path = os.path.join(
+        os.path.dirname(os.path.dirname(__file__)), "replica", "launch", "index.html"
+    )
 
     def get_current_user(authorization: Optional[str] = Header(default=None)) -> Dict[str, Any]:
         if not authorization or not authorization.startswith("Bearer "):
@@ -98,9 +109,42 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     # ------------------------------------------------------------------
     # Health & Auth
     # ------------------------------------------------------------------
+    @app.get("/", response_class=HTMLResponse)
+    def root_landing():
+        if os.path.isfile(landing_html_path):
+            return FileResponse(landing_html_path, media_type="text/html")
+        return HTMLResponse("<h1>StudioRAW Cloud API</h1><p>Status: ok. See <a href='/docs'>/docs</a>.</p>")
+
     @app.get("/health")
     def health():
         return {"status": "ok", "service": "studioraw-cloud"}
+
+    @app.get("/v1/models/manifest")
+    def models_manifest():
+        base = os.environ.get("CLEANLR_PUBLIC_BASE_URL", "http://10.0.2.2:8000").rstrip("/")
+        entries = []
+        if os.path.isdir(models_dir):
+            for fname in sorted(os.listdir(models_dir)):
+                if not fname.endswith((".onnx", ".gguf")):
+                    continue
+                fpath = os.path.join(models_dir, fname)
+                if os.path.isfile(fpath):
+                    entries.append({
+                        "fileName": fname,
+                        "sizeBytes": os.path.getsize(fpath),
+                        "downloadUrl": f"{base}/v1/models/{fname}",
+                    })
+        return {"models": entries, "count": len(entries)}
+
+    @app.get("/v1/models/{file_name}")
+    def download_model(file_name: str):
+        safe_name = os.path.basename(file_name)
+        if safe_name != file_name or not safe_name.endswith((".onnx", ".gguf")):
+            raise HTTPException(status_code=400, detail="Invalid model filename")
+        fpath = os.path.join(models_dir, safe_name)
+        if not os.path.isfile(fpath):
+            raise HTTPException(status_code=404, detail="Model not hosted locally")
+        return FileResponse(fpath, media_type="application/octet-stream", filename=safe_name)
 
     @app.post("/v1/auth/register", status_code=201)
     def register(req: RegisterReq, request: Request):
@@ -154,6 +198,23 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
             "access_token": token,
             "token_type": "bearer",
         }
+
+    @app.post("/v1/auth/refresh")
+    def refresh_token(user=Depends(get_current_user)):
+        token = issue_jwt(user["id"], user["email"])
+        return {"user": user, "access_token": token, "token_type": "bearer"}
+
+    class OAuthGoogleReq(BaseModel):
+        id_token: str = Field(min_length=8)
+        email: Optional[str] = None
+        display_name: str = ""
+
+    @app.post("/v1/auth/oauth/google")
+    def oauth_google(req: OAuthGoogleReq):
+        # Dev-mode guard: requires GOOGLE_OAUTH_CLIENT_ID in production before verifying real Google JWTs
+        if os.environ.get("GOOGLE_OAUTH_CLIENT_ID"):
+            raise HTTPException(status_code=501, detail="Configure google-auth ID token verification with your GOOGLE_OAUTH_CLIENT_ID")
+        raise HTTPException(status_code=400, detail="GOOGLE_OAUTH_CLIENT_ID not configured on server; use email/password auth")
 
     @app.get("/v1/auth/me")
     def me(user=Depends(get_current_user)):
@@ -334,6 +395,48 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
             "upload_url": f"{endpoint.rstrip('/')}/storage/{bucket}/{object_key}?sig={sig}",
             "expires_in": 900,
         }
+
+    @app.get("/v1/media/presign-download")
+    def presign_download(asset_id: str, user=Depends(get_current_user)):
+        row = conn.execute(
+            "SELECT object_key FROM catalog_assets WHERE id = ? AND user_id = ?",
+            (asset_id, user["id"]),
+        ).fetchone()
+        if not row or not row["object_key"]:
+            raise HTTPException(status_code=404, detail="Media object not found")
+        bucket = os.environ.get("CLEANLR_S3_BUCKET") or "local-dev-bucket"
+        endpoint = os.environ.get("CLEANLR_S3_ENDPOINT") or os.environ.get("CLEANLR_PUBLIC_BASE_URL", "http://localhost:8000")
+        sig = secrets.token_hex(16)
+        return {
+            "bucket": bucket,
+            "object_key": row["object_key"],
+            "download_url": f"{endpoint.rstrip('/')}/storage/{bucket}/{row['object_key']}?sig={sig}",
+            "expires_in": 900,
+        }
+
+    @app.put("/storage/{bucket}/{object_key:path}")
+    async def dev_storage_put(bucket: str, object_key: str, request: Request):
+        norm = os.path.normpath(object_key).replace("\\", "/")
+        if norm.startswith("..") or norm.startswith("/"):
+            raise HTTPException(status_code=400, detail="Invalid object key")
+        dest = os.path.join(local_storage_dir, os.path.basename(bucket), norm)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        raw = await request.body()
+        if len(raw) > 500 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Object too large")
+        with open(dest, "wb") as fh:
+            fh.write(raw)
+        return {"stored": True, "bytes": len(raw)}
+
+    @app.get("/storage/{bucket}/{object_key:path}")
+    def dev_storage_get(bucket: str, object_key: str):
+        norm = os.path.normpath(object_key).replace("\\", "/")
+        if norm.startswith("..") or norm.startswith("/"):
+            raise HTTPException(status_code=400, detail="Invalid object key")
+        src = os.path.join(local_storage_dir, os.path.basename(bucket), norm)
+        if not os.path.isfile(src):
+            raise HTTPException(status_code=404, detail="Stored object not found")
+        return FileResponse(src)
 
     # ------------------------------------------------------------------
     # Web Shared Gallery Albums & Proofing Feedback

@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Size
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,7 +72,7 @@ import kotlin.math.abs
 
 private enum class LightroomWorkspace(val label: String) {
     GALLERY("Gallery"),
-    LIGHTROOM("Lightroom"),
+    LIGHTROOM("StudioRAW"),
     COMMUNITY("Community")
 }
 
@@ -573,6 +574,22 @@ fun LightroomLibraryScreen(
         libraryStatusBanner = "Created ${created.size} virtual ${if (created.size == 1) "copy" else "copies"}"
     }
 
+    // Intercept Android Back when Drawer or Search is open so Back doesn't exit the app
+    BackHandler(enabled = drawerState.isOpen || searchOpen || isMultiSelectMode) {
+        when {
+            drawerState.isOpen -> coroutineScope.launch { drawerState.close() }
+            isMultiSelectMode -> {
+                isMultiSelectMode = false
+                selectedItemKeys = emptySet()
+            }
+            searchOpen -> {
+                searchOpen = false
+                query = ""
+                selectedSmartChip = null
+            }
+        }
+    }
+
     // Modal Navigation Drawer
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -615,7 +632,7 @@ fun LightroomLibraryScreen(
                         selected = workspace == LightroomWorkspace.LIGHTROOM,
                         onClick = { workspace = LightroomWorkspace.LIGHTROOM },
                         icon = { Icon(painter = painterResource(R.drawable.ic_lr_lightroom_cloud_tab), contentDescription = null, modifier = Modifier.size(24.dp)) },
-                        label = { Text("Lightroom", fontSize = 11.sp) },
+                        label = { Text("StudioRAW", fontSize = 11.sp) },
                         colors = libraryNavigationColors()
                     )
                     NavigationBarItem(
@@ -659,7 +676,7 @@ fun LightroomLibraryScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_lr_search_bar),
                                 contentDescription = "Search Community",
-                                tint = if (communitySearchOpen) Color(0xFF1686FF) else Color(0xFFE3E3E3),
+                                tint = if (communitySearchOpen) Color(0xFF1DB5A6) else Color(0xFFE3E3E3),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -690,7 +707,7 @@ fun LightroomLibraryScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_lr_search_bar),
                                 contentDescription = "Search",
-                                tint = if (searchOpen || selectedSmartChip != null) Color(0xFF1686FF) else Color(0xFFE3E3E3),
+                                tint = if (searchOpen || selectedSmartChip != null) Color(0xFF1DB5A6) else Color(0xFFE3E3E3),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -754,7 +771,7 @@ fun LightroomLibraryScreen(
                                     unfocusedContainerColor = Color.Transparent,
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
-                                    focusedIndicatorColor = Color(0xFF1686FF),
+                                    focusedIndicatorColor = Color(0xFF1DB5A6),
                                     unfocusedIndicatorColor = Color.DarkGray
                                 )
                             )
@@ -819,7 +836,7 @@ fun LightroomLibraryScreen(
                                             text = {
                                                 Text(
                                                     text = (if (activeAlbum == null && collection == item) "✓ $item" else item) + suffix,
-                                                    color = if (activeAlbum == null && collection == item) Color(0xFF1686FF) else Color.White
+                                                    color = if (activeAlbum == null && collection == item) Color(0xFF1DB5A6) else Color.White
                                                 )
                                             },
                                             onClick = {
@@ -852,7 +869,7 @@ fun LightroomLibraryScreen(
                                                 text = {
                                                     Text(
                                                         text = "   ${album.name} (${album.photoUriStrings.size})",
-                                                        color = if (selectedAlbumId == album.id) Color(0xFF1686FF) else Color.White
+                                                        color = if (selectedAlbumId == album.id) Color(0xFF1DB5A6) else Color.White
                                                     )
                                                 },
                                                 onClick = {
@@ -868,14 +885,14 @@ fun LightroomLibraryScreen(
                                                 Icon(
                                                     painter = painterResource(R.drawable.ic_lr_move_to_album),
                                                     contentDescription = null,
-                                                    tint = Color(0xFF1686FF),
+                                                    tint = Color(0xFF1DB5A6),
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             },
                                             text = {
                                                 Text(
                                                     text = "${album.name} (${album.photoUriStrings.size})",
-                                                    color = if (selectedAlbumId == album.id) Color(0xFF1686FF) else Color.White
+                                                    color = if (selectedAlbumId == album.id) Color(0xFF1DB5A6) else Color.White
                                                 )
                                             },
                                             onClick = {
@@ -891,11 +908,11 @@ fun LightroomLibraryScreen(
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_lr_add_to_album),
                                                 contentDescription = null,
-                                                tint = Color(0xFF1686FF),
+                                                tint = Color(0xFF1DB5A6),
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         },
-                                        text = { Text("Create Album", color = Color(0xFF1686FF), fontWeight = FontWeight.Medium) },
+                                        text = { Text("Create Album", color = Color(0xFF1DB5A6), fontWeight = FontWeight.Medium) },
                                         onClick = {
                                             showCollectionMenu = false
                                             showCreateAlbumDialog = true
@@ -906,11 +923,11 @@ fun LightroomLibraryScreen(
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_lr_folder),
                                                 contentDescription = null,
-                                                tint = Color(0xFF1686FF),
+                                                tint = Color(0xFF1DB5A6),
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         },
-                                        text = { Text("Create Folder", color = Color(0xFF1686FF), fontWeight = FontWeight.Medium) },
+                                        text = { Text("Create Folder", color = Color(0xFF1DB5A6), fontWeight = FontWeight.Medium) },
                                         onClick = {
                                             showCollectionMenu = false
                                             showCreateFolderDialog = true
@@ -926,7 +943,7 @@ fun LightroomLibraryScreen(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lr_filter_funnel),
                                     contentDescription = "Filter photos",
-                                    tint = if (filterMode != "All") Color(0xFF1686FF) else Color(0xFFE3E3E3),
+                                    tint = if (filterMode != "All") Color(0xFF1DB5A6) else Color(0xFFE3E3E3),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -940,7 +957,7 @@ fun LightroomLibraryScreen(
                                         text = {
                                             Text(
                                                 text = if (filterMode == mode) "✓ $mode" else mode,
-                                                color = if (filterMode == mode) Color(0xFF1686FF) else Color.White
+                                                color = if (filterMode == mode) Color(0xFF1DB5A6) else Color.White
                                             )
                                         },
                                         onClick = {
@@ -958,7 +975,7 @@ fun LightroomLibraryScreen(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lr_sort_order),
                                     contentDescription = "Sort photos",
-                                    tint = if (sortMode != "Newest") Color(0xFF1686FF) else Color(0xFFE3E3E3),
+                                    tint = if (sortMode != "Newest") Color(0xFF1DB5A6) else Color(0xFFE3E3E3),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -972,7 +989,7 @@ fun LightroomLibraryScreen(
                                         text = {
                                             Text(
                                                 text = if (sortMode == key) "✓ $label" else label,
-                                                color = if (sortMode == key) Color(0xFF1686FF) else Color.White
+                                                color = if (sortMode == key) Color(0xFF1DB5A6) else Color.White
                                             )
                                         },
                                         onClick = {
@@ -998,11 +1015,11 @@ fun LightroomLibraryScreen(
                             smartSearchChips.forEach { chip ->
                                 val isSelected = selectedSmartChip == chip
                                 Surface(
-                                    color = if (isSelected) Color(0xFF1686FF) else Color(0xFF1F1F24),
+                                    color = if (isSelected) Color(0xFF1DB5A6) else Color(0xFF1F1F24),
                                     shape = RoundedCornerShape(16.dp),
                                     border = androidx.compose.foundation.BorderStroke(
                                         0.8.dp,
-                                        if (isSelected) Color(0xFF1686FF) else Color(0xFF36363E)
+                                        if (isSelected) Color(0xFF1DB5A6) else Color(0xFF36363E)
                                     ),
                                     modifier = Modifier.clickable {
                                         selectedSmartChip = if (isSelected) null else chip
@@ -1054,7 +1071,7 @@ fun LightroomLibraryScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    color = if (selectedPeopleCluster == null) Color(0xFF1686FF) else Color(0xFF222228),
+                                    color = if (selectedPeopleCluster == null) Color(0xFF1DB5A6) else Color(0xFF222228),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.clickable { selectedPeopleCluster = null }
                                 ) {
@@ -1088,7 +1105,7 @@ fun LightroomLibraryScreen(
                                     Surface(
                                         color = if (selected) Color(0xFF172D4B) else Color(0xFF222228),
                                         shape = RoundedCornerShape(14.dp),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Color(0xFF1686FF) else Color(0xFF34343C)),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Color(0xFF1DB5A6) else Color(0xFF34343C)),
                                         modifier = Modifier.clickable {
                                             selectedPeopleCluster = if (selected) null else cluster.clusterKey
                                         }
@@ -1285,7 +1302,7 @@ fun LightroomLibraryScreen(
                                 TextButton(onClick = {
                                     selectedItemKeys = if (selectedItemKeys.size == visibleGridItems.size) emptySet()
                                     else visibleGridItems.map { it.itemKey }.toSet()
-                                }) { Text("All", color = Color(0xFF1686FF), fontSize = 12.sp) }
+                                }) { Text("All", color = Color(0xFF1DB5A6), fontSize = 12.sp) }
 
                                 TextButton(onClick = {
                                     isMultiSelectMode = false
@@ -1300,7 +1317,7 @@ fun LightroomLibraryScreen(
                         when {
                             !hasPhotoAccess -> EmptyLibrary(
                                 title = "See photos on this device",
-                                message = "Allow photo access to show your Lightroom library.",
+                                message = "Allow photo access to show your StudioRAW library.",
                                 action = "Allow access",
                                 onAction = { permissionLauncher.launch(imagePermission) }
                             )
@@ -1433,7 +1450,7 @@ fun LightroomLibraryScreen(
                                     .align(Alignment.BottomEnd)
                                     .padding(end = 18.dp, bottom = 18.dp),
                                 shape = RoundedCornerShape(28.dp),
-                                color = Color(0xFF1677E8),
+                                color = Color(0xFF0E7C7B),
                                 shadowElevation = 6.dp
                             ) {
                                 Row(
@@ -1557,7 +1574,7 @@ fun LightroomLibraryScreen(
                     Spacer(Modifier.width(16.dp))
                     Text("Square grid", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     if (!isJustifiedGrid) {
-                        Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = "Active", tint = Color(0xFF1686FF), modifier = Modifier.size(18.dp))
+                        Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = "Active", tint = Color(0xFF1DB5A6), modifier = Modifier.size(18.dp))
                     }
                 }
                 Row(
@@ -1571,7 +1588,7 @@ fun LightroomLibraryScreen(
                     Spacer(Modifier.width(16.dp))
                     Text("Justified grid", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     if (isJustifiedGrid) {
-                        Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = "Active", tint = Color(0xFF1686FF), modifier = Modifier.size(18.dp))
+                        Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = "Active", tint = Color(0xFF1DB5A6), modifier = Modifier.size(18.dp))
                     }
                 }
                 Row(
@@ -1630,9 +1647,9 @@ fun LightroomLibraryScreen(
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(painter = painterResource(R.drawable.ic_lr_import_add), contentDescription = null, tint = Color(0xFF1686FF), modifier = Modifier.size(22.dp))
+                    Icon(painter = painterResource(R.drawable.ic_lr_import_add), contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(16.dp))
-                    Text("Add photos", color = Color(0xFF1686FF), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Add photos", color = Color(0xFF1DB5A6), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
                 Row(
                     modifier = Modifier
@@ -2163,7 +2180,7 @@ private fun LibraryNavigationDrawerContent(
             Spacer(Modifier.width(14.dp))
             Column {
                 Text(
-                    text = "CleanLightroom",
+                    text = "StudioRAW",
                     color = Color.White,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold
@@ -2183,17 +2200,17 @@ private fun LibraryNavigationDrawerContent(
         DrawerItem(
             painter = painterResource(R.drawable.ic_lr_star_filled),
             label = "Premium Features",
-            tint = Color(0xFF1686FF),
-            labelColor = Color(0xFF1686FF),
+            tint = Color(0xFF1DB5A6),
+            labelColor = Color(0xFF1DB5A6),
             onClick = { onSelectTopic("Premium Features") }
         )
         DrawerItem(painter = painterResource(R.drawable.ic_lr_ai_edit_status), label = "Early access", onClick = { onSelectTopic("Early access") })
         DrawerItem(painter = painterResource(R.drawable.ic_lr_edit_sliders), label = "Preferences", onClick = { onSelectTopic("Preferences") })
         DrawerItem(painter = painterResource(R.drawable.ic_lr_quick_actions), label = "What's New", onClick = { onSelectTopic("What's New") })
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_mobile_badge), label = "About Lightroom", onClick = { onSelectTopic("About Lightroom") })
+        DrawerItem(painter = painterResource(R.drawable.ic_lr_mobile_badge), label = "About StudioRAW", onClick = { onSelectTopic("About StudioRAW") })
         DrawerItem(painter = painterResource(R.drawable.ic_lr_device_tab), label = "Local storage", onClick = { onSelectTopic("Local storage") })
         DrawerItem(painter = painterResource(R.drawable.ic_lr_context_help), label = "Help & Support", onClick = { onSelectTopic("Help & Support") })
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_star_filled), tint = Color(0xFFFFB300), label = "Rate Lightroom", onClick = { onSelectTopic("Rate Lightroom") })
+        DrawerItem(painter = painterResource(R.drawable.ic_lr_star_filled), tint = Color(0xFFFFB300), label = "Rate StudioRAW", onClick = { onSelectTopic("Rate StudioRAW") })
 
         HorizontalDivider(color = Color(0xFF2C2C2C), modifier = Modifier.padding(vertical = 8.dp))
 
@@ -2210,7 +2227,7 @@ private fun LibraryNavigationDrawerContent(
         }
 
         Text(
-            text = "CleanLightroom v10.0.1",
+            text = "StudioRAW v1.0.0",
             color = Color(0xFF666666),
             fontSize = 11.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
@@ -2299,7 +2316,7 @@ private fun LibraryPhotoTile(
             .background(Color(0xFF282828))
             .then(
                 when {
-                    isSelected -> Modifier.border(2.5.dp, Color(0xFF1686FF), RoundedCornerShape(2.dp))
+                    isSelected -> Modifier.border(2.5.dp, Color(0xFF1DB5A6), RoundedCornerShape(2.dp))
                     virtualCopy != null -> Modifier.border(1.dp, Color(0x881686FF), RoundedCornerShape(2.dp))
                     else -> Modifier
                 }
@@ -2324,7 +2341,7 @@ private fun LibraryPhotoTile(
                     .padding(6.dp)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(if (isSelected) Color(0xFF1686FF) else Color(0x88000000))
+                    .background(if (isSelected) Color(0xFF1DB5A6) else Color(0x88000000))
                     .border(1.5.dp, Color.White, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -2420,8 +2437,8 @@ private fun hasImageReadPermission(context: Context, permission: String): Boolea
 
 @Composable
 private fun libraryNavigationColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = Color(0xFF1686FF),
-    selectedTextColor = Color(0xFF1686FF),
+    selectedIconColor = Color(0xFF1DB5A6),
+    selectedTextColor = Color(0xFF1DB5A6),
     indicatorColor = Color.Transparent,
     unselectedIconColor = Color(0xFFB7B7B7),
     unselectedTextColor = Color(0xFFB7B7B7)

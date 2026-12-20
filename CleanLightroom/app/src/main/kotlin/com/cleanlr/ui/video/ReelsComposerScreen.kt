@@ -107,7 +107,7 @@ fun ReelsComposerScreen(
                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1473E6))
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E7C7B))
             ) {
                 if (isExporting) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
@@ -129,7 +129,7 @@ fun ReelsComposerScreen(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(20.dp)) {
-                Icon(Icons.Default.MovieCreation, contentDescription = null, tint = Color(0xFF2680EB), modifier = Modifier.size(48.dp))
+                Icon(Icons.Default.MovieCreation, contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(48.dp))
                 Spacer(Modifier.height(10.dp))
                 val totalSec = clips.sumOf { it.durationMs } / 1000.0
                 Text(
@@ -185,7 +185,7 @@ fun ReelsComposerScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = if (clip.isVideo) "Video clip" else "Photo ${(clip.durationMs / 1000f)}s",
-                            color = Color(0xFF2680EB),
+                            color = Color(0xFF1DB5A6),
                             fontSize = 11.sp,
                             modifier = Modifier.clickable {
                                 if (!clip.isVideo) {
@@ -216,7 +216,7 @@ fun ReelsComposerScreen(
             ProceduralBeatTrackGenerator.BUILTIN_TRACKS.forEach { track ->
                 val sel = track.id == selectedAudioTrackId
                 Surface(
-                    color = if (sel) Color(0xFF1473E6) else Color(0xFF2C2C2C),
+                    color = if (sel) Color(0xFF0E7C7B) else Color(0xFF2C2C2C),
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.clickable { selectedAudioTrackId = track.id }
                 ) {
@@ -247,7 +247,7 @@ fun ReelsComposerScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                color = if (selectedPresetName == "Original") Color(0xFF1473E6) else Color(0xFF2C2C2C),
+                color = if (selectedPresetName == "Original") Color(0xFF0E7C7B) else Color(0xFF2C2C2C),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.clickable {
                     selectedPresetName = "Original"
@@ -259,7 +259,7 @@ fun ReelsComposerScreen(
             PresetManager.STARTER_PACK.take(10).forEach { preset ->
                 val sel = selectedPresetName == preset.name
                 Surface(
-                    color = if (sel) Color(0xFF1473E6) else Color(0xFF2C2C2C),
+                    color = if (sel) Color(0xFF0E7C7B) else Color(0xFF2C2C2C),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.clickable {
                         selectedPresetName = preset.name

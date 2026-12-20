@@ -49,11 +49,12 @@ class NextGenOpticalAiTest {
         assertTrue(ModelRegistry.ID_SUPER_RES in ids)
         assertTrue(ModelRegistry.ID_AI_DENOISE in ids)
 
-        // Every registry entry uses a TODO_MODEL_URL placeholder until production hosting is pasted
+        // Every registry entry now resolves to the FastAPI model server base URL (overrideable for HTTPS production)
         ModelRegistry.ALL_MODELS.forEach { spec ->
-            assertTrue("Expected TODO_MODEL_URL placeholder on ${spec.id}", ModelRegistry.isPlaceholderUrl(spec.downloadUrl))
-            assertTrue(spec.downloadUrl.startsWith("TODO_MODEL_URL"))
+            assertFalse("Expected resolved URL on ${spec.id}", ModelRegistry.isPlaceholderUrl(spec.downloadUrl))
+            assertTrue(spec.downloadUrl.startsWith(ModelRegistry.DEFAULT_MODEL_BASE_URL))
         }
+        assertTrue(ModelRegistry.isPlaceholderUrl("TODO_MODEL_URL/example.onnx"))
         assertFalse(ModelRegistry.isPlaceholderUrl("https://huggingface.co/example/model.onnx"))
         assertEquals("READY", ModelStatus.READY.name)
         assertEquals("IDLE", ModelStatus.IDLE.name)
@@ -334,7 +335,8 @@ class NextGenOpticalAiTest {
 
     @Test
     fun testModelRegistryResolveUrlFromBasePreservesPlaceholders() {
-        assertTrue(ModelRegistry.ALL_MODELS.all { ModelRegistry.isPlaceholderUrl(it.downloadUrl) })
+        assertTrue(ModelRegistry.ALL_MODELS.all { !ModelRegistry.isPlaceholderUrl(it.downloadUrl) })
+        assertTrue(ModelRegistry.ALL_MODELS.all { it.downloadUrl.startsWith(ModelRegistry.DEFAULT_MODEL_BASE_URL) })
         assertEquals(
             "https://models.example.com/releases/birefnet_lite_fp16.onnx",
             ModelRegistry.resolveUrlFromBase("https://models.example.com/releases/", "birefnet_lite_fp16.onnx")
