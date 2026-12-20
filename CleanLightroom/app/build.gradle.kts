@@ -90,6 +90,14 @@ dependencies {
     // Exif metadata support
     implementation("androidx.exifinterface:exifinterface:1.3.7")
 
+    // Media3 (ExoPlayer + Transformer + GLSL Effects for Video & Reels Editing)
+    val media3Version = "1.4.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-transformer:$media3Version")
+    implementation("androidx.media3:media3-effect:$media3Version")
+    implementation("androidx.media3:media3-common:$media3Version")
+    implementation("androidx.media3:media3-ui:$media3Version")
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

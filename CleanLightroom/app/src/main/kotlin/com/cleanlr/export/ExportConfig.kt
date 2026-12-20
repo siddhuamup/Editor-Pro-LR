@@ -66,7 +66,8 @@ data class ExportConfig(
     val customCaption: String = "",
     val customKeywords: String = "",
     val customPersonInfo: String = "",
-    val includeContentCredentials: Boolean = false
+    val includeContentCredentials: Boolean = false,
+    val superResolution2x: Boolean = false
 ) {
     val preserveExif: Boolean get() = includeExif
 }

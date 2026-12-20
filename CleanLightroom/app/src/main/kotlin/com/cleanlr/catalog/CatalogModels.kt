@@ -23,11 +23,15 @@ data class MediaAsset(
     val rating: Int = 0, // 0 to 5 stars
     val flag: FlagState = FlagState.NONE,
     val fileSizeBytes: Long = 0L,
-    val hasEdits: Boolean = false
+    val hasEdits: Boolean = false,
+    val durationMs: Long = 0L
 ) {
     val uri: Uri get() = Uri.parse(uriString)
+    val isVideo: Boolean get() = mimeType.startsWith("video/", ignoreCase = true) ||
+        fileName.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS
 
     companion object {
+        val VIDEO_EXTENSIONS = setOf("mp4", "mov", "mkv", "webm", "3gp")
         val RAW_EXTENSIONS = setOf("dng", "raw", "arw", "cr2", "cr3", "nef", "orf", "rw2", "pef")
         val RAW_MIME_TYPES = setOf("image/x-adobe-dng", "image/x-sony-arw", "image/x-canon-cr2", "image/x-nikon-nef", "image/dng")
 

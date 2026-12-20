@@ -1,0 +1,15 @@
+{
+  "app_store": {
+    "name": "StudioRAW - Photo & Video Lab",
+    "subtitle": "Offline RAW, AI Mask & Reels",
+    "promotional_text": "Edit DNG photos, 4K videos, and tethering imports completely offline on your phone.",
+    "keywords": "dng,color grading,filter,luts,camera pro,tethering,hdr,c2pa,darkroom,denoise,bokeh",
+    "whats_new": "Initial launch featuring offline RAW editing, AI masking, Video/Reels grading, and USB PTP camera import.",
+    "description": "StudioRAW is an offline-first photo and video darkroom built for photographers.\n\n- Non-destructive 9-stage GPU color, tone curves, HSL, and 3-way color grading.\n- On-device AI subject/sky/portrait masking, lens blur bokeh, and distraction removal without cloud lock-in.\n- Pro Camera2 RAW/DNG, multi-frame HDR and Panorama capture, plus USB-C PTP camera import.\n- Non-destructive GLSL video color grading, still frame grabs, and 9:16 Reels export.\n- Cryptographic C2PA Content Credentials and optional self-hosted cloud sync."
+  },
+  "google_play": {
+    "title": "StudioRAW - RAW Photo & Video",
+    "short_description": "Offline RAW editor, AI masking, pro camera, USB PTP import & video grading.",
+    "full_description": "StudioRAW is an offline-first photo and video darkroom built for photographers.\n\nKey capabilities:\n- 9-stage non-destructive GPU develop pipeline for JPEG, TIFF, AVIF, and RAW/DNG.\n- On-device ONNX AI Subject, Sky, Portrait parsing, Depth Lens Blur, and Object/Wire/Dust removal.\n- SQLite catalog with FTS4 and CLIP semantic search, virtual copies, and 60-day recovery trash.\n- Non-destructive Media3 GLSL video grading, trim, Frame Grab, and 9:16 Reels composer.\n- Direct USB-C PTP DSLR/mirrorless RAW import and hardware-backed C2PA provenance.\n- Optional self-hosted sync, shared web galleries, and one-click billing control."
+  }
+}

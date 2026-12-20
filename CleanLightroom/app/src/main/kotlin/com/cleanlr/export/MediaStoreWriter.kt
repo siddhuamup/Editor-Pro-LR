@@ -519,7 +519,20 @@ object MediaStoreWriter {
         val mimeType = getMimeType(config.format)
         val compressFormat = getCompressFormat(config.format)
         val filename = resolveFilename(config, customFilename)
-        val processedBitmap = postProcessExportBitmap(bitmap, config)
+        val srBitmap = if (config.superResolution2x) {
+            runCatching {
+                kotlinx.coroutines.runBlocking {
+                    com.cleanlr.ai.AiExtendedPipelines.upscaleSuperRes(context, bitmap, 2)
+                }
+            }.getOrDefault(bitmap)
+        } else {
+            bitmap
+        }
+        val processedBitmap = postProcessExportBitmap(srBitmap, config)
+        if (srBitmap !== bitmap && srBitmap !== processedBitmap && !srBitmap.isRecycled) {
+            srBitmap.recycle()
+        }
+        var signedC2pa: C2paSignedManifest? = null
         val sourceExif = sourceUri?.let { sUri ->
             runCatching {
                 resolver.openInputStream(sUri)?.use { inStream ->
@@ -572,9 +585,25 @@ object MediaStoreWriter {
                         }
                     }
                     else -> {
-                        val compressed = processedBitmap.compress(compressFormat, config.quality, outStream)
-                        if (!compressed) {
-                            throw IllegalStateException("Failed to compress bitmap into $mimeType")
+                        if (config.includeContentCredentials && config.format == ExportFormat.JPEG) {
+                            val baos = java.io.ByteArrayOutputStream()
+                            val ok = processedBitmap.compress(compressFormat, config.quality, baos)
+                            if (!ok) throw IllegalStateException("Failed to compress JPEG")
+                            val jpegBytes = baos.toByteArray()
+                            signedC2pa = C2paManifestSigner.buildAndSignManifest(
+                                assetBytes = jpegBytes,
+                                recipe = recipe ?: EditRecipe()
+                            )
+                            val tempFile = java.io.File(context.cacheDir, "c2pa_${System.currentTimeMillis()}.jpg")
+                            tempFile.writeBytes(jpegBytes)
+                            C2paManifestSigner.injectJpegJumbfBox(tempFile, signedC2pa!!)
+                            tempFile.inputStream().use { it.copyTo(outStream) }
+                            tempFile.delete()
+                        } else {
+                            val compressed = processedBitmap.compress(compressFormat, config.quality, outStream)
+                            if (!compressed) {
+                                throw IllegalStateException("Failed to compress bitmap into $mimeType")
+                            }
                         }
                     }
                 }
@@ -595,7 +624,8 @@ object MediaStoreWriter {
                             source = sourceExif,
                             target = targetExif,
                             recipe = recipe,
-                            config = config
+                            config = config,
+                            signedC2pa = signedC2pa
                         )
                         targetExif.saveAttributes()
                     }

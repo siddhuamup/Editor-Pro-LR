@@ -1,9 +1,15 @@
 package com.cleanlr.engine
 
+import android.content.Context
 import android.graphics.Bitmap
+import com.cleanlr.ai.ModelManager
+import com.cleanlr.ai.ModelRegistry
+import com.cleanlr.ai.ModelSource
+import com.cleanlr.ai.OnnxSessionManager
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Edge-preserving bilateral luminance + chrominance AI Denoise engine.
@@ -121,5 +127,52 @@ object AiDenoiseEngine {
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
             setPixels(denoised, 0, w, 0, 0, w, h)
         }
+    }
+
+    /**
+     * Quantized NAFNet ONNX denoising when installed via ModelManager, falling back to edge-preserving
+     * bilateral denoising when offline/model-free.
+     */
+    suspend fun denoiseBitmapWithOnnxFallback(context: Context, bitmap: Bitmap, strength: Float): Bitmap {
+        val mgr = ModelManager(context)
+        val src = mgr.resolveModelSource(ModelRegistry.ID_AI_DENOISE)
+        if (src !is ModelSource.Missing && bitmap.width <= 1024 && bitmap.height <= 1024 && strength > 1f) {
+            val onnxResult = runCatching {
+                val w = bitmap.width
+                val h = bitmap.height
+                val px = IntArray(w * h)
+                bitmap.getPixels(px, 0, w, 0, 0, w, h)
+                val hw = w * h
+                val input = FloatArray(3 * hw)
+                for (i in 0 until hw) {
+                    val c = px[i]
+                    input[i] = ((c shr 16) and 0xFF) / 255f
+                    input[hw + i] = ((c shr 8) and 0xFF) / 255f
+                    input[2 * hw + i] = (c and 0xFF) / 255f
+                }
+                val out = OnnxSessionManager.runSequential(ModelRegistry.ID_AI_DENOISE, src, context) { session ->
+                    val inName = session?.inputNames?.firstOrNull() ?: return@runSequential null
+                    session.runTensorWithShape(floatInputs = mapOf(inName to (input to longArrayOf(1L, 3L, h.toLong(), w.toLong()))))
+                } ?: return@runCatching null
+                if (out.data.size < 3 * hw) return@runCatching null
+                val alpha = (strength / 100f).coerceIn(0f, 1f)
+                val outPx = IntArray(hw)
+                for (i in 0 until hw) {
+                    val sr = ((px[i] shr 16) and 0xFF) / 255f
+                    val sg = ((px[i] shr 8) and 0xFF) / 255f
+                    val sb = (px[i] and 0xFF) / 255f
+                    val dr = out.data[i].coerceIn(0f, 1f)
+                    val dg = out.data[hw + i].coerceIn(0f, 1f)
+                    val db = out.data[2 * hw + i].coerceIn(0f, 1f)
+                    val r = ((sr + (dr - sr) * alpha) * 255f).roundToInt().coerceIn(0, 255)
+                    val g = ((sg + (dg - sg) * alpha) * 255f).roundToInt().coerceIn(0, 255)
+                    val b = ((sb + (db - sb) * alpha) * 255f).roundToInt().coerceIn(0, 255)
+                    outPx[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                }
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(outPx, 0, w, 0, 0, w, h) }
+            }.getOrNull()
+            if (onnxResult != null) return onnxResult
+        }
+        return denoiseBitmap(bitmap, strength)
     }
 }

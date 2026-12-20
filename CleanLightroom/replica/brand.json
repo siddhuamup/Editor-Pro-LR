@@ -1,0 +1,7 @@
+{
+  "brand_name": "StudioRAW",
+  "avoid": ["Adobe", "Lightroom", "Creative Cloud", "Sensei"],
+  "domains": ["adobe.com", "adobe.io", "adobelogin.com", "adbephotos.com"],
+  "colors": ["#1473E6", "#2680EB"],
+  "replacement_accent": "#0E7C7B"
+}

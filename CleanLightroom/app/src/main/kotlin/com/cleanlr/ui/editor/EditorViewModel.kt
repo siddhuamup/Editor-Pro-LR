@@ -2419,6 +2419,71 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    /**
+     * Extended Distraction Removal & Smart Crop:
+     * "wires" (overhead powerlines), "dust" (sensor spots), "reflections" (glass glare), or "smart_crop".
+     */
+    fun executeDistractionOrSmartAction(kind: String) {
+        val bmp = _bitmap.value ?: return
+        if (_isGenAiProcessing.value) return
+        if (kind == "smart_crop") {
+            val suggestion = com.cleanlr.ai.AiExtendedPipelines.computeAutoSmartCropRect(bmp)
+            setCropRect(suggestion.left, suggestion.top, suggestion.right, suggestion.bottom)
+            _exportStatus.value = "Auto Smart Crop: ${suggestion.reason}"
+            return
+        }
+        _isGenAiProcessing.value = true
+        _exportStatus.value = "Detecting & removing $kind (Offline AI)..."
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val w = bmp.width
+                val h = bmp.height
+                val outBmp = when (kind) {
+                    "reflections" -> com.cleanlr.ai.AiExtendedPipelines.reduceWindowReflections(bmp, 0.7f)
+                    "wires", "dust" -> {
+                        val mask = if (kind == "wires") {
+                            com.cleanlr.ai.AiExtendedPipelines.detectPowerlinesMask(bmp)
+                        } else {
+                            com.cleanlr.ai.AiExtendedPipelines.detectSensorDustMask(bmp)
+                        }
+                        val px = IntArray(w * h)
+                        bmp.getPixels(px, 0, w, 0, 0, w, h)
+                        val out = px.copyOf()
+                        var patched = 0
+                        for (y in 3 until h - 3) {
+                            for (x in 3 until w - 3) {
+                                val alpha = mask[y * w + x]
+                                if (alpha > 0.25f) {
+                                    val cA = px[(y - 3) * w + x]
+                                    val cB = px[(y + 3) * w + x]
+                                    val r = (((cA shr 16) and 0xFF) + ((cB shr 16) and 0xFF)) / 2
+                                    val g = (((cA shr 8) and 0xFF) + ((cB shr 8) and 0xFF)) / 2
+                                    val b = ((cA and 0xFF) + (cB and 0xFF)) / 2
+                                    out[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                                    patched++
+                                }
+                            }
+                        }
+                        if (patched == 0) bmp.copy(Bitmap.Config.ARGB_8888, false)
+                        else Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(out, 0, w, 0, 0, w, h) }
+                    }
+                    else -> bmp.copy(Bitmap.Config.ARGB_8888, false)
+                }
+                withContext(Dispatchers.Main) {
+                    _isGenAiProcessing.value = false
+                    pushBitmapUndoSnapshot(bmp)
+                    _bitmap.value = outBmp
+                    _exportStatus.value = "Applied offline $kind removal!"
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    _isGenAiProcessing.value = false
+                    _exportStatus.value = "Distraction removal failed: ${e.message}"
+                }
+            }
+        }
+    }
+
     private fun pushBitmapUndoSnapshot(bmp: Bitmap) {
         if (bitmapUndoStack.size >= 5) bitmapUndoStack.removeFirst()
         bitmapUndoStack.addLast(bmp)
@@ -2457,7 +2522,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _exportStatus.value = "Running AI Denoise (${clamped.toInt()}%)..."
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                val updated = com.cleanlr.engine.AiDenoiseEngine.denoiseBitmap(bmp, clamped)
+                val updated = com.cleanlr.engine.AiDenoiseEngine.denoiseBitmapWithOnnxFallback(getApplication(), bmp, clamped)
                 withContext(Dispatchers.Main) {
                     pushBitmapUndoSnapshot(bmp)
                     _bitmap.value = updated

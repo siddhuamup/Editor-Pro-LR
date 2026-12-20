@@ -13,11 +13,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
+import com.cleanlr.catalog.MediaAsset
 import com.cleanlr.ui.LightroomLibraryScreen
 import com.cleanlr.ui.editor.EditorScreen
 import com.cleanlr.ui.editor.EditorViewModel
 import com.cleanlr.ui.shortcuts.KeyboardShortcutsHandler
 import com.cleanlr.ui.camera.CameraScreen
+import com.cleanlr.ui.video.VideoEditorScreen
+import com.cleanlr.ui.video.ReelsComposerScreen
+import com.cleanlr.ui.usb.PtpImportScreen
 import com.cleanlr.ui.theme.CleanLightroomTheme
 
 class MainActivity : ComponentActivity() {
@@ -25,6 +29,9 @@ class MainActivity : ComponentActivity() {
     private val viewModel: EditorViewModel by viewModels()
     private var isEditorVisible by mutableStateOf(false)
     private var isCameraVisible by mutableStateOf(false)
+    private var activeVideoAsset by mutableStateOf<MediaAsset?>(null)
+    private var reelsComposerAssets by mutableStateOf<List<MediaAsset>?>(null)
+    private var isPtpImportVisible by mutableStateOf(false)
     private lateinit var shortcutsHandler: KeyboardShortcutsHandler
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,39 +47,85 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             CleanLightroomTheme {
-                BackHandler(enabled = isCameraVisible || isEditorVisible) {
-                    if (isCameraVisible) {
-                        isCameraVisible = false
-                    } else if (isEditorVisible) {
-                        isEditorVisible = false
+                BackHandler(enabled = isCameraVisible || isEditorVisible || activeVideoAsset != null || reelsComposerAssets != null || isPtpImportVisible) {
+                    when {
+                        isCameraVisible -> isCameraVisible = false
+                        isPtpImportVisible -> isPtpImportVisible = false
+                        activeVideoAsset != null -> activeVideoAsset = null
+                        reelsComposerAssets != null -> reelsComposerAssets = null
+                        isEditorVisible -> isEditorVisible = false
                     }
                 }
 
-                if (isCameraVisible) {
-                    CameraScreen(
-                        onClose = { isCameraVisible = false },
-                        onPhotoCaptured = { uri ->
-                            viewModel.setCleanScreenMode(false)
-                            viewModel.loadFromUri(uri)
-                            isCameraVisible = false
-                            isEditorVisible = true
-                        }
-                    )
-                } else if (isEditorVisible) {
-                    EditorScreen(
-                        viewModel = viewModel,
-                        onBack = { isEditorVisible = false },
-                        onOpenCamera = { isCameraVisible = true }
-                    )
-                } else {
-                    LightroomLibraryScreen(
-                        onPhotoSelected = { uri ->
-                            viewModel.setCleanScreenMode(false)
-                            viewModel.loadFromUri(uri)
-                            isEditorVisible = true
-                        },
-                        onOpenCamera = { isCameraVisible = true }
-                    )
+                when {
+                    isCameraVisible -> {
+                        CameraScreen(
+                            onClose = { isCameraVisible = false },
+                            onPhotoCaptured = { uri ->
+                                viewModel.setCleanScreenMode(false)
+                                viewModel.loadFromUri(uri)
+                                isCameraVisible = false
+                                isEditorVisible = true
+                            }
+                        )
+                    }
+                    isPtpImportVisible -> {
+                        PtpImportScreen(
+                            onBack = { isPtpImportVisible = false },
+                            onImportedToEditor = { uri ->
+                                isPtpImportVisible = false
+                                viewModel.setCleanScreenMode(false)
+                                viewModel.loadFromUri(uri)
+                                isEditorVisible = true
+                            }
+                        )
+                    }
+                    activeVideoAsset != null -> {
+                        val vid = activeVideoAsset!!
+                        VideoEditorScreen(
+                            videoUri = vid.uri,
+                            fileName = vid.fileName,
+                            onBack = { activeVideoAsset = null },
+                            onFrameExtractedToEditor = { frameUri ->
+                                activeVideoAsset = null
+                                viewModel.setCleanScreenMode(false)
+                                viewModel.loadFromUri(frameUri)
+                                isEditorVisible = true
+                            }
+                        )
+                    }
+                    reelsComposerAssets != null -> {
+                        val sel = reelsComposerAssets!!
+                        ReelsComposerScreen(
+                            availableAssets = sel,
+                            initialSelection = sel,
+                            onBack = { reelsComposerAssets = null }
+                        )
+                    }
+                    isEditorVisible -> {
+                        EditorScreen(
+                            viewModel = viewModel,
+                            onBack = { isEditorVisible = false },
+                            onOpenCamera = { isCameraVisible = true }
+                        )
+                    }
+                    else -> {
+                        LightroomLibraryScreen(
+                            onPhotoSelected = { uri ->
+                                viewModel.setCleanScreenMode(false)
+                                viewModel.loadFromUri(uri)
+                                isEditorVisible = true
+                            },
+                            onOpenCamera = { isCameraVisible = true },
+                            onVideoSelected = { asset ->
+                                activeVideoAsset = asset
+                            },
+                            onOpenReelsComposer = { assets ->
+                                reelsComposerAssets = assets
+                            },
+                            onOpenPtpImport = { isPtpImportVisible = true }
+                        )
+                    }
                 }
             }
         }
@@ -84,6 +137,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeIncomingIntent(intent: Intent?) {
+        if (intent?.action == android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            isPtpImportVisible = true
+            return
+        }
         val uri: Uri? = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data
             Intent.ACTION_SEND -> {
@@ -97,8 +154,17 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         uri?.let {
-            viewModel.loadFromUri(it)
-            isEditorVisible = true
+            val mime = contentResolver.getType(it).orEmpty()
+            if (mime.startsWith("video/", ignoreCase = true)) {
+                activeVideoAsset = MediaAsset(
+                    uriString = it.toString(),
+                    fileName = it.lastPathSegment ?: "SharedVideo.mp4",
+                    mimeType = mime
+                )
+            } else {
+                viewModel.loadFromUri(it)
+                isEditorVisible = true
+            }
         }
     }
 

@@ -107,6 +107,9 @@ private data class LibraryGridItem(
 fun LightroomLibraryScreen(
     onPhotoSelected: (Uri) -> Unit,
     onOpenCamera: () -> Unit = {},
+    onVideoSelected: (MediaAsset) -> Unit = {},
+    onOpenReelsComposer: (List<MediaAsset>) -> Unit = {},
+    onOpenPtpImport: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -178,6 +181,7 @@ fun LightroomLibraryScreen(
         listOf("People", "Food", "Nature", "Sky", "Animals", "Cameras", "Lenses", "Locations")
     }
     var photoSearchIndex by remember { mutableStateOf<Map<String, PhotoSearchTags>>(emptyMap()) }
+    var semanticMatchScores by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
 
     // View Options state
     var isJustifiedGrid by remember { mutableStateOf(true) }
@@ -369,6 +373,21 @@ fun LightroomLibraryScreen(
         photoSearchIndex = computed
     }
 
+    LaunchedEffect(query, photos, photoSearchIndex) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            semanticMatchScores = emptyMap()
+        } else {
+            val matches = com.cleanlr.ai.SemanticSearchEngine.search(
+                context = context,
+                store = docStore,
+                query = q,
+                assets = photos
+            )
+            semanticMatchScores = matches.associate { it.assetKey to it.score }
+        }
+    }
+
     LaunchedEffect(libraryStatusBanner) {
         if (libraryStatusBanner != null) {
             kotlinx.coroutines.delay(2600L)
@@ -489,9 +508,11 @@ fun LightroomLibraryScreen(
             }
 
             val q = query.trim()
+            val baseKeyForSearch = LocalDocumentStore.recipeKeyForUri(photo.uriString)
             val qOk = q.isEmpty() ||
                 photo.fileName.contains(q, ignoreCase = true) ||
-                (tagsEntry?.searchableText?.contains(q, ignoreCase = true) == true)
+                (tagsEntry?.searchableText?.contains(q, ignoreCase = true) == true) ||
+                semanticMatchScores.containsKey(baseKeyForSearch)
             if (!qOk) return@filter false
 
             val baseKey = LocalDocumentStore.recipeKeyForUri(photo.uriString)
@@ -528,6 +549,10 @@ fun LightroomLibraryScreen(
     }
 
     fun openGridItem(item: LibraryGridItem) {
+        if (item.asset.isVideo) {
+            onVideoSelected(item.asset)
+            return
+        }
         val baseKey = LocalDocumentStore.recipeKeyForUri(item.asset.uriString)
         if (item.virtualCopy != null) {
             docStore.setActiveCopyRecipeKey(baseKey, item.virtualCopy.recipeKey)
@@ -1215,6 +1240,16 @@ fun LightroomLibraryScreen(
                                 TextButton(
                                     enabled = selectedItems.isNotEmpty(),
                                     onClick = {
+                                        val picked = selectedItems.map { it.asset }.distinctBy { it.uriString }
+                                        isMultiSelectMode = false
+                                        selectedItemKeys = emptySet()
+                                        onOpenReelsComposer(picked)
+                                    }
+                                ) { Text("Reel", color = Color(0xFF4CD964), fontSize = 12.sp) }
+
+                                TextButton(
+                                    enabled = selectedItems.isNotEmpty(),
+                                    onClick = {
                                         pendingMoveUris = selectedItems.map { it.asset.uriString }.distinct()
                                     }
                                 ) { Text("Album", color = Color(0xFF8CC8FF), fontSize = 12.sp) }
@@ -1598,6 +1633,34 @@ fun LightroomLibraryScreen(
                     Icon(painter = painterResource(R.drawable.ic_lr_import_add), contentDescription = null, tint = Color(0xFF1686FF), modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(16.dp))
                     Text("Add photos", color = Color(0xFF1686FF), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showViewOptionsSheet = false
+                            onOpenReelsComposer(photos.take(5))
+                        }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(painter = painterResource(R.drawable.ic_lr_slideshow), contentDescription = null, tint = Color(0xFF4CD964), modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text("Create Reel (9:16)", color = Color(0xFF4CD964), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showViewOptionsSheet = false
+                            onOpenPtpImport()
+                        }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(painter = painterResource(R.drawable.ic_lr_import_add), contentDescription = null, tint = Color(0xFFFFB300), modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text("Import from USB Camera (PTP)", color = Color(0xFFFFB300), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -1990,6 +2053,14 @@ private fun analyzePhotoForSmartSearch(
                     personClusterKey = "face_${lumaBucket}_$warmBucket"
                 }
 
+                val (vec, semanticTags) = com.cleanlr.ai.SemanticSearchEngine.extractPerceptualDescriptor(
+                    bitmap = tiny,
+                    fileName = asset.fileName,
+                    isRaw = asset.isRaw,
+                    isVideo = asset.mimeType.startsWith("video/", ignoreCase = true)
+                )
+                tags.addAll(semanticTags)
+
                 val tw = tiny.width
                 val th = tiny.height
                 val px = IntArray(tw * th)
@@ -2028,6 +2099,16 @@ private fun analyzePhotoForSmartSearch(
                 if (warmFoodPx.toFloat() / centerPx > 0.24f) tags.add("Food")
                 if (detectedFaceCount == 0 && skinPx.toFloat() / centerPx > 0.24f) tags.add("People")
                 if (earthAnimalPx.toFloat() / centerPx > 0.34f && warmFoodPx.toFloat() / centerPx < 0.2f) tags.add("Animals")
+
+                docStore.upsertSearchIndex(
+                    assetKey = baseKey,
+                    fileName = asset.fileName,
+                    tagsSummary = tags.joinToString(", "),
+                    exifSummary = textParts.joinToString(" "),
+                    albumNames = "",
+                    modelId = "perceptual_tags_v1",
+                    vector = vec
+                )
             }
         }
     }
@@ -2283,6 +2364,20 @@ private fun LibraryPhotoTile(
                     .clip(RoundedCornerShape(2.dp))
                     .background(Color(0x99000000))
                     .padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        } else if (photo.isVideo) {
+            val secs = ((photo.durationMs / 1000L).coerceAtLeast(0L)).toInt()
+            Text(
+                text = "▶ %d:%02d".format(secs / 60, secs % 60),
+                color = Color.White,
+                fontSize = if (compact) 8.sp else 9.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xAA000000))
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
             )
         }
         if (!compact) {

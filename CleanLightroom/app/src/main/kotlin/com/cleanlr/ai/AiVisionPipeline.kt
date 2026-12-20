@@ -526,7 +526,17 @@ object AiVisionPipeline {
         val result = if ((normPart == "entire person" || normPart == "person" || normPart == "all") && personIndex == null) {
             subjectAlpha.copyOf()
         } else {
-            classifyPersonPartFromMatte(bitmap, subjectAlpha, part, targetWidth, targetHeight, personIndex = personIndex)
+            val onnxPart = if (personIndex == null) {
+                AiExtendedPipelines.inferPortraitPartWithOnnx(
+                    context = modelManager.context,
+                    bitmap = bitmap,
+                    modelManager = modelManager,
+                    part = part,
+                    targetW = targetWidth,
+                    targetH = targetHeight
+                )
+            } else null
+            onnxPart ?: classifyPersonPartFromMatte(bitmap, subjectAlpha, part, targetWidth, targetHeight, personIndex = personIndex)
         }
 
         if (personPartCache.size > 24) personPartCache.clear()

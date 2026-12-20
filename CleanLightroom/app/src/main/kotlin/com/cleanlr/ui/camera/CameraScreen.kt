@@ -136,6 +136,7 @@ enum class CameraAspectRatio(val label: String, val ratio: Float) {
 enum class CameraCapturePreset(val label: String) {
     STD("STD"),
     HDR("HDR"),
+    PANO("PANO"),
     LONG_1S("1s"),
     LONG_2S("2s")
 }
@@ -738,10 +739,11 @@ fun CameraScreen(
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
 
-            if (capturePreset == CameraCapturePreset.HDR || capturePreset == CameraCapturePreset.LONG_1S || capturePreset == CameraCapturePreset.LONG_2S) {
+            if (capturePreset == CameraCapturePreset.HDR || capturePreset == CameraCapturePreset.PANO || capturePreset == CameraCapturePreset.LONG_1S || capturePreset == CameraCapturePreset.LONG_2S) {
                 val jpgSurface = jpegReaderRef?.surface ?: return@launch
                 val frameCount = when (capturePreset) {
                     CameraCapturePreset.HDR -> 3
+                    CameraCapturePreset.PANO -> 4
                     CameraCapturePreset.LONG_1S -> 4
                     CameraCapturePreset.LONG_2S -> 6
                     else -> 1
@@ -749,6 +751,7 @@ fun CameraScreen(
                 val aeRange = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
                 val aeStep = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toFloat() ?: 0.333f
                 val stepDelayMs = when (capturePreset) {
+                    CameraCapturePreset.PANO -> 650L
                     CameraCapturePreset.LONG_1S -> 220L
                     CameraCapturePreset.LONG_2S -> 310L
                     else -> 40L
@@ -756,10 +759,10 @@ fun CameraScreen(
                 val collectedFrames = mutableListOf<Bitmap>()
                 try {
                     for (idx in 0 until frameCount) {
-                        captureStatusText = if (capturePreset == CameraCapturePreset.HDR) {
-                            "HDR Bracket ${idx + 1}/$frameCount..."
-                        } else {
-                            "Long Exp ${idx + 1}/$frameCount..."
+                        captureStatusText = when (capturePreset) {
+                            CameraCapturePreset.HDR -> "HDR Bracket ${idx + 1}/$frameCount..."
+                            CameraCapturePreset.PANO -> "Pan Slowly -> Frame ${idx + 1}/$frameCount..."
+                            else -> "Long Exp ${idx + 1}/$frameCount..."
                         }
                         val frameDeferred = CompletableDeferred<ByteArray>()
                         activeBurstCollector = { frameBytes ->
@@ -795,7 +798,11 @@ fun CameraScreen(
                 }
 
                 if (collectedFrames.isNotEmpty()) {
-                    captureStatusText = if (capturePreset == CameraCapturePreset.HDR) "Aligning & Fusing HDR..." else "Aligning & Blending Light..."
+                    captureStatusText = when (capturePreset) {
+                        CameraCapturePreset.HDR -> "Aligning & Fusing HDR..."
+                        CameraCapturePreset.PANO -> "Stitching Panorama..."
+                        else -> "Aligning & Blending Light..."
+                    }
                     val activeProfile = selectedFilmProfile
                     val useCopyright = addCopyrightEnabled && copyrightText.isNotBlank()
                     val cpyText = copyrightText.trim()
@@ -804,10 +811,11 @@ fun CameraScreen(
                     val namingPrefix = customNamingPrefix
 
                     val merged = withContext(Dispatchers.Default) {
-                        val combined = if (capturePreset == CameraCapturePreset.HDR) {
-                            fuseHdrBracketBitmaps(collectedFrames)
-                        } else {
-                            blendLongExposureBitmaps(collectedFrames)
+                        val combined = when (capturePreset) {
+                            CameraCapturePreset.HDR -> fuseHdrBracketBitmaps(collectedFrames)
+                            CameraCapturePreset.PANO -> com.cleanlr.engine.hdr.MultiFrameCaptureEngine.stitchPanorama(collectedFrames)
+                                ?: collectedFrames.first().copy(Bitmap.Config.ARGB_8888, false)
+                            else -> blendLongExposureBitmaps(collectedFrames)
                         }
                         collectedFrames.forEach { if (it !== combined && !it.isRecycled) it.recycle() }
                         val cropped = cropBitmapToAspectRatio(combined, aspectRatio).also { c ->
@@ -1229,7 +1237,8 @@ fun CameraScreen(
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     capturePreset = when (capturePreset) {
                         CameraCapturePreset.STD -> CameraCapturePreset.HDR
-                        CameraCapturePreset.HDR -> CameraCapturePreset.LONG_1S
+                        CameraCapturePreset.HDR -> CameraCapturePreset.PANO
+                        CameraCapturePreset.PANO -> CameraCapturePreset.LONG_1S
                         CameraCapturePreset.LONG_1S -> CameraCapturePreset.LONG_2S
                         CameraCapturePreset.LONG_2S -> CameraCapturePreset.STD
                     }

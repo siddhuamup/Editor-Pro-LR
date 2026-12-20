@@ -52,6 +52,7 @@ import com.cleanlr.ui.components.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -106,9 +107,86 @@ fun LibraryDrawerDetailDialog(
         ) {
             when (topic) {
                     "Account" -> {
-                        Text("CleanLightroom Local Studio Account", color = Color.White, fontWeight = FontWeight.Medium)
-                        Text("Indexed Assets: $photoCount photos", fontSize = 13.sp, color = Color(0xFFB0B0B6))
-                        Text("Storage Mode: On-Device Non-Destructive Sidecars (XMP + JSON)", fontSize = 12.sp, color = Color(0xFF8E8E94))
+                        val cloudClient = remember { com.cleanlr.storage.CloudSyncClient(context) }
+                        var session by remember { mutableStateOf(cloudClient.loadSession()) }
+                        var serverUrlInput by remember { mutableStateOf(session.serverBaseUrl) }
+                        var emailInput by remember { mutableStateOf(session.email) }
+                        var passwordInput by remember { mutableStateOf("") }
+                        val pendingOpsCount = remember(statusNote) { store.getPendingSyncOperations().size }
+                        val coroutineScope = rememberCoroutineScope()
+
+                        Text(
+                            text = if (session.isSignedIn) "Signed in: ${session.email} (${session.planTier.uppercase()} • ${session.aiCredits} credits)" else "Local Studio Account (Offline-First SQLite)",
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text("Indexed Assets: $photoCount • Pending Sync Ops: $pendingOpsCount", fontSize = 12.sp, color = Color(0xFFB0B0B6))
+                        OutlinedTextField(
+                            value = serverUrlInput,
+                            onValueChange = { serverUrlInput = it },
+                            label = { Text("Sync Server URL") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (!session.isSignedIn) {
+                            OutlinedTextField(
+                                value = emailInput,
+                                onValueChange = { emailInput = it },
+                                label = { Text("Email") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = passwordInput,
+                                onValueChange = { passwordInput = it },
+                                label = { Text("Password (8+ chars)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    coroutineScope.launch {
+                                        val res = cloudClient.login(serverUrlInput, emailInput, passwordInput)
+                                        res.fold(
+                                            onSuccess = {
+                                                session = it
+                                                statusNote = "Signed in cleanly"
+                                            },
+                                            onFailure = { statusNote = "Login error: ${it.message}" }
+                                        )
+                                    }
+                                }) { Text("Sign In", fontSize = 12.sp) }
+                                OutlinedButton(onClick = {
+                                    coroutineScope.launch {
+                                        val res = cloudClient.register(serverUrlInput, emailInput, passwordInput)
+                                        res.fold(
+                                            onSuccess = {
+                                                session = it
+                                                statusNote = "Account created"
+                                            },
+                                            onFailure = { statusNote = "Register error: ${it.message}" }
+                                        )
+                                    }
+                                }) { Text("Create Account", fontSize = 12.sp) }
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    coroutineScope.launch {
+                                        val res = cloudClient.pushPendingOutbox(store)
+                                        statusNote = res.fold(
+                                            onSuccess = { n -> "Synced $n delta operation(s)" },
+                                            onFailure = { e -> "Sync error: ${e.message}" }
+                                        )
+                                    }
+                                }) { Text("Sync Now", fontSize = 12.sp) }
+                                OutlinedButton(onClick = {
+                                    cloudClient.signOut()
+                                    session = cloudClient.loadSession()
+                                    statusNote = "Signed out (local catalog preserved)"
+                                }) { Text("Sign Out", fontSize = 12.sp) }
+                            }
+                        }
                     }
                     "Premium Features" -> {
                         val engines = listOf(

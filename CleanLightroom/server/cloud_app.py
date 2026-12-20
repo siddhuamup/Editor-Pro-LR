@@ -1,0 +1,519 @@
+"""Clean-Room Cloud Sync, Auth, Presigned Media, Web Gallery, Community Remix & Stripe Billing API."""
+
+import html
+import json
+import os
+import secrets
+import time
+import uuid
+from typing import Any, Dict, List, Optional
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from auth import (
+    SlidingWindowRateLimiter,
+    hash_password,
+    issue_jwt,
+    verify_jwt,
+    verify_password,
+    verify_stripe_signature,
+)
+from database import db_tx, init_db
+
+
+def create_app(db_path: Optional[str] = None) -> FastAPI:
+    resolved_db = db_path or os.environ.get("CLEANLR_DB_PATH", "./cleanlr_cloud.db")
+    conn = init_db(resolved_db)
+    auth_limiter = SlidingWindowRateLimiter(max_requests=40, window_seconds=60)
+
+    app = FastAPI(title="StudioRAW Cloud & Sync API", version="1.0.0")
+    app.state.db = conn
+
+    def get_current_user(authorization: Optional[str] = Header(default=None)) -> Dict[str, Any]:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise HTTPException(status_code=401, detail="Missing bearer token")
+        token = authorization.split(" ", 1)[1].strip()
+        claims = verify_jwt(token)
+        if not claims:
+            raise HTTPException(status_code=401, detail="Invalid or expired token")
+        row = conn.execute(
+            "SELECT id, email, display_name, plan_tier, ai_credits, storage_quota_bytes FROM users WHERE id = ?",
+            (claims["sub"],),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=401, detail="Account deleted or unknown")
+        return dict(row)
+
+    # ------------------------------------------------------------------
+    # Schemas
+    # ------------------------------------------------------------------
+    class RegisterReq(BaseModel):
+        email: str = Field(min_length=3, max_length=200)
+        password: str = Field(min_length=8, max_length=128)
+        display_name: str = Field(default="", max_length=80)
+
+    class LoginReq(BaseModel):
+        email: str
+        password: str
+
+    class SyncOp(BaseModel):
+        op_id: str
+        entity_type: str  # "asset" | "recipe"
+        entity_id: str
+        operation: str    # "upsert" | "delete"
+        base_rev: int = 0
+        payload: Dict[str, Any] = Field(default_factory=dict)
+
+    class SyncPushReq(BaseModel):
+        ops: List[SyncOp]
+
+    class PresignUploadReq(BaseModel):
+        asset_id: str
+        file_name: str
+        mime_type: str = "image/jpeg"
+        size_bytes: int = Field(ge=0, le=500 * 1024 * 1024)
+
+    class CreateShareReq(BaseModel):
+        title: str = Field(min_length=1, max_length=120)
+        asset_ids: List[str] = Field(min_length=1)
+        allow_download: bool = False
+        allow_comments: bool = True
+
+    class FeedbackReq(BaseModel):
+        asset_id: str
+        viewer_name: str = Field(default="Guest", max_length=60)
+        favorited: bool = False
+        comment: str = Field(default="", max_length=400)
+
+    class CommunityPostReq(BaseModel):
+        title: str = Field(min_length=2, max_length=120)
+        category: str = Field(default="Landscape", max_length=40)
+        recipe_json: Dict[str, Any]
+
+    class CheckoutReq(BaseModel):
+        plan_tier: str = Field(default="pro", pattern="^(pro|studio)$")
+
+    # ------------------------------------------------------------------
+    # Health & Auth
+    # ------------------------------------------------------------------
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "service": "studioraw-cloud"}
+
+    @app.post("/v1/auth/register", status_code=201)
+    def register(req: RegisterReq, request: Request):
+        client_ip = request.client.host if request.client else "unknown"
+        if not auth_limiter.allow(f"reg:{client_ip}"):
+            raise HTTPException(status_code=429, detail="Rate limit exceeded")
+
+        email_norm = req.email.strip().lower()
+        existing = conn.execute("SELECT id FROM users WHERE email = ?", (email_norm,)).fetchone()
+        if existing:
+            raise HTTPException(status_code=409, detail="Email already registered")
+
+        user_id = str(uuid.uuid4())
+        now = int(time.time())
+        pw_hash = hash_password(req.password)
+        with db_tx(conn):
+            conn.execute(
+                """
+                INSERT INTO users (id, email, password_hash, display_name, plan_tier, ai_credits, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'free', 25, ?, ?)
+                """,
+                (user_id, email_norm, pw_hash, req.display_name.strip() or email_norm.split("@")[0], now, now),
+            )
+        token = issue_jwt(user_id, email_norm)
+        return {
+            "user": {"id": user_id, "email": email_norm, "plan_tier": "free", "ai_credits": 25},
+            "access_token": token,
+            "token_type": "bearer",
+        }
+
+    @app.post("/v1/auth/login")
+    def login(req: LoginReq, request: Request):
+        client_ip = request.client.host if request.client else "unknown"
+        if not auth_limiter.allow(f"login:{client_ip}"):
+            raise HTTPException(status_code=429, detail="Rate limit exceeded")
+
+        email_norm = req.email.strip().lower()
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email_norm,)).fetchone()
+        if not row or not row["password_hash"] or not verify_password(req.password, row["password_hash"]):
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+
+        token = issue_jwt(row["id"], row["email"])
+        return {
+            "user": {
+                "id": row["id"],
+                "email": row["email"],
+                "display_name": row["display_name"],
+                "plan_tier": row["plan_tier"],
+                "ai_credits": row["ai_credits"],
+            },
+            "access_token": token,
+            "token_type": "bearer",
+        }
+
+    @app.get("/v1/auth/me")
+    def me(user=Depends(get_current_user)):
+        return user
+
+    @app.delete("/v1/auth/account", status_code=204)
+    def delete_account(user=Depends(get_current_user)):
+        with db_tx(conn):
+            conn.execute("DELETE FROM users WHERE id = ?", (user["id"],))
+        return Response(status_code=204)
+
+    # ------------------------------------------------------------------
+    # Idempotent Delta Sync & Conflict Forking (Virtual Copies)
+    # ------------------------------------------------------------------
+    @app.post("/v1/sync/push")
+    def sync_push(req: SyncPushReq, user=Depends(get_current_user)):
+        uid = user["id"]
+        now = int(time.time())
+        applied = []
+        conflicts = []
+
+        with db_tx(conn):
+            for op in req.ops:
+                dup = conn.execute(
+                    "SELECT 1 FROM sync_applied_ops WHERE user_id = ? AND op_id = ?",
+                    (uid, op.op_id),
+                ).fetchone()
+                if dup:
+                    applied.append({"op_id": op.op_id, "status": "already_applied"})
+                    continue
+
+                if op.entity_type == "asset":
+                    existing = conn.execute(
+                        "SELECT revision FROM catalog_assets WHERE id = ? AND user_id = ?",
+                        (op.entity_id, uid),
+                    ).fetchone()
+                    if op.operation == "delete":
+                        conn.execute(
+                            "UPDATE catalog_assets SET deleted_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND user_id = ?",
+                            (now, now, op.entity_id, uid),
+                        )
+                    elif existing is None:
+                        conn.execute(
+                            """
+                            INSERT INTO catalog_assets (id, user_id, media_type, file_name, mime_type, size_bytes, rating, flag, revision, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                            """,
+                            (
+                                op.entity_id,
+                                uid,
+                                str(op.payload.get("media_type", "photo")),
+                                str(op.payload.get("file_name", "asset.jpg")),
+                                str(op.payload.get("mime_type", "image/jpeg")),
+                                int(op.payload.get("size_bytes", 0)),
+                                int(op.payload.get("rating", 0)),
+                                str(op.payload.get("flag", "unflagged")),
+                                now,
+                            ),
+                        )
+                    else:
+                        conn.execute(
+                            """
+                            UPDATE catalog_assets
+                            SET file_name = COALESCE(?, file_name),
+                                rating = COALESCE(?, rating),
+                                flag = COALESCE(?, flag),
+                                revision = revision + 1,
+                                updated_at = ?
+                            WHERE id = ? AND user_id = ?
+                            """,
+                            (
+                                op.payload.get("file_name"),
+                                op.payload.get("rating"),
+                                op.payload.get("flag"),
+                                now,
+                                op.entity_id,
+                                uid,
+                            ),
+                        )
+                elif op.entity_type == "recipe":
+                    existing = conn.execute(
+                        "SELECT revision FROM edit_recipes WHERE user_id = ? AND asset_id = ?",
+                        (uid, op.entity_id),
+                    ).fetchone()
+                    recipe_str = json.dumps(op.payload.get("recipe", op.payload))
+                    if op.operation == "delete":
+                        conn.execute(
+                            "UPDATE edit_recipes SET deleted_at = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND asset_id = ?",
+                            (now, now, uid, op.entity_id),
+                        )
+                    elif existing is None:
+                        conn.execute(
+                            "INSERT INTO edit_recipes (asset_id, user_id, recipe_json, revision, updated_at) VALUES (?, ?, ?, 1, ?)",
+                            (op.entity_id, uid, recipe_str, now),
+                        )
+                    else:
+                        server_rev = int(existing["revision"])
+                        if op.base_rev > 0 and server_rev > op.base_rev:
+                            vc_id = str(uuid.uuid4())
+                            conn.execute(
+                                """
+                                INSERT INTO virtual_copies (id, source_asset_id, user_id, copy_name, recipe_json, revision, updated_at)
+                                VALUES (?, ?, ?, 'Sync Conflict Copy', ?, 1, ?)
+                                """,
+                                (vc_id, op.entity_id, uid, recipe_str, now),
+                            )
+                            conflicts.append({"op_id": op.op_id, "asset_id": op.entity_id, "forked_virtual_copy_id": vc_id})
+                        else:
+                            conn.execute(
+                                "UPDATE edit_recipes SET recipe_json = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND asset_id = ?",
+                                (recipe_str, now, uid, op.entity_id),
+                            )
+
+                conn.execute(
+                    "INSERT INTO sync_applied_ops (user_id, op_id, applied_at) VALUES (?, ?, ?)",
+                    (uid, op.op_id, now),
+                )
+                applied.append({"op_id": op.op_id, "status": "applied"})
+
+        return {"applied": applied, "conflicts": conflicts}
+
+    @app.get("/v1/sync/pull")
+    def sync_pull(since_rev: int = 0, user=Depends(get_current_user)):
+        uid = user["id"]
+        assets = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, media_type, file_name, mime_type, rating, flag, revision, deleted_at, updated_at FROM catalog_assets WHERE user_id = ? AND revision > ?",
+                (uid, since_rev),
+            ).fetchall()
+        ]
+        recipes = [
+            {
+                "asset_id": r["asset_id"],
+                "recipe": json.loads(r["recipe_json"]),
+                "revision": r["revision"],
+                "deleted_at": r["deleted_at"],
+                "updated_at": r["updated_at"],
+            }
+            for r in conn.execute(
+                "SELECT asset_id, recipe_json, revision, deleted_at, updated_at FROM edit_recipes WHERE user_id = ? AND revision > ?",
+                (uid, since_rev),
+            ).fetchall()
+        ]
+        copies = [
+            {
+                "id": r["id"],
+                "source_asset_id": r["source_asset_id"],
+                "copy_name": r["copy_name"],
+                "recipe": json.loads(r["recipe_json"]),
+                "revision": r["revision"],
+            }
+            for r in conn.execute(
+                "SELECT id, source_asset_id, copy_name, recipe_json, revision FROM virtual_copies WHERE user_id = ? AND deleted_at IS NULL",
+                (uid,),
+            ).fetchall()
+        ]
+        max_rev = max([since_rev] + [a["revision"] for a in assets] + [rc["revision"] for rc in recipes])
+        return {"next_rev": max_rev, "assets": assets, "recipes": recipes, "virtual_copies": copies}
+
+    # ------------------------------------------------------------------
+    # Presigned Media URLs
+    # ------------------------------------------------------------------
+    @app.post("/v1/media/presign-upload")
+    def presign_upload(req: PresignUploadReq, user=Depends(get_current_user)):
+        bucket = os.environ.get("CLEANLR_S3_BUCKET") or "local-dev-bucket"
+        endpoint = os.environ.get("CLEANLR_S3_ENDPOINT") or os.environ.get("CLEANLR_PUBLIC_BASE_URL", "http://localhost:8000")
+        object_key = f"users/{user['id']}/assets/{req.asset_id}/{os.path.basename(req.file_name)}"
+        sig = secrets.token_hex(16)
+        with db_tx(conn):
+            conn.execute(
+                "UPDATE catalog_assets SET object_key = ?, size_bytes = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                (object_key, req.size_bytes, int(time.time()), req.asset_id, user["id"]),
+            )
+        return {
+            "bucket": bucket,
+            "object_key": object_key,
+            "upload_url": f"{endpoint.rstrip('/')}/storage/{bucket}/{object_key}?sig={sig}",
+            "expires_in": 900,
+        }
+
+    # ------------------------------------------------------------------
+    # Web Shared Gallery Albums & Proofing Feedback
+    # ------------------------------------------------------------------
+    @app.post("/v1/shares", status_code=201)
+    def create_share(req: CreateShareReq, user=Depends(get_current_user)):
+        share_id = str(uuid.uuid4())
+        slug = secrets.token_urlsafe(6)
+        now = int(time.time())
+        with db_tx(conn):
+            conn.execute(
+                """
+                INSERT INTO share_links (id, user_id, slug, title, asset_ids_json, allow_download, allow_comments, is_active, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+                """,
+                (share_id, user["id"], slug, req.title.strip(), json.dumps(req.asset_ids), int(req.allow_download), int(req.allow_comments), now),
+            )
+        base = os.environ.get("CLEANLR_PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
+        return {"share_id": share_id, "slug": slug, "public_url": f"{base}/gallery/{slug}"}
+
+    @app.get("/gallery/{slug}")
+    def get_public_gallery(slug: str, format: str = "html"):
+        share = conn.execute(
+            "SELECT id, user_id, title, asset_ids_json, allow_download, allow_comments, is_active FROM share_links WHERE slug = ?",
+            (slug,),
+        ).fetchone()
+        if not share or not share["is_active"]:
+            raise HTTPException(status_code=404, detail="Shared gallery not found")
+
+        asset_ids = json.loads(share["asset_ids_json"])
+        feedback_rows = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT asset_id, viewer_name, favorited, comment, created_at FROM share_feedback WHERE share_id = ? ORDER BY created_at DESC",
+                (share["id"],),
+            ).fetchall()
+        ]
+        if format == "json":
+            return {
+                "title": share["title"],
+                "slug": slug,
+                "asset_ids": asset_ids,
+                "allow_download": bool(share["allow_download"]),
+                "allow_comments": bool(share["allow_comments"]),
+                "feedback": feedback_rows,
+            }
+
+        items_html = "".join(
+            f"<div class='card'><div class='name'>{html.escape(aid)}</div>"
+            f"<div class='meta'>Favorites: {sum(1 for f in feedback_rows if f['asset_id'] == aid and f['favorited'])}</div></div>"
+            for aid in asset_ids
+        )
+        page = (
+            "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+            f"<title>{html.escape(share['title'])} — Shared Gallery</title>"
+            "<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#000;color:#fff;padding:24px}"
+            ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:20px}"
+            ".card{background:#1A1A1A;border:1px solid #393939;border-radius:10px;padding:16px}"
+            ".meta{color:#B5B5B5;font-size:13px;margin-top:6px}</style></head>"
+            f"<body><h1>{html.escape(share['title'])}</h1><p>Proofing Gallery ({len(asset_ids)} photos)</p>"
+            f"<div class='grid'>{items_html}</div></body></html>"
+        )
+        return HTMLResponse(content=page)
+
+    @app.post("/gallery/{slug}/feedback", status_code=201)
+    def post_gallery_feedback(slug: str, req: FeedbackReq):
+        share = conn.execute("SELECT id, allow_comments, is_active FROM share_links WHERE slug = ?", (slug,)).fetchone()
+        if not share or not share["is_active"]:
+            raise HTTPException(status_code=404, detail="Shared gallery not found")
+        if req.comment.strip() and not share["allow_comments"]:
+            raise HTTPException(status_code=403, detail="Comments disabled on this gallery")
+
+        fb_id = str(uuid.uuid4())
+        with db_tx(conn):
+            conn.execute(
+                """
+                INSERT INTO share_feedback (id, share_id, asset_id, viewer_name, favorited, comment, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (fb_id, share["id"], req.asset_id, req.viewer_name.strip() or "Guest", int(req.favorited), req.comment.strip(), int(time.time())),
+            )
+        return {"feedback_id": fb_id}
+
+    # ------------------------------------------------------------------
+    # Community Remix Feed
+    # ------------------------------------------------------------------
+    @app.get("/v1/community/posts")
+    def list_community_posts(category: Optional[str] = None):
+        if category:
+            rows = conn.execute(
+                "SELECT id, author_name, title, category, recipe_json, remixes_count, likes_count, created_at FROM community_posts WHERE category = ? ORDER BY created_at DESC LIMIT 50",
+                (category,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, author_name, title, category, recipe_json, remixes_count, likes_count, created_at FROM community_posts ORDER BY created_at DESC LIMIT 50"
+            ).fetchall()
+        return {
+            "posts": [
+                {**dict(r), "recipe_json": json.loads(r["recipe_json"])}
+                for r in rows
+            ]
+        }
+
+    @app.post("/v1/community/posts", status_code=201)
+    def create_community_post(req: CommunityPostReq, user=Depends(get_current_user)):
+        pid = str(uuid.uuid4())
+        with db_tx(conn):
+            conn.execute(
+                """
+                INSERT INTO community_posts (id, user_id, author_name, title, category, recipe_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (pid, user["id"], user["display_name"] or "Creator", req.title.strip(), req.category.strip(), json.dumps(req.recipe_json), int(time.time())),
+            )
+        return {"post_id": pid}
+
+    @app.post("/v1/community/posts/{post_id}/remix")
+    def remix_community_post(post_id: str, user=Depends(get_current_user)):
+        row = conn.execute("SELECT id, recipe_json FROM community_posts WHERE id = ?", (post_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Community post not found")
+        with db_tx(conn):
+            conn.execute("UPDATE community_posts SET remixes_count = remixes_count + 1 WHERE id = ?", (post_id,))
+        return {"post_id": post_id, "recipe": json.loads(row["recipe_json"])}
+
+    # ------------------------------------------------------------------
+    # Stripe Billing Checkout, Portal & Idempotent Webhooks
+    # ------------------------------------------------------------------
+    @app.post("/v1/billing/checkout")
+    def billing_checkout(req: CheckoutReq, user=Depends(get_current_user)):
+        if not os.environ.get("STRIPE_SECRET_KEY"):
+            return {
+                "mode": "test_stub",
+                "checkout_url": f"https://checkout.stripe.com/test-session?tier={req.plan_tier}&uid={user['id']}",
+            }
+        return {"mode": "configured", "plan_tier": req.plan_tier}
+
+    @app.post("/v1/billing/portal")
+    def billing_portal(user=Depends(get_current_user)):
+        return {"portal_url": f"https://billing.stripe.com/p/session/test_{user['id']}"}
+
+    @app.post("/v1/billing/webhook")
+    async def billing_webhook(request: Request, stripe_signature: Optional[str] = Header(default=None, alias="Stripe-Signature")):
+        raw = await request.body()
+        wh_secret = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+        if not wh_secret or not verify_stripe_signature(raw, stripe_signature or "", wh_secret):
+            raise HTTPException(status_code=400, detail="Invalid Stripe signature")
+
+        event = json.loads(raw.decode("utf-8"))
+        event_id = event.get("id")
+        event_type = event.get("type", "")
+        data_obj = event.get("data", {}).get("object", {})
+        user_id = data_obj.get("client_reference_id")
+        plan_tier = data_obj.get("metadata", {}).get("plan_tier", "pro")
+
+        with db_tx(conn):
+            seen = conn.execute("SELECT 1 FROM billing_events WHERE stripe_event_id = ?", (event_id,)).fetchone()
+            if seen:
+                return {"status": "duplicate_ignored"}
+
+            if event_type == "checkout.session.completed" and user_id:
+                credits = 500 if plan_tier == "pro" else 2000
+                conn.execute(
+                    "UPDATE users SET plan_tier = ?, ai_credits = ai_credits + ?, updated_at = ? WHERE id = ?",
+                    (plan_tier, credits, int(time.time()), user_id),
+                )
+            elif event_type == "customer.subscription.deleted" and user_id:
+                conn.execute(
+                    "UPDATE users SET plan_tier = 'free', updated_at = ? WHERE id = ?",
+                    (int(time.time()), user_id),
+                )
+
+            conn.execute(
+                "INSERT INTO billing_events (stripe_event_id, user_id, event_type, amount_cents, processed_at) VALUES (?, ?, ?, ?, ?)",
+                (event_id, user_id, event_type, int(data_obj.get("amount_total", 0)), int(time.time())),
+            )
+        return {"status": "processed"}
+
+    return app
+
+
+app = create_app()

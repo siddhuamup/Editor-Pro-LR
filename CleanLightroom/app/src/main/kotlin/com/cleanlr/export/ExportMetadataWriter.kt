@@ -101,7 +101,8 @@ object ExportMetadataWriter {
         source: ExifInterface?,
         target: ExifInterface,
         recipe: EditRecipe?,
-        config: ExportConfig
+        config: ExportConfig,
+        signedC2pa: C2paSignedManifest? = null
     ) {
         copyExifTags(
             source = source,
@@ -111,9 +112,9 @@ object ExportMetadataWriter {
             config = config
         )
         if (recipe != null) {
-            embedRecipe(target, recipe, config)
+            embedRecipe(target, recipe, config, signedC2pa)
         } else {
-            val xmpPacket = buildMetadataOnlyXmpPacket(config)
+            val xmpPacket = buildMetadataOnlyXmpPacket(config, signedC2pa)
             if (xmpPacket.isNotBlank()) {
                 try {
                     target.setAttribute(ExifInterface.TAG_XMP, xmpPacket)
@@ -255,7 +256,8 @@ object ExportMetadataWriter {
     fun embedRecipe(
         target: ExifInterface,
         recipe: EditRecipe,
-        config: ExportConfig? = null
+        config: ExportConfig? = null,
+        signedC2pa: C2paSignedManifest? = null
     ) {
         if (config == null) {
             val recipeJson = Json.encodeToString(recipe)
@@ -282,7 +284,7 @@ object ExportMetadataWriter {
             }
         }
 
-        val xmpPacket = buildXmpPacket(recipe, config)
+        val xmpPacket = buildXmpPacket(recipe, config, signedC2pa)
         try {
             target.setAttribute(ExifInterface.TAG_XMP, xmpPacket.ifBlank { null })
         } catch (_: Exception) {
@@ -340,12 +342,16 @@ object ExportMetadataWriter {
      * Builds an authentic Adobe Camera Raw Settings (CRS) XMP packet,
      * optionally enriched with Dublin Core / IPTC Extension metadata per [config].
      */
-    fun buildXmpPacket(recipe: EditRecipe, config: ExportConfig? = null): String {
+    fun buildXmpPacket(
+        recipe: EditRecipe,
+        config: ExportConfig? = null,
+        signedC2pa: C2paSignedManifest? = null
+    ): String {
         if (config == null) {
             return com.cleanlr.storage.AcrXmpConverter.toXmp(recipe)
         }
         val policy = resolvePolicy(config)
-        val extraNodes = buildExtraXmpNodes(config, policy)
+        val extraNodes = buildExtraXmpNodes(config, policy, signedC2pa)
 
         if (!policy.cameraRaw) {
             return wrapXmpDescription(extraNodes)
@@ -364,13 +370,20 @@ object ExportMetadataWriter {
         )
     }
 
-    private fun buildMetadataOnlyXmpPacket(config: ExportConfig): String {
+    private fun buildMetadataOnlyXmpPacket(
+        config: ExportConfig,
+        signedC2pa: C2paSignedManifest? = null
+    ): String {
         val policy = resolvePolicy(config)
-        val extraNodes = buildExtraXmpNodes(config, policy)
+        val extraNodes = buildExtraXmpNodes(config, policy, signedC2pa)
         return if (extraNodes.isEmpty()) "" else wrapXmpDescription(extraNodes)
     }
 
-    private fun buildExtraXmpNodes(config: ExportConfig, policy: EffectiveMetadataPolicy): String {
+    private fun buildExtraXmpNodes(
+        config: ExportConfig,
+        policy: EffectiveMetadataPolicy,
+        signedC2pa: C2paSignedManifest? = null
+    ): String {
         val sb = StringBuilder()
         if (policy.copyright && config.customCopyright.isNotBlank()) {
             sb.append("\n          <dc:rights><rdf:Alt><rdf:li xml:lang=\"x-default\">")
@@ -404,8 +417,18 @@ object ExportMetadataWriter {
             }
         }
         if (config.includeContentCredentials) {
-            sb.append("\n          <c2pa:claimGenerator>CleanLightroom 1.0</c2pa:claimGenerator>")
-            sb.append("\n          <c2pa:assertions>Non-Destructive Develop Edit, On-Device Provenance</c2pa:assertions>")
+            val manifest = signedC2pa
+            if (manifest != null) {
+                sb.append("\n          <c2pa:claimGenerator>").append(escapeXml(manifest.claimGenerator)).append("</c2pa:claimGenerator>")
+                sb.append("\n          <c2pa:instanceID>").append(escapeXml(manifest.instanceId)).append("</c2pa:instanceID>")
+                sb.append("\n          <c2pa:algorithm>").append(escapeXml(manifest.algorithm)).append("</c2pa:algorithm>")
+                sb.append("\n          <c2pa:assetSha256>").append(escapeXml(manifest.assetSha256Hex)).append("</c2pa:assetSha256>")
+                sb.append("\n          <c2pa:manifestDigest>").append(escapeXml(manifest.manifestDigestHex)).append("</c2pa:manifestDigest>")
+                sb.append("\n          <c2pa:signature>").append(escapeXml(manifest.signatureBase64)).append("</c2pa:signature>")
+            } else {
+                sb.append("\n          <c2pa:claimGenerator>CleanLightroom 1.0</c2pa:claimGenerator>")
+                sb.append("\n          <c2pa:assertions>Non-Destructive Develop Edit, On-Device Provenance</c2pa:assertions>")
+            }
         }
         return sb.toString()
     }

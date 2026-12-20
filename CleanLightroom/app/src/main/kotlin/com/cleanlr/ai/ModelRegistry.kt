@@ -12,7 +12,10 @@ enum class ModelCategory(val label: String) {
     DEPTH_ESTIMATION("16-bit Monocular Depth"),
     OFFLINE_REMOVE("Offline Remove & Clean-Plate"),
     MOBILE_EXPAND("Offline Mobile AI Expand"),
-    DESKTOP_FLUX("Optional Desktop LAN Engine")
+    DESKTOP_FLUX("Optional Desktop LAN Engine"),
+    SEMANTIC_SEARCH("CLIP Semantic Photo Search"),
+    PORTRAIT_PARSING("Neural Portrait & Body Parsing"),
+    ENHANCE_SR("Super Resolution & AI Denoise")
 }
 
 enum class ModelFormat(val ext: String) {
@@ -151,6 +154,11 @@ object ModelRegistry {
     const val ID_SD_VAE_DECODER = "sd_vae_decoder_int8"
     const val ID_HYPERSD_LCM = ID_SD_TURBO_INPAINT
     const val ID_FLUX2_KLEIN = "flux2_klein_4b_gguf"
+    const val ID_MOBILECLIP_IMAGE = "mobileclip_s0_image_int8"
+    const val ID_MOBILECLIP_TEXT = "mobileclip_s0_text_int8"
+    const val ID_PORTRAIT_PARSE = "face_parsing_bisenet_int8"
+    const val ID_SUPER_RES = "realesrgan_x2_int8"
+    const val ID_AI_DENOISE = "nafnet_denoise_int8"
 
     // Hosted ONNX Release URLs — replace TODO_MODEL_URL placeholders with GitHub Releases / Hugging Face direct links
     const val URL_BIREFNET_LITE = "TODO_MODEL_URL/birefnet_lite_fp16.onnx"
@@ -162,6 +170,11 @@ object ModelRegistry {
     const val URL_SD_VAE_ENCODER = "TODO_MODEL_URL/sd_vae_encoder_int8.onnx"
     const val URL_SD_VAE_DECODER = "TODO_MODEL_URL/sd_vae_decoder_int8.onnx"
     const val URL_FLUX2_KLEIN = "TODO_MODEL_URL/flux2-klein-4b-Q4_K_M.gguf"
+    const val URL_MOBILECLIP_IMAGE = "TODO_MODEL_URL/mobileclip_s0_image_int8.onnx"
+    const val URL_MOBILECLIP_TEXT = "TODO_MODEL_URL/mobileclip_s0_text_int8.onnx"
+    const val URL_PORTRAIT_PARSE = "TODO_MODEL_URL/face_parsing_bisenet_int8.onnx"
+    const val URL_SUPER_RES = "TODO_MODEL_URL/realesrgan_x2_int8.onnx"
+    const val URL_AI_DENOISE = "TODO_MODEL_URL/nafnet_denoise_int8.onnx"
     const val SIDELOAD_DEVICE_DIR = "/sdcard/Download/cleanlr_ai_models"
     const val SIDELOAD_ADB_COMMAND = "adb push hosted_ai_models/. /sdcard/Download/cleanlr_ai_models/"
     const val MISSING_SEGFORMER_NOTE = "segformer_b0_ade20k_int8.onnx is not present in hosted_ai_models/; upload it with your hosted release URLs or import a .onnx via Model Manager."
@@ -308,6 +321,76 @@ object ModelRegistry {
             runsOnMobile = false,
             bundledInApk = false,
             description = "Optional Desktop/LAN Wi-Fi bridge engine for ultra-high-res outpainting."
+        ),
+        ModelSpec(
+            id = ID_MOBILECLIP_IMAGE,
+            displayName = "MobileCLIP-S0 Image Encoder",
+            category = ModelCategory.SEMANTIC_SEARCH,
+            format = ModelFormat.ONNX,
+            quantization = "INT8",
+            approxSizeMb = 12,
+            fileName = "mobileclip_s0_image_int8.onnx",
+            downloadUrl = URL_MOBILECLIP_IMAGE,
+            expectedSha256 = null,
+            runsOnMobile = true,
+            bundledInApk = false,
+            description = "Computes 512-dim offline semantic image vectors in SQLite for natural-language photo search."
+        ),
+        ModelSpec(
+            id = ID_MOBILECLIP_TEXT,
+            displayName = "MobileCLIP-S0 Text Encoder",
+            category = ModelCategory.SEMANTIC_SEARCH,
+            format = ModelFormat.ONNX,
+            quantization = "INT8",
+            approxSizeMb = 24,
+            fileName = "mobileclip_s0_text_int8.onnx",
+            downloadUrl = URL_MOBILECLIP_TEXT,
+            expectedSha256 = null,
+            runsOnMobile = true,
+            bundledInApk = false,
+            description = "Encodes natural-language queries offline for instant CLIP cosine matching."
+        ),
+        ModelSpec(
+            id = ID_PORTRAIT_PARSE,
+            displayName = "BiSeNet 19-Class Portrait Parser",
+            category = ModelCategory.PORTRAIT_PARSING,
+            format = ModelFormat.ONNX,
+            quantization = "INT8",
+            approxSizeMb = 14,
+            fileName = "face_parsing_bisenet_int8.onnx",
+            downloadUrl = URL_PORTRAIT_PARSE,
+            expectedSha256 = null,
+            runsOnMobile = true,
+            bundledInApk = false,
+            description = "Neural facial skin, hair, eyes, eyebrows, lips, teeth & clothes parser for Select People."
+        ),
+        ModelSpec(
+            id = ID_SUPER_RES,
+            displayName = "RealESRGAN 2x Super Resolution",
+            category = ModelCategory.ENHANCE_SR,
+            format = ModelFormat.ONNX,
+            quantization = "INT8",
+            approxSizeMb = 17,
+            fileName = "realesrgan_x2_int8.onnx",
+            downloadUrl = URL_SUPER_RES,
+            expectedSha256 = null,
+            runsOnMobile = true,
+            bundledInApk = false,
+            description = "Tiled 2x/4x detail & sharpness AI Super Resolution on Enhance/Export."
+        ),
+        ModelSpec(
+            id = ID_AI_DENOISE,
+            displayName = "NAFNet AI RAW/RGB Denoise",
+            category = ModelCategory.ENHANCE_SR,
+            format = ModelFormat.ONNX,
+            quantization = "INT8",
+            approxSizeMb = 18,
+            fileName = "nafnet_denoise_int8.onnx",
+            downloadUrl = URL_AI_DENOISE,
+            expectedSha256 = null,
+            runsOnMobile = true,
+            bundledInApk = false,
+            description = "Neural luminance + chroma noise remover preserving fine natural textures."
         )
     )
 

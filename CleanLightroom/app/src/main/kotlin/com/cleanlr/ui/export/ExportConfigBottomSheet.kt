@@ -93,6 +93,7 @@ fun ExportConfigBottomSheet(
     var customKeywords by remember { mutableStateOf(initialConfig.customKeywords) }
     var customPersonInfo by remember { mutableStateOf(initialConfig.customPersonInfo) }
     var includeContentCredentials by remember { mutableStateOf(initialConfig.includeContentCredentials) }
+    var superResolution2x by remember { mutableStateOf(initialConfig.superResolution2x) }
 
     // Watermark State (Text, Badge, PNG Logo)
     var includeWatermark by remember { mutableStateOf(initialConfig.includeWatermark) }
@@ -196,7 +197,8 @@ fun ExportConfigBottomSheet(
         customCaption = customCaption,
         customKeywords = customKeywords,
         customPersonInfo = customPersonInfo,
-        includeContentCredentials = includeContentCredentials
+        includeContentCredentials = includeContentCredentials,
+        superResolution2x = superResolution2x
     )
 
     ModalBottomSheet(
@@ -641,10 +643,17 @@ fun ExportConfigBottomSheet(
                         )
 
                         MetadataCheckRow(
-                            label = "Content Credentials (Attribution & Provenance)",
+                            label = "Content Credentials (ES256 C2PA Manifest)",
                             checked = includeContentCredentials,
                             onCheckedChange = { checked ->
                                 includeContentCredentials = checked
+                            }
+                        )
+                        MetadataCheckRow(
+                            label = "AI Super Resolution (2x Enhance Upscale)",
+                            checked = superResolution2x,
+                            onCheckedChange = { checked ->
+                                superResolution2x = checked
                             }
                         )
                     }

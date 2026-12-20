@@ -115,7 +115,70 @@ object MediaStoreScanner {
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Error querying MediaStore", e)
+            Log.e(TAG, "Error querying MediaStore images", e)
+        }
+
+        // Also scan MediaStore videos so Video Grading & Reels editing work seamlessly
+        try {
+            val videoUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            } else {
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            }
+            val videoProj = arrayOf(
+                MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.DISPLAY_NAME,
+                MediaStore.Video.Media.MIME_TYPE,
+                MediaStore.Video.Media.DATE_TAKEN,
+                MediaStore.Video.Media.DATE_MODIFIED,
+                MediaStore.Video.Media.WIDTH,
+                MediaStore.Video.Media.HEIGHT,
+                MediaStore.Video.Media.SIZE,
+                MediaStore.Video.Media.DURATION
+            )
+            resolver.query(videoUri, videoProj, null, null, "${MediaStore.Video.Media.DATE_TAKEN} DESC")?.use { vc ->
+                val idCol = vc.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val nameCol = vc.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+                val mimeCol = vc.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
+                val dtCol = vc.getColumnIndex(MediaStore.Video.Media.DATE_TAKEN)
+                val dmCol = vc.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED)
+                val wCol = vc.getColumnIndex(MediaStore.Video.Media.WIDTH)
+                val hCol = vc.getColumnIndex(MediaStore.Video.Media.HEIGHT)
+                val sCol = vc.getColumnIndex(MediaStore.Video.Media.SIZE)
+                val dCol = vc.getColumnIndex(MediaStore.Video.Media.DURATION)
+                while (vc.moveToNext()) {
+                    val mediaId = vc.getLong(idCol)
+                    val contentUri = ContentUris.withAppendedId(videoUri, mediaId)
+                    val name = vc.getString(nameCol) ?: "VID_$mediaId.mp4"
+                    val mime = vc.getString(mimeCol) ?: "video/mp4"
+                    val dt = if (dtCol >= 0 && !vc.isNull(dtCol)) vc.getLong(dtCol)
+                        else if (dmCol >= 0 && !vc.isNull(dmCol)) vc.getLong(dmCol) * 1000L
+                        else System.currentTimeMillis()
+                    val durationMs = if (dCol >= 0 && !vc.isNull(dCol)) vc.getLong(dCol) else 0L
+                    buffer.add(
+                        MediaAsset(
+                            id = "vid_$mediaId",
+                            uriString = contentUri.toString(),
+                            fileName = name,
+                            mimeType = mime,
+                            dateTaken = dt,
+                            width = if (wCol >= 0 && !vc.isNull(wCol)) vc.getInt(wCol) else 0,
+                            height = if (hCol >= 0 && !vc.isNull(hCol)) vc.getInt(hCol) else 0,
+                            isRaw = false,
+                            fileSizeBytes = if (sCol >= 0 && !vc.isNull(sCol)) vc.getLong(sCol) else 0L,
+                            durationMs = durationMs
+                        )
+                    )
+                    totalIndexed++
+                }
+                if (buffer.isNotEmpty()) {
+                    repository.upsertAssets(buffer.toList())
+                    buffer.clear()
+                    onProgress?.invoke(totalIndexed)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error querying MediaStore videos", e)
         }
 
         return@withContext totalIndexed

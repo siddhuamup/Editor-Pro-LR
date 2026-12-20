@@ -1,6 +1,9 @@
 package com.cleanlr.storage
 
 import com.cleanlr.model.EditRecipe
+import com.cleanlr.storage.db.CatalogSqliteHelper
+import com.cleanlr.storage.db.StoredClipEmbedding
+import com.cleanlr.storage.db.SyncOutboxRecord
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -100,6 +103,13 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
     private val inMemoryTrashEntries = CopyOnWriteArrayList<TrashEntry>()
     private val inMemoryAssetMeta = ConcurrentHashMap<String, Pair<Int, String>>()
     private val inMemoryColorLabels = ConcurrentHashMap<String, String>()
+    private val inMemoryFtsDocs = ConcurrentHashMap<String, String>()
+    private val inMemoryClipEmbeddings = ConcurrentHashMap<String, StoredClipEmbedding>()
+    private val sqlite: CatalogSqliteHelper? by lazy {
+        context?.let { CatalogSqliteHelper(it.applicationContext ?: it) }
+    }
+
+    fun isSqliteBacked(): Boolean = sqlite != null
 
     fun setActiveCopyRecipeKey(baseAssetKey: String, copyRecipeKey: String?) {
         if (copyRecipeKey == null) {
@@ -139,9 +149,11 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
 
     fun saveRecipeDirect(targetKey: String, recipe: EditRecipe): Boolean {
         return try {
+            val now = System.currentTimeMillis()
             val serialized = json.encodeToString(recipe)
             storage[targetKey] = serialized
-            timestampMap[targetKey] = System.currentTimeMillis()
+            timestampMap[targetKey] = now
+            sqlite?.upsertRecipe(targetKey, recipe.assetId, serialized, now)
             context?.let { ctx ->
                 try {
                     val dir = java.io.File(ctx.filesDir, "recipes")
@@ -162,6 +174,8 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
 
     fun loadRecipeDirect(targetKey: String): EditRecipe? {
         val serialized = storage[targetKey] ?: run {
+            sqlite?.loadRecipeJson(targetKey)?.also { storage[targetKey] = it }
+        } ?: run {
             context?.let { ctx ->
                 try {
                     val file = java.io.File(ctx.filesDir, "recipes/$targetKey.json")
@@ -182,12 +196,13 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
 
     fun deleteRecipe(assetId: String): Boolean {
         timestampMap.remove(assetId)
+        val sqlDeleted = sqlite?.deleteRecipe(assetId) ?: false
         context?.let { ctx ->
             try {
                 java.io.File(ctx.filesDir, "recipes/$assetId.json").delete()
             } catch (_: Exception) {}
         }
-        return storage.remove(assetId) != null
+        return (storage.remove(assetId) != null) || sqlDeleted
     }
 
     // -------------------------------------------------------------------------
@@ -195,25 +210,14 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
     // -------------------------------------------------------------------------
 
     fun loadFolders(): List<LibraryFolder> {
-        val ctx = context ?: return inMemoryFolders.toList()
-        return try {
-            val file = java.io.File(ctx.filesDir, "catalog/folders.json")
-            if (file.exists()) json.decodeFromString<List<LibraryFolder>>(file.readText())
-            else emptyList()
-        } catch (_: Exception) {
-            emptyList()
-        }
+        sqlite?.let { return runCatching { it.loadFolders() }.getOrDefault(inMemoryFolders.toList()) }
+        return inMemoryFolders.toList()
     }
 
     private fun saveFolders(folders: List<LibraryFolder>) {
         inMemoryFolders.clear()
         inMemoryFolders.addAll(folders)
-        context?.let { ctx ->
-            try {
-                val dir = java.io.File(ctx.filesDir, "catalog").apply { mkdirs() }
-                java.io.File(dir, "folders.json").writeText(json.encodeToString(folders))
-            } catch (_: Exception) {}
-        }
+        sqlite?.let { runCatching { it.saveFolders(folders) } }
     }
 
     fun createFolder(name: String): LibraryFolder {
@@ -237,25 +241,14 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
     }
 
     fun loadAlbums(): List<LibraryAlbum> {
-        val ctx = context ?: return inMemoryAlbums.toList()
-        return try {
-            val file = java.io.File(ctx.filesDir, "catalog/albums.json")
-            if (file.exists()) json.decodeFromString<List<LibraryAlbum>>(file.readText())
-            else emptyList()
-        } catch (_: Exception) {
-            emptyList()
-        }
+        sqlite?.let { return runCatching { it.loadAlbums() }.getOrDefault(inMemoryAlbums.toList()) }
+        return inMemoryAlbums.toList()
     }
 
     private fun saveAlbums(albums: List<LibraryAlbum>) {
         inMemoryAlbums.clear()
         inMemoryAlbums.addAll(albums)
-        context?.let { ctx ->
-            try {
-                val dir = java.io.File(ctx.filesDir, "catalog").apply { mkdirs() }
-                java.io.File(dir, "albums.json").writeText(json.encodeToString(albums))
-            } catch (_: Exception) {}
-        }
+        sqlite?.let { runCatching { it.saveAlbums(albums) } }
     }
 
     fun createAlbum(name: String, folderId: String? = null): LibraryAlbum {
@@ -329,25 +322,14 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
     // -------------------------------------------------------------------------
 
     fun loadVirtualCopies(): List<VirtualCopyRecord> {
-        val ctx = context ?: return inMemoryVirtualCopies.toList()
-        return try {
-            val file = java.io.File(ctx.filesDir, "catalog/virtual_copies.json")
-            if (file.exists()) json.decodeFromString<List<VirtualCopyRecord>>(file.readText())
-            else emptyList()
-        } catch (_: Exception) {
-            emptyList()
-        }
+        sqlite?.let { return runCatching { it.loadVirtualCopies() }.getOrDefault(inMemoryVirtualCopies.toList()) }
+        return inMemoryVirtualCopies.toList()
     }
 
     private fun saveVirtualCopies(copies: List<VirtualCopyRecord>) {
         inMemoryVirtualCopies.clear()
         inMemoryVirtualCopies.addAll(copies)
-        context?.let { ctx ->
-            try {
-                val dir = java.io.File(ctx.filesDir, "catalog").apply { mkdirs() }
-                java.io.File(dir, "virtual_copies.json").writeText(json.encodeToString(copies))
-            } catch (_: Exception) {}
-        }
+        sqlite?.let { runCatching { it.saveVirtualCopies(copies) } }
     }
 
     fun createVirtualCopy(sourceUriString: String, sourceRecipeKey: String): VirtualCopyRecord {
@@ -471,24 +453,15 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
     fun saveAssetMeta(assetKey: String, rating: Int, flagName: String) {
         val clampedRating = rating.coerceIn(0, 5)
         inMemoryAssetMeta[assetKey] = clampedRating to flagName
-        context?.let { ctx ->
-            try {
-                val prefs = ctx.getSharedPreferences("cleanlr_asset_meta", android.content.Context.MODE_PRIVATE)
-                prefs.edit().putString(assetKey, "$clampedRating|$flagName").apply()
-            } catch (_: Exception) {}
-        }
+        sqlite?.saveAssetMeta(assetKey, clampedRating, flagName)
     }
 
     fun loadAssetMeta(assetKey: String): Pair<Int, String> {
-        val ctx = context ?: return inMemoryAssetMeta[assetKey] ?: (0 to "NONE")
-        return try {
-            val prefs = ctx.getSharedPreferences("cleanlr_asset_meta", android.content.Context.MODE_PRIVATE)
-            val raw = prefs.getString(assetKey, null) ?: return inMemoryAssetMeta[assetKey] ?: (0 to "NONE")
-            val parts = raw.split('|')
-            val rating = (parts.getOrNull(0)?.toIntOrNull() ?: 0).coerceIn(0, 5)
-            val flag = parts.getOrNull(1) ?: "NONE"
-            (rating to flag).also { inMemoryAssetMeta[assetKey] = it }
-        } catch (_: Exception) { inMemoryAssetMeta[assetKey] ?: (0 to "NONE") }
+        sqlite?.loadAssetMeta(assetKey)?.let {
+            inMemoryAssetMeta[assetKey] = it
+            return it
+        }
+        return inMemoryAssetMeta[assetKey] ?: (0 to "NONE")
     }
 
     /**
@@ -496,26 +469,18 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
      */
     fun saveAssetColorLabel(assetKey: String, colorLabelName: String) {
         inMemoryColorLabels[assetKey] = colorLabelName
-        context?.let { ctx ->
-            try {
-                val prefs = ctx.getSharedPreferences("cleanlr_asset_color_labels", android.content.Context.MODE_PRIVATE)
-                prefs.edit().putString(assetKey, colorLabelName).apply()
-            } catch (_: Exception) {}
-        }
+        sqlite?.saveAssetColorLabel(assetKey, colorLabelName)
     }
 
     /**
      * Loads the persisted per-photo color label name (defaults to "NONE").
      */
     fun loadAssetColorLabel(assetKey: String): String {
-        val ctx = context ?: return inMemoryColorLabels[assetKey] ?: "NONE"
-        return try {
-            val prefs = ctx.getSharedPreferences("cleanlr_asset_color_labels", android.content.Context.MODE_PRIVATE)
-            (prefs.getString(assetKey, null) ?: inMemoryColorLabels[assetKey] ?: "NONE")
-                .also { inMemoryColorLabels[assetKey] = it }
-        } catch (_: Exception) {
-            inMemoryColorLabels[assetKey] ?: "NONE"
+        sqlite?.loadAssetColorLabel(assetKey)?.let {
+            inMemoryColorLabels[assetKey] = it
+            return it
         }
+        return inMemoryColorLabels[assetKey] ?: "NONE"
     }
 
     data class CatalogStatsSummary(
@@ -533,39 +498,27 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
      * Computes live local catalog & cache statistics across recipes, albums, flags, ratings, and virtual copies.
      */
     fun getCatalogStats(): CatalogStatsSummary {
-        val ctx = context
-        val recipeFilesCount = if (ctx != null) {
-            java.io.File(ctx.filesDir, "recipes").listFiles()?.count { it.isFile && it.extension == "json" } ?: 0
-        } else {
-            storage.size
-        }
-        val metaEntries: Map<String, Pair<Int, String>> = if (ctx != null) {
-            runCatching {
-                val prefs = ctx.getSharedPreferences("cleanlr_asset_meta", android.content.Context.MODE_PRIVATE)
-                prefs.all.mapNotNull { (k, v) ->
-                    val parts = (v as? String)?.split('|') ?: return@mapNotNull null
-                    k to ((parts.getOrNull(0)?.toIntOrNull() ?: 0) to (parts.getOrNull(1) ?: "NONE"))
-                }.toMap()
-            }.getOrDefault(inMemoryAssetMeta)
-        } else {
-            inMemoryAssetMeta
-        }
-        val labelCount = if (ctx != null) {
-            runCatching {
-                val prefs = ctx.getSharedPreferences("cleanlr_asset_color_labels", android.content.Context.MODE_PRIVATE)
-                prefs.all.values.count { (it as? String)?.equals("NONE", ignoreCase = true) == false }
-            }.getOrDefault(0)
-        } else {
-            inMemoryColorLabels.values.count { !it.equals("NONE", ignoreCase = true) }
+        val db = sqlite
+        if (db != null) {
+            return CatalogStatsSummary(
+                recipeCount = db.countRecipes(),
+                albumCount = loadAlbums().size,
+                virtualCopyCount = loadVirtualCopies().size,
+                ratedCount = db.countRated(),
+                pickedCount = db.countPicked(),
+                rejectedCount = db.countRejected(),
+                colorLabeledCount = db.countColorLabeled(),
+                diskCacheBytes = getDiskCacheSizeBytes()
+            )
         }
         return CatalogStatsSummary(
-            recipeCount = recipeFilesCount,
+            recipeCount = storage.size,
             albumCount = loadAlbums().size,
             virtualCopyCount = loadVirtualCopies().size,
-            ratedCount = metaEntries.values.count { it.first > 0 },
-            pickedCount = metaEntries.values.count { it.second == "PICK" },
-            rejectedCount = metaEntries.values.count { it.second == "REJECT" },
-            colorLabeledCount = labelCount,
+            ratedCount = inMemoryAssetMeta.values.count { it.first > 0 },
+            pickedCount = inMemoryAssetMeta.values.count { it.second == "PICK" },
+            rejectedCount = inMemoryAssetMeta.values.count { it.second == "REJECT" },
+            colorLabeledCount = inMemoryColorLabels.values.count { !it.equals("NONE", ignoreCase = true) },
             diskCacheBytes = getDiskCacheSizeBytes()
         )
     }
@@ -614,18 +567,12 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
 
     fun hasRecipe(assetId: String): Boolean {
         val targetKey = resolveTargetRecipeKey(assetId)
-        return storage.containsKey(targetKey)
+        return storage.containsKey(targetKey) || (sqlite?.loadRecipeJson(targetKey) != null)
     }
 
     fun loadTrashEntries(nowMs: Long = System.currentTimeMillis()): List<TrashEntry> {
-        val raw: List<TrashEntry> = context?.let { ctx ->
-            try {
-                val file = java.io.File(ctx.filesDir, "catalog/trash_entries.json")
-                if (file.exists()) json.decodeFromString<List<TrashEntry>>(file.readText())
-                else emptyList()
-            } catch (_: Exception) {
-                inMemoryTrashEntries.toList()
-            }
+        val raw: List<TrashEntry> = sqlite?.let {
+            runCatching { it.loadTrashEntries() }.getOrDefault(inMemoryTrashEntries.toList())
         } ?: inMemoryTrashEntries.toList()
 
         val active = mutableListOf<TrashEntry>()
@@ -638,7 +585,7 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
                 exp.virtualCopyRecipeKey?.let { deleteRecipe(it) }
             }
             saveTrashEntries(active)
-        } else if (context != null) {
+        } else if (sqlite != null) {
             inMemoryTrashEntries.clear()
             inMemoryTrashEntries.addAll(active)
         }
@@ -648,12 +595,7 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
     private fun saveTrashEntries(entries: List<TrashEntry>) {
         inMemoryTrashEntries.clear()
         inMemoryTrashEntries.addAll(entries)
-        context?.let { ctx ->
-            try {
-                val dir = java.io.File(ctx.filesDir, "catalog").apply { mkdirs() }
-                java.io.File(dir, "trash_entries.json").writeText(json.encodeToString(entries))
-            } catch (_: Exception) {}
-        }
+        sqlite?.let { runCatching { it.saveTrashEntries(entries) } }
     }
 
     fun trashedAssetUriSet(nowMs: Long = System.currentTimeMillis()): Set<String> {
@@ -760,9 +702,55 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         return removed
     }
 
+    fun upsertSearchIndex(
+        assetKey: String,
+        fileName: String,
+        tagsSummary: String,
+        exifSummary: String,
+        albumNames: String,
+        modelId: String,
+        vector: FloatArray?
+    ) {
+        val combined = "$fileName $tagsSummary $exifSummary $albumNames"
+        inMemoryFtsDocs[assetKey] = combined
+        if (vector != null) {
+            inMemoryClipEmbeddings[assetKey] = StoredClipEmbedding(
+                assetKey = assetKey,
+                modelId = modelId,
+                vector = vector,
+                tagsSummary = tagsSummary,
+                indexedAt = System.currentTimeMillis()
+            )
+        }
+        sqlite?.upsertSearchAndClip(assetKey, fileName, tagsSummary, exifSummary, albumNames, modelId, vector)
+    }
+
+    fun searchFtsKeys(query: String): List<String> {
+        sqlite?.let { return it.searchFtsKeys(query) }
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        return inMemoryFtsDocs.entries.filter { it.value.contains(q, ignoreCase = true) }.map { it.key }
+    }
+
+    fun getAllClipEmbeddings(): List<StoredClipEmbedding> {
+        sqlite?.let { return it.loadAllClipEmbeddings() }
+        return inMemoryClipEmbeddings.values.toList()
+    }
+
+    fun enqueueSyncOperation(entityType: String, entityId: String, operation: String, payloadJson: String) {
+        sqlite?.enqueueOutbox(entityType, entityId, operation, payloadJson)
+    }
+
+    fun getPendingSyncOperations(limit: Int = 50): List<SyncOutboxRecord> =
+        sqlite?.pendingOutbox(limit) ?: emptyList()
+
+    fun markSyncOperationsCompleted(opIds: Collection<String>) {
+        sqlite?.deleteOutboxOps(opIds)
+    }
+
     fun getLastUpdated(assetId: String): Long? = timestampMap[resolveTargetRecipeKey(assetId)]
 
-    fun getAllAssetIds(): List<String> = storage.keys().toList()
+    fun getAllAssetIds(): List<String> = sqlite?.getAllRecipeKeys() ?: storage.keys().toList()
 
     fun clear() {
         storage.clear()
@@ -774,6 +762,9 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         inMemoryTrashEntries.clear()
         inMemoryAssetMeta.clear()
         inMemoryColorLabels.clear()
+        inMemoryFtsDocs.clear()
+        inMemoryClipEmbeddings.clear()
+        sqlite?.clearAllTables()
         context?.let { ctx ->
             try {
                 java.io.File(ctx.filesDir, "recipes").deleteRecursively()

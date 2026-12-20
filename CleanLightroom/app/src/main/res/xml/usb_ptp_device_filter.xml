@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Still Image Capture / PTP Class (USB Class 6, Subclass 1) -->
+    <usb-device class="6" subclass="1" protocol="1" />
+    <usb-device class="6" subclass="1" />
+    <!-- Common Imaging / PTP Vendors (Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus/OM, Leica) -->
+    <usb-device vendor-id="1193" />
+    <usb-device vendor-id="1200" />
+    <usb-device vendor-id="1356" />
+    <usb-device vendor-id="1227" />
+    <usb-device vendor-id="1242" />
+    <usb-device vendor-id="1972" />
+</resources>

@@ -1,0 +1,41 @@
+feature,area,priority,original,clone,notes
+Non-destructive 9-stage GPU photo develop pipeline (Linearize to Color Management),Editor_and_Export,must,yes,yes,RenderPipeline.kt GLSL ES stages 1-9
+Light tonal controls (Exposure Contrast Highlights Shadows Whites Blacks Auto Tone),Light,must,yes,yes,Wired in Light panel and Stage3ExposureTone
+Parametric and Point RGB/Red/Green/Blue Tone Curve editor,Tone_Curve,must,yes,yes,SplineInterpolator + ToneCurveWidget
+Color WB Temp Tint Vibrance Saturation and B&W Mix,Color,must,yes,yes,Stage2WhiteBalance + Stage6ColorScience
+8-channel HSL Color Mixer and Point Color range picker with TAT drag,Color_Mix,must,yes,yes,HslMixerPanel + PointColorPanel + TatEngine
+3-Way + Global Color Grading wheels with Blending and Balance,Color_Grading,must,yes,yes,ColorGradingWheel.kt
+Effects Texture Clarity Dehaze Vignette Midpoint Feather Roundness Grain,Effects,must,yes,yes,Stage4Presence + LightroomPanelsRefined
+Detail Sharpening Radius Detail Masking + Noise Reduction + Color NR + AI Denoise,Detail,must,yes,yes,AiDenoiseEngine.denoiseBitmapWithOnnxFallback supports NAFNet ONNX + edge bilateral
+Optics Chromatic Aberration Lens Profile Corrections and Upright Distortion,Optics,must,yes,yes,StageOptics + OpticsProfileDatabase
+Crop Aspect Ratio Straighten Rotate Flip Guided Geometry Upright,Crop,must,yes,yes,CropGeometryEngine
+AI Generative Expand / Outpaint (mobile + desktop LAN FLUX bridge),Crop,should,yes,yes,GenerativeExpandEngine + FluxFillClient + server/flux_fill_server.py
+AI Masking Subject Sky Background Objects Brush Linear Radial Color/Luminance/Depth Range,Masking,must,yes,yes,birefnet_lite + mobilesam + depth_anything_v2 + MaskingPanel
+Masking layer arithmetic Add Subtract Intersect Invert Duplicate Rename Overlay Opacity,Masking,must,yes,yes,Implemented in MaskingPanel + EditorViewModel
+AI Select People 11-region facial/hair/skin/clothing neural parsing model,Masking,must,yes,yes,AiExtendedPipelines.inferPortraitPartWithOnnx (BiSeNet 19-class) + face fallback
+Lens Blur monocular 16-bit depth map bokeh shapes Focus Range Visualize Depth Brush Refine,Lens_Blur,must,yes,yes,StageOpticalLensBlur + depth_anything_v2
+Remove Heal Clone Spot + AI Object Remove (LAMA / GenAI),Remove,must,yes,yes,lama_fp16 + HealCloneEngine + PoissonBlender
+Distraction Removal AI Wires/Powerlines Reflections and Sensor Dust detection,Remove,should,yes,yes,AiExtendedPipelines + floating distraction pills in EditorScreen
+AI Super Resolution 2x/4x upscaler on export or enhance,Detail,should,yes,yes,AiExtendedPipelines.upscaleSuperRes + ExportConfigBottomSheet 2x toggle
+AI Open Eyes / Best Frame Culling & Auto Smart Crop suggestions,Crop,could,yes,yes,AiExtendedPipelines.scoreFrameQuality & computeAutoSmartCropRect + Smart Crop in Crop panel
+Presets built-in Adaptive AI User presets & XMP/DNG import/export,Presets,must,yes,yes,PresetsPanel + AcrXmpConverter
+Profiles Creative / Artistic / Camera Matching with Amount 0-200 slider,Profiles,must,yes,yes,Profiles panel wired to RenderPipeline
+Named Versions Edit History timeline Before/After Split Compare and Undo/Redo,Actions,must,yes,yes,VersionsPanel + EditorViewModel history stack
+Export JPEG/AVIF/TIFF/DNG/Original resize watermark 7-option metadata checklist & Batch Export,Editor_and_Export,must,yes,yes,ExportConfigBottomSheet + MediaStoreWriter + BatchExportWorker
+Cryptographic Content Credentials (C2PA COSE/JUMBF manifest signing),Editor_and_Export,should,yes,yes,C2paManifestSigner (ES256 Keystore + JUMBF APP11 + XMP)
+Edit Replay MP4 time-lapse export,Editor_and_Export,could,yes,yes,EditReplayExporter.kt
+Pro Camera Capture2 Auto/Pro ISO/SS/WB/MF/DNG Long Exposure Focus Peaking Leveler,Camera,must,yes,yes,CameraScreen.kt
+Multi-frame Exposure-Bracketed HDR Merge & Panorama Sweep Capture/Stitch,Camera,should,yes,yes,CameraScreen HDR 3-bracket + PANO 4-frame sweep via MultiFrameCaptureEngine
+Video Player & Non-destructive GLSL Video Color Grading + Trim + Speed + Audio,Video_and_Reels,must,yes,yes,VideoEditorScreen + VideoRecipeEffect + Media3 ExoPlayer/Transformer
+Video Frame Grab (extract still frame to Library),Video_and_Reels,should,yes,yes,VideoExportAndFrameHelper.extractStillFrameToMediaStore
+Reels / Beat-Sync multi-clip composer with transitions music LUTs & 9:16 export,Video_and_Reels,should,yes,yes,ReelsComposerScreen + ProceduralBeatTrackGenerator + Transformer 1080x1920
+USB OTG / PTP Direct DSLR RAW & JPEG selective import,Import,should,yes,yes,PtpImportManager (UsbManager + MtpDevice) + PtpImportScreen + manifest intent-filter
+Relational SQLite (Room) catalog with Folders Albums Virtual Copies Star/Pick/Reject 60-day Trash,Gallery,must,yes,yes,CatalogSqliteHelper (WAL + FTS4 + SyncOutbox) + automatic JSON migration
+People face clustering & Person rename/merge in Library,Gallery,should,yes,yes,LibraryDialogsAndWorkspace People cluster tab
+Offline Semantic Natural-Language Photo Search (CLIP embeddings + FTS),Gallery,should,yes,yes,SemanticSearchEngine (MobileCLIP ONNX + perceptual vector + FTS4)
+Learn interactive tutorials workspace,Community,could,yes,yes,Offline Learn workspace in LibraryDialogsAndWorkspace
+On-Demand AI Model Manager with SHA-256 verification and NNAPI/QNN/XNNPACK runner,Settings_and_Account,must,yes,yes,ModelManager + OnnxSessionManager + ModelManagerSheet
+Cloud Account Auth (Email/Google PKCE) & Bidirectional Delta Catalog/Media Sync,Cloud_and_Auth,should,yes,yes,FastAPI cloud_app.py + CloudSyncClient.kt + SQLite SyncOutbox
+Web Shared Gallery Albums with proofing likes/comments & Community Remix feed,Community,should,yes,yes,cloud_app.py /v1/shares /gallery/{slug} and /v1/community/posts
+Billing / Pro Tier Quotas & GenAI Credit Ledger (Stripe test/live webhooks),Settings_and_Account,could,yes,yes,cloud_app.py /v1/billing/* + idempotent HMAC webhook verifier
+Original Rebrand & Clean-Room Sweep + Contrast + Store Listing Gates,Launch_Readiness,must,no,partial,Run sweep.py to clear legacy pre-rebrand identifiers before store submission

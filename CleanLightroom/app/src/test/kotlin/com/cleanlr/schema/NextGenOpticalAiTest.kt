@@ -32,7 +32,7 @@ class NextGenOpticalAiTest {
     @Test
     fun testOnDemandModelRegistryLightweightConfigAndSha256() {
         val ids = ModelRegistry.ALL_MODELS.map { it.id }.toSet()
-        assertEquals(9, ModelRegistry.ALL_MODELS.size)
+        assertEquals(14, ModelRegistry.ALL_MODELS.size)
         assertTrue("Base APK must not bundle heavy ONNX models", ModelRegistry.BUNDLED_MOBILE_MODELS.isEmpty())
         assertTrue(ModelRegistry.ID_BIREFNET_LITE in ids)
         assertTrue(ModelRegistry.ID_MOBILESAM in ids)
@@ -43,6 +43,11 @@ class NextGenOpticalAiTest {
         assertTrue(ModelRegistry.ID_SD_VAE_ENCODER in ids)
         assertTrue(ModelRegistry.ID_SD_VAE_DECODER in ids)
         assertTrue(ModelRegistry.ID_FLUX2_KLEIN in ids)
+        assertTrue(ModelRegistry.ID_MOBILECLIP_IMAGE in ids)
+        assertTrue(ModelRegistry.ID_MOBILECLIP_TEXT in ids)
+        assertTrue(ModelRegistry.ID_PORTRAIT_PARSE in ids)
+        assertTrue(ModelRegistry.ID_SUPER_RES in ids)
+        assertTrue(ModelRegistry.ID_AI_DENOISE in ids)
 
         // Every registry entry uses a TODO_MODEL_URL placeholder until production hosting is pasted
         ModelRegistry.ALL_MODELS.forEach { spec ->

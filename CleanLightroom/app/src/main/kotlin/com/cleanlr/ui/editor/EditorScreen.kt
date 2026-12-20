@@ -1064,37 +1064,56 @@ fun EditorScreen(
                     )
                 }
 
-                // Floating pill: "Remove extra people" (Reference Screenshot 083752 & 201127)
+                // Floating distraction-removal pills (Extra People / Wires / Reflections / Dust)
                 if (selectedMobileTool == "Remove" && removeToolMode == com.cleanlr.engine.RemoveToolMode.REMOVE && !isCleanScreenMode) {
-                    Surface(
-                        color = Color(0xE62A2A2C),
-                        shape = RoundedCornerShape(24.dp),
-                        border = BorderStroke(1.dp, Color(0xFF4A4A4F)),
+                    Row(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 16.dp)
-                            .clickable(enabled = !isGenAiProcessing) {
+                            .padding(bottom = 14.dp, start = 12.dp, end = 12.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = Color(0xE62A2A2C),
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(1.dp, Color(0xFF4A4A4F)),
+                            modifier = Modifier.clickable(enabled = !isGenAiProcessing) {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 viewModel.executeRemoveExtraPeople()
                             }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lr_distracting_people),
-                                contentDescription = "Remove extra people",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Spacer(Modifier.width(9.dp))
-                            Text(
-                                text = "Remove extra people",
-                                color = Color(0xFFE8E8EA),
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Normal
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_distracting_people),
+                                    contentDescription = "Remove extra people",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Text("Extra people", color = Color(0xFFE8E8EA), fontSize = 12.5.sp)
+                            }
+                        }
+                        listOf("wires" to "Wires", "reflections" to "Reflections", "dust" to "Sensor Dust").forEach { (kind, label) ->
+                            Surface(
+                                color = Color(0xE62A2A2C),
+                                shape = RoundedCornerShape(24.dp),
+                                border = BorderStroke(1.dp, Color(0xFF4A4A4F)),
+                                modifier = Modifier.clickable(enabled = !isGenAiProcessing) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    viewModel.executeDistractionOrSmartAction(kind)
+                                }
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = Color(0xFFE8E8EA),
+                                    fontSize = 12.5.sp,
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -2489,6 +2508,32 @@ fun EditorScreen(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Fix angle",
+                                    color = SpectrumTextPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+                        }
+                        item {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        viewModel.executeDistractionOrSmartAction("smart_crop")
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_upright_auto),
+                                    contentDescription = "Smart Crop",
+                                    tint = SpectrumIconNormal,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Smart Crop",
                                     color = SpectrumTextPrimary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium
