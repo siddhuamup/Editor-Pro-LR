@@ -802,7 +802,7 @@ fun SelectPeoplePersonPickerRow(
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(
                 width = if (isAllSelected) 1.5.dp else 1.dp,
-                color = if (isAllSelected) Color(0xFF38A9FF) else Color(0xFF3A3A40)
+                color = if (isAllSelected) Color(0xFF1DB5A6) else Color(0xFF3A3A40)
             ),
             modifier = Modifier.clickable { onSelectPersonIndex(null) }
         ) {
@@ -821,7 +821,7 @@ fun SelectPeoplePersonPickerRow(
                     Icon(
                         painter = painterResource(R.drawable.ic_lr_mask_people),
                         contentDescription = "All People",
-                        tint = if (isAllSelected) Color(0xFF38A9FF) else Color(0xFFD0D0D5),
+                        tint = if (isAllSelected) Color(0xFF1DB5A6) else Color(0xFFD0D0D5),
                         modifier = Modifier.size(if (compact) 18.dp else 22.dp)
                     )
                 }
@@ -858,7 +858,7 @@ fun SelectPeoplePersonPickerRow(
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(
                     width = if (isPersonSelected) 1.5.dp else 1.dp,
-                    color = if (isPersonSelected) Color(0xFF38A9FF) else Color(0xFF3A3A40)
+                    color = if (isPersonSelected) Color(0xFF1DB5A6) else Color(0xFF3A3A40)
                 ),
                 modifier = Modifier.clickable { onSelectPersonIndex(person.index) }
             ) {
@@ -885,7 +885,7 @@ fun SelectPeoplePersonPickerRow(
                             Icon(
                                 painter = painterResource(R.drawable.ic_lr_mask_people),
                                 contentDescription = "Person ${person.index + 1}",
-                                tint = Color(0xFF38A9FF),
+                                tint = Color(0xFF1DB5A6),
                                 modifier = Modifier.size(if (compact) 18.dp else 22.dp)
                             )
                         }
@@ -1021,7 +1021,7 @@ fun MaskingSlidersPanel(
                         ) {
                             Text(
                                 text = "SELECT PEOPLE",
-                                color = Color(0xFF38A9FF),
+                                color = Color(0xFF1DB5A6),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1063,7 +1063,7 @@ fun MaskingSlidersPanel(
                                     shape = RoundedCornerShape(14.dp),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isPartSelected) Color(0xFF38A9FF) else Color(0xFF3A3A40)
+                                        if (isPartSelected) Color(0xFF1DB5A6) else Color(0xFF3A3A40)
                                     ),
                                     modifier = Modifier.clickable {
                                         val updatedSub = primarySub.copy(personPart = part)
@@ -1098,7 +1098,7 @@ fun MaskingSlidersPanel(
                         ) {
                             Text(
                                 text = "OBJECTS",
-                                color = Color(0xFF38A9FF),
+                                color = Color(0xFF1DB5A6),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1136,7 +1136,7 @@ fun MaskingSlidersPanel(
                             if (primarySub.boxRect != null) {
                                 Text(
                                     text = "Clear Box",
-                                    color = Color(0xFF38A9FF),
+                                    color = Color(0xFF1DB5A6),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier
@@ -1166,7 +1166,7 @@ fun MaskingSlidersPanel(
                         ) {
                             Text(
                                 text = "DEPTH RANGE",
-                                color = Color(0xFF38A9FF),
+                                color = Color(0xFF1DB5A6),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1259,7 +1259,7 @@ fun MaskingSlidersPanel(
                         ) {
                             Text(
                                 text = "LUMINANCE RANGE",
-                                color = Color(0xFF38A9FF),
+                                color = Color(0xFF1DB5A6),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1350,7 +1350,7 @@ fun MaskingSlidersPanel(
                         ) {
                             Text(
                                 text = "COLOR RANGE",
-                                color = Color(0xFF38A9FF),
+                                color = Color(0xFF1DB5A6),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1533,7 +1533,7 @@ fun MaskingSlidersPanel(
                 val isCatSelected = cat == currentCategory
                 Text(
                     text = cat.title.uppercase(),
-                    color = if (isCatSelected) Color(0xFF38A9FF) else Color(0xFF8E8E8E),
+                    color = if (isCatSelected) Color(0xFF1DB5A6) else Color(0xFF8E8E8E),
                     fontSize = 11.sp,
                     fontWeight = if (isCatSelected) FontWeight.Bold else FontWeight.Medium,
                     modifier = Modifier

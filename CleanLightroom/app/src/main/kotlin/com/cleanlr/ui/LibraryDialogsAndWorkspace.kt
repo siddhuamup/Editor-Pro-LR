@@ -245,7 +245,7 @@ fun LibraryDrawerDetailDialog(
                                     border = BorderStroke(1.dp, Color(0xFF424248)),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    Text(autoImportPreset, color = Color(0xFF3897F0), fontSize = 12.sp)
+                                    Text(autoImportPreset, color = Color(0xFF1DB5A6), fontSize = 12.sp)
                                 }
                                 DropdownMenu(
                                     expanded = showImportPresetMenu,
@@ -260,7 +260,7 @@ fun LibraryDrawerDetailDialog(
                                             text = {
                                                 Text(
                                                     text = presetName,
-                                                    color = if (presetName == autoImportPreset) Color(0xFF3897F0) else Color.White,
+                                                    color = if (presetName == autoImportPreset) Color(0xFF1DB5A6) else Color.White,
                                                     fontSize = 13.sp
                                                 )
                                             },

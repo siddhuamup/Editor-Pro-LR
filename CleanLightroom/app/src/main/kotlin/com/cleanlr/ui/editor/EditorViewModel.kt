@@ -1637,7 +1637,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 _bitmap.value = bmp
                 val metadata = PhotoExifInfo(
                     fileName = "Demo: ${scene.title}",
-                    cameraModel = "CleanLR Virtual Cam",
+                    cameraModel = "StudioRAW Virtual Cam",
                     lensModel = "50mm f/1.4",
                     shutterSpeed = "1/250s",
                     aperture = "f/2.8",
@@ -2130,7 +2130,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
         clipboard?.setPrimaryClip(
             android.content.ClipData.newPlainText(
-                "CleanLR ADB Sideload",
+                "StudioRAW ADB Sideload",
                 com.cleanlr.ai.ModelRegistry.SIDELOAD_ADB_COMMAND
             )
         )
@@ -2139,7 +2139,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     fun startLanBridgeScan() {
         lanBridge.startDiscovery()
-        _exportStatus.value = "Scanning Wi-Fi LAN for CleanLR Desktop (mDNS)..."
+        _exportStatus.value = "Scanning Wi-Fi LAN for StudioRAW Desktop (mDNS)..."
     }
 
     fun connectLanServer(server: com.cleanlr.ai.DiscoveredLanServer) {
@@ -2442,7 +2442,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     "reflections" -> com.cleanlr.ai.AiExtendedPipelines.reduceWindowReflections(bmp, 0.7f)
                     "wires", "dust" -> {
                         val mask = if (kind == "wires") {
-                            com.cleanlr.ai.AiExtendedPipelines.detectPowerlinesMask(bmp)
+                            com.cleanlr.ai.AiExtendedPipelines.detectPowerlinesMaskNeural(
+                                getApplication<android.app.Application>().applicationContext,
+                                bmp,
+                                modelManager
+                            )
                         } else {
                             com.cleanlr.ai.AiExtendedPipelines.detectSensorDustMask(bmp)
                         }
@@ -3688,7 +3692,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             withContext(Dispatchers.Main) {
                 _isGeneratingReplay.value = false
                 if (uri != null) {
-                    _exportStatus.value = "Edit Replay saved to Movies/CleanLightroom!"
+                    _exportStatus.value = "Edit Replay saved to Movies/StudioRAW!"
                     showTransientToast("Edit Replay MP4 saved!")
                     try {
                         com.cleanlr.export.MediaStoreWriter.launchShare(context, uri, "video/mp4")
@@ -3834,7 +3838,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                                         _lastExportedUri.value = android.net.Uri.parse(outUriStr)
                                     }
                                     _lastExportedFormat.value = config.format
-                                    _exportStatus.value = "Exported to Pictures/CleanLightroom"
+                                    _exportStatus.value = "Exported to Pictures/StudioRAW"
                                     if (config.autoShare && _lastExportedUri.value != null) {
                                         shareLastExport(context)
                                     }
@@ -3858,7 +3862,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     )
                     _lastExportedUri.value = outputUri
                     _lastExportedFormat.value = config.format
-                    _exportStatus.value = "Exported to Pictures/CleanLightroom"
+                    _exportStatus.value = "Exported to Pictures/StudioRAW"
 
                     if (config.autoShare) {
                         shareLastExport(context)
@@ -3920,8 +3924,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     _lastExportedUri.value = outUri
                     _lastExportedFormat.value = cfg.format
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                    val summary = "Shared from CleanLightroom • ${current.profile} • ${outUri}"
-                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("CleanLightroom Share", summary))
+                    val summary = "Shared from StudioRAW • ${current.profile} • ${outUri}"
+                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("StudioRAW Share", summary))
                     _exportStatus.value = "Shareable photo & link copied"
                     com.cleanlr.export.MediaStoreWriter.launchShare(
                         context = context,
@@ -3949,7 +3953,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             exif?.aperture?.ifBlank { null },
             exif?.iso?.ifBlank { null },
             exif?.shutterSpeed?.ifBlank { null }
-        ).joinToString(" • ").ifBlank { "CleanLightroom Non-Destructive Edit" }
+        ).joinToString(" • ").ifBlank { "StudioRAW Non-Destructive Edit" }
 
         val communityPrefs = getApplication<Application>().getSharedPreferences("cleanlr_community_prefs", Context.MODE_PRIVATE)
         val existingRaw = communityPrefs.getString("user_published_posts", null)

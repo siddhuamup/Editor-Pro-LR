@@ -184,7 +184,7 @@ fun VideoEditorScreen(
                         )
                         isExporting = false
                         val msg = res.fold(
-                            onSuccess = { "Exported graded MP4 to Movies/CleanLightroom" },
+                            onSuccess = { "Exported graded MP4 to Movies/StudioRAW" },
                             onFailure = { "Export failed: ${it.message}" }
                         )
                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()

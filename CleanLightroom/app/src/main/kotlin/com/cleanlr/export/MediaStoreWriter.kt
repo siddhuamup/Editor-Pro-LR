@@ -27,7 +27,7 @@ object MediaStoreWriter {
 
     const val TAG = "MediaStoreWriter"
     const val DIRECTORY_PICTURES = "Pictures"
-    const val ALBUM_DIRECTORY = "CleanLightroom"
+    const val ALBUM_DIRECTORY = "StudioRAW"
     const val RELATIVE_PATH = "$DIRECTORY_PICTURES/$ALBUM_DIRECTORY"
 
     /**
@@ -107,7 +107,7 @@ object MediaStoreWriter {
         val tpl = config.filenameTemplate.ifBlank { "{name}_{date}" }
         val dateStr = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
         val base = tpl
-            .replace("{name}", "CleanLR")
+            .replace("{name}", "StudioRAW")
             .replace("{date}", dateStr)
             .replace("{format}", ext.uppercase())
             .replace(Regex("[/\\\\:*?\"<>|]"), "_")
@@ -323,7 +323,7 @@ object MediaStoreWriter {
         bitmap: Bitmap,
         outStream: OutputStream,
         includeDngTags: Boolean = false,
-        cameraModel: String = "CleanLightroom Mobile"
+        cameraModel: String = "StudioRAW Mobile"
     ) {
         val w = bitmap.width
         val h = bitmap.height
@@ -338,7 +338,7 @@ object MediaStoreWriter {
 
             val cleanModel = cameraModel.trim().let { raw ->
                 when {
-                    raw.isBlank() -> "CleanLightroom Mobile"
+                    raw.isBlank() -> "StudioRAW Mobile"
                     raw.length < 4 -> "CleanLightroom $raw"
                     else -> raw
                 }
@@ -575,7 +575,7 @@ object MediaStoreWriter {
                             val make = sourceExif?.getAttribute(androidx.exifinterface.media.ExifInterface.TAG_MAKE).orEmpty()
                             val model = sourceExif?.getAttribute(androidx.exifinterface.media.ExifInterface.TAG_MODEL).orEmpty()
                             val uniqueModel = listOf(make, model).filter { it.isNotBlank() }.joinToString(" ")
-                                .ifBlank { "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "CleanLightroom Mobile" } }
+                                .ifBlank { "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "StudioRAW Mobile" } }
                             writeUncompressedTiff(
                                 bitmap = processedBitmap,
                                 outStream = outStream,

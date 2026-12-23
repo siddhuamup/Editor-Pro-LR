@@ -693,7 +693,7 @@ fun LightroomLibraryScreen(
                                 .padding(horizontal = 6.dp)
                                 .size(24.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF16C0FF))
+                                .background(Color(0xFF1DB5A6))
                                 .clickable { activeDrawerDialogTopic = "Account" }
                         )
                     } else if (workspace == LightroomWorkspace.LIGHTROOM) {
@@ -1919,7 +1919,7 @@ fun LightroomLibraryScreen(
                 onDismiss = {
                     activeLibraryBatchId = null
                     libraryStatusBanner = if (progress.isCancelled) "Batch export cancelled"
-                    else "Exported ${progress.completedCount} of ${progress.totalCount} photos to Pictures/CleanLightroom"
+                    else "Exported ${progress.completedCount} of ${progress.totalCount} photos to Pictures/StudioRAW"
                 },
                 onShareCompleted = { exportedUris ->
                     val parsed = exportedUris.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }

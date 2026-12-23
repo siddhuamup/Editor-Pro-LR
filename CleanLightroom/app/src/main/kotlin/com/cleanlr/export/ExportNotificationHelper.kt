@@ -16,7 +16,7 @@ import androidx.work.ForegroundInfo
 object ExportNotificationHelper {
 
     const val CHANNEL_ID = "clean_lr_export_channel"
-    const val CHANNEL_NAME = "Clean Lightroom Export"
+    const val CHANNEL_NAME = "StudioRAW Export"
     const val NOTIFICATION_ID_SINGLE = 1001
     const val NOTIFICATION_ID_BATCH = 2002
 

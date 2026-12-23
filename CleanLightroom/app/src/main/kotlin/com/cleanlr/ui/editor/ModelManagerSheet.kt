@@ -245,7 +245,7 @@ fun ModelManagerBottomSheet(
                         ) {
                             Text(
                                 text = "Server Config",
-                                color = Color(0xFF38A9FF),
+                                color = Color(0xFF1DB5A6),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -307,7 +307,7 @@ fun ModelManagerBottomSheet(
                             modifier = Modifier.weight(1f)
                         )
                         Surface(
-                            color = SpectrumBlue,
+                            color = Color(0xFF0E7C7B),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.clickable { onSaveCustomBaseUrl(baseUrlDraft) }
                         ) {
@@ -355,15 +355,19 @@ fun ModelManagerBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f).padding(end = 10.dp)
+                        ) {
                             Icon(painter = painterResource(R.drawable.ic_lr_cloud_filled), contentDescription = null, tint = SpectrumBlue, modifier = Modifier.size(18.dp))
                             Column {
-                                Text("Optional Desktop LAN Bridge (_cleanlr-ai._tcp.)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Offload FLUX.2 Klein 4B GGUF to local PC (optional)", color = Color(0xFFB0C4DE), fontSize = 10.sp)
+                                Text("Optional Desktop LAN Bridge (_cleanlr-ai._tcp.)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Offload FLUX.2 Klein 4B GGUF to local PC (optional)", color = Color(0xFFB0C4DE), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Surface(
-                            color = SpectrumBlue,
+                            color = Color(0xFF0E7C7B),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.clickable { onStartLanScan() }
                         ) {
@@ -372,7 +376,9 @@ fun ModelManagerBottomSheet(
                                 color = Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -400,7 +406,7 @@ fun ModelManagerBottomSheet(
                                         Text(srv.serviceName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                         Text("${srv.endpointUrl} • ${srv.modelName}", color = Color(0xFF7FD1AE), fontSize = 10.sp)
                                     }
-                                    Text("Connect", color = Color(0xFF38A9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("Connect", color = Color(0xFF1DB5A6), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

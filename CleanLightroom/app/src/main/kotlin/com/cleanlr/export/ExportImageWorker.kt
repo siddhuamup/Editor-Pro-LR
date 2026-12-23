@@ -54,7 +54,7 @@ class ExportImageWorker(
                     ExportNotificationHelper.createForegroundInfo(
                         context = applicationContext,
                         notificationId = ExportNotificationHelper.NOTIFICATION_ID_SINGLE,
-                        title = "Clean Lightroom Export",
+                        title = "StudioRAW Export",
                         contentText = "फोटो लोड होत आहे... (10%)",
                         progressPercent = 10
                     )
@@ -82,7 +82,7 @@ class ExportImageWorker(
                     ExportNotificationHelper.createForegroundInfo(
                         context = applicationContext,
                         notificationId = ExportNotificationHelper.NOTIFICATION_ID_SINGLE,
-                        title = "Clean Lightroom Export",
+                        title = "StudioRAW Export",
                         contentText = "GPU शेडर आणि टाइल प्रोसेसिंग चालू आहे... (30%)",
                         progressPercent = 30
                     )
@@ -103,7 +103,7 @@ class ExportImageWorker(
                     ExportNotificationHelper.createForegroundInfo(
                         context = applicationContext,
                         notificationId = ExportNotificationHelper.NOTIFICATION_ID_SINGLE,
-                        title = "Clean Lightroom Export",
+                        title = "StudioRAW Export",
                         contentText = "MediaStore व Exif सेव्ह होत आहे... (80%)",
                         progressPercent = 80
                     )
@@ -150,7 +150,7 @@ class ExportImageWorker(
         return ExportNotificationHelper.createForegroundInfo(
             context = applicationContext,
             notificationId = ExportNotificationHelper.NOTIFICATION_ID_SINGLE,
-            title = "Clean Lightroom Export",
+            title = "StudioRAW Export",
             contentText = "एक्सपोर्ट सुरू होत आहे...",
             progressPercent = 0,
             indeterminate = true

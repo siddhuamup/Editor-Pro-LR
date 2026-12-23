@@ -114,8 +114,8 @@ class BatchExportWorker(
         return ExportNotificationHelper.createForegroundInfo(
             context = context,
             notificationId = NOTIFICATION_ID,
-            title = "Clean Lightroom Batch Export",
-            contentText = "Clean Lightroom Exporting...",
+            title = "StudioRAW Batch Export",
+            contentText = "StudioRAW Exporting...",
             progressPercent = 0,
             indeterminate = true
         )
@@ -125,7 +125,7 @@ class BatchExportWorker(
         return ExportNotificationHelper.createForegroundInfo(
             context = context,
             notificationId = NOTIFICATION_ID,
-            title = "Clean Lightroom Batch Export",
+            title = "StudioRAW Batch Export",
             contentText = statusText,
             progressPercent = progressPercent,
             indeterminate = false

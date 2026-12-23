@@ -1655,7 +1655,7 @@ private fun CropOverlayBrackets(
 
             // Thin outer crop boundary line
             drawRect(
-                if (isExpandEnabled) Color(0xFF38A9FF).copy(alpha = 0.9f) else Color.White.copy(alpha = 0.55f),
+                if (isExpandEnabled) Color(0xFF1DB5A6).copy(alpha = 0.9f) else Color.White.copy(alpha = 0.55f),
                 Offset(cropLeft, cropTop),
                 Size(cropW, cropH),
                 style = Stroke(1.dp.toPx())
@@ -1867,7 +1867,7 @@ private fun GuidedUprightOverlay(
 
                 // Shadow under line for contrast
                 drawLine(Color.Black.copy(alpha = 0.65f), p1, p2, strokeWidth = 4.dp.toPx())
-                drawLine(if (isLineActive) Color(0xFF38A9FF) else Color.White, p1, p2, strokeWidth = 2.dp.toPx())
+                drawLine(if (isLineActive) Color(0xFF1DB5A6) else Color.White, p1, p2, strokeWidth = 2.dp.toPx())
 
                 // Circular endpoint handles with crosshairs
                 listOf(p1 to 1, p2 to 2).forEach { (pt, epIdx) ->
@@ -2012,7 +2012,7 @@ private fun RemoveBrushCanvasOverlay(
         val strokeBaseColor = when (removeToolMode) {
             com.cleanlr.engine.RemoveToolMode.REMOVE -> Color(0xFFF5F5FA)
             com.cleanlr.engine.RemoveToolMode.HEAL -> Color(0xFFFF3868)
-            com.cleanlr.engine.RemoveToolMode.CLONE -> Color(0xFF38A9FF)
+            com.cleanlr.engine.RemoveToolMode.CLONE -> Color(0xFF1DB5A6)
         }
         Canvas(
             modifier = Modifier
@@ -2093,7 +2093,7 @@ private fun RemoveBrushCanvasOverlay(
                 isCropActive = false
             )
             val minDispDim = min(disp.width, disp.height).coerceAtLeast(1f)
-            val maskOutline = if (isRefineEraseMode) Color(0xFF38A9FF) else Color(0xE6FFFFFF)
+            val maskOutline = if (isRefineEraseMode) Color(0xFF1DB5A6) else Color(0xE6FFFFFF)
 
             if (removeToolMode != com.cleanlr.engine.RemoveToolMode.REMOVE && healCloneSourceNorm != null && points.isNotEmpty()) {
                 val avgX = points.map { it.x }.average().toFloat()

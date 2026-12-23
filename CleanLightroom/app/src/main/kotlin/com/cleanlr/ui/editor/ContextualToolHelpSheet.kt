@@ -163,7 +163,7 @@ fun ContextualToolHelpSheet(
                     Surface(
                         color = if (isSel) Color(0xFF0E7C7B) else Color(0xFF28282C),
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, if (isSel) Color(0xFF38A9FF) else Color(0xFF3E3E44)),
+                        border = BorderStroke(1.dp, if (isSel) Color(0xFF1DB5A6) else Color(0xFF3E3E44)),
                         modifier = Modifier.clickable { selectedTopic = topic }
                     ) {
                         Text(
@@ -193,7 +193,7 @@ fun ContextualToolHelpSheet(
                 Canvas(modifier = Modifier.matchParentSize()) {
                     val c = Offset(size.width * 0.5f, size.height * 0.5f)
                     drawCircle(
-                        color = Color(0xFF38A9FF).copy(alpha = 0.25f + 0.35f * pulse),
+                        color = Color(0xFF1DB5A6).copy(alpha = 0.25f + 0.35f * pulse),
                         radius = 36.dp.toPx() * (0.85f + 0.2f * pulse),
                         center = c,
                         style = Stroke(width = 2.dp.toPx())
@@ -219,7 +219,7 @@ fun ContextualToolHelpSheet(
                                 .padding(top = 6.dp)
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF38A9FF))
+                                .background(Color(0xFF1DB5A6))
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(step, color = Color(0xFFE0E0E4), fontSize = 13.sp, lineHeight = 18.sp)

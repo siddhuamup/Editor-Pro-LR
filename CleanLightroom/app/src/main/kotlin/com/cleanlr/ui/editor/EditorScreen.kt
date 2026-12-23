@@ -864,6 +864,19 @@ fun EditorScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(painter = painterResource(R.drawable.ic_lr_cloud_filled), contentDescription = null, tint = SpectrumBlue, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(12.dp))
+                                            Text("AI Models & Storage", color = SpectrumTextPrimary, fontSize = 14.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        showEditorOverflowMenu = false
+                                        viewModel.openModelManagerSheet()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(painter = painterResource(R.drawable.ic_lr_context_help), contentDescription = null, tint = SpectrumTextSecondary, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(12.dp))
                                             Text("Help", color = SpectrumTextSecondary, fontSize = 14.sp)
@@ -3459,7 +3472,7 @@ internal fun CurvedStraightenDial(
 
                 val tickColor = when {
                     isZeroTick -> Color.White.copy(alpha = fadeAlpha)
-                    isBetweenZeroAndCurrent -> Color(0xFF38A9FF).copy(alpha = fadeAlpha)
+                    isBetweenZeroAndCurrent -> Color(0xFF1DB5A6).copy(alpha = fadeAlpha)
                     isMajor -> Color(0xFFDDDDDD).copy(alpha = fadeAlpha)
                     else -> Color(0xFF888888).copy(alpha = fadeAlpha)
                 }
@@ -3484,7 +3497,7 @@ internal fun CurvedStraightenDial(
             // Fixed center needle indicator pointing up
             val needleTopY = arcTopY + arcDip + 5.dp.toPx()
             drawLine(
-                color = if (abs(angle) > 0.01f) Color(0xFF38A9FF) else Color.White,
+                color = if (abs(angle) > 0.01f) Color(0xFF1DB5A6) else Color.White,
                 start = androidx.compose.ui.geometry.Offset(centerX, needleTopY),
                 end = androidx.compose.ui.geometry.Offset(centerX, needleTopY + 11.dp.toPx()),
                 strokeWidth = 2.dp.toPx(),
@@ -3504,7 +3517,7 @@ internal fun CurvedStraightenDial(
         ) {
             Text(
                 text = String.format(java.util.Locale.US, "%.2f°", angle),
-                color = if (abs(angle) > 0.01f) Color(0xFF38A9FF) else Color(0xFF8E8E8E),
+                color = if (abs(angle) > 0.01f) Color(0xFF1DB5A6) else Color(0xFF8E8E8E),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 style = TextStyle(
@@ -3750,7 +3763,7 @@ private fun CropAndExpandPanel(
                                 text = {
                                     Text(
                                         text = if (crop.flipHorizontal) "Flip Horizontal ✓" else "Flip Horizontal",
-                                        color = if (crop.flipHorizontal) Color(0xFF38A9FF) else Color.White
+                                        color = if (crop.flipHorizontal) Color(0xFF1DB5A6) else Color.White
                                     )
                                 },
                                 onClick = {
@@ -3763,7 +3776,7 @@ private fun CropAndExpandPanel(
                                 text = {
                                     Text(
                                         text = if (crop.flipVertical) "Flip Vertical ✓" else "Flip Vertical",
-                                        color = if (crop.flipVertical) Color(0xFF38A9FF) else Color.White
+                                        color = if (crop.flipVertical) Color(0xFF1DB5A6) else Color.White
                                     )
                                 },
                                 onClick = {
@@ -3914,7 +3927,7 @@ private fun CropAndExpandPanel(
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 text = "Expand",
-                                color = if (isExpandEnabled) Color(0xFF38A9FF) else Color(0xFFD0D0D0),
+                                color = if (isExpandEnabled) Color(0xFF1DB5A6) else Color(0xFFD0D0D0),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Normal
                             )
@@ -4351,7 +4364,7 @@ private fun CropAndExpandPanel(
                         if (hasGeometryEdits) {
                             Text(
                                 text = "Reset",
-                                color = Color(0xFF38A9FF),
+                                color = Color(0xFF1DB5A6),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier

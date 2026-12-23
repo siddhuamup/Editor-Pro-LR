@@ -101,7 +101,7 @@ fun ReelsComposerScreen(
                         )
                         isExporting = false
                         val msg = res.fold(
-                            onSuccess = { "Reel exported (1080x1920 MP4) to Movies/CleanLightroom" },
+                            onSuccess = { "Reel exported (1080x1920 MP4) to Movies/StudioRAW" },
                             onFailure = { "Reel export error: ${it.message}" }
                         )
                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()

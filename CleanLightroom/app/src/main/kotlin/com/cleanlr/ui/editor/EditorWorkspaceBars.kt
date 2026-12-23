@@ -486,7 +486,7 @@ private fun EditorAddToAlbumDialog(
 
     SpectrumModalDialog(
         title = "Add Photo to Album",
-        subtitle = "Organize this photo inside your Lightroom catalog albums",
+        subtitle = "Organize this photo inside your StudioRAW catalog albums",
         onDismiss = onDismiss,
         confirmLabel = if (newAlbumName.isNotBlank()) "Create & Add" else null,
         confirmEnabled = newAlbumName.isNotBlank(),
@@ -566,7 +566,7 @@ private fun EditorProfileStatsDialog(
 
     SpectrumModalDialog(
         title = "Your Darkroom Profile",
-        subtitle = "On-device Lightroom Workspace & Catalog Summary",
+        subtitle = "On-device StudioRAW Workspace & Catalog Summary",
         onDismiss = onDismiss,
         dismissLabel = null,
         confirmLabel = "Done",

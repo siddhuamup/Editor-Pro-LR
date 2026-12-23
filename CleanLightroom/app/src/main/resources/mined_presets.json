@@ -3,7 +3,7 @@
     "id": "mined_b_w_b_w_flat",
     "name": "B&W Flat",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -205,7 +205,7 @@
     "id": "mined_b_w_b_w_high_contrast",
     "name": "B&W High Contrast",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -407,7 +407,7 @@
     "id": "mined_b_w_b_w_infrared",
     "name": "B&W Infrared",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -625,7 +625,7 @@
     "id": "mined_b_w_b_w_landscape",
     "name": "B&W Landscape",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -827,7 +827,7 @@
     "id": "mined_b_w_b_w_low_contrast",
     "name": "B&W Low Contrast",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -1029,7 +1029,7 @@
     "id": "mined_b_w_b_w_punch",
     "name": "B&W Punch",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -1231,7 +1231,7 @@
     "id": "mined_b_w_b_w_selenium_tone",
     "name": "B&W Selenium Tone",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -1433,7 +1433,7 @@
     "id": "mined_b_w_b_w_sepia_tone",
     "name": "B&W Sepia Tone",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -1651,7 +1651,7 @@
     "id": "mined_b_w_b_w_soft",
     "name": "B&W Soft",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -1853,7 +1853,7 @@
     "id": "mined_b_w_b_w_split_tone",
     "name": "B&W Split Tone",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -2071,7 +2071,7 @@
     "id": "mined_color_color_bright",
     "name": "Color - Bright",
     "group": "Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Color)",
+    "description": "Curated StudioRAW preset (Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -2273,7 +2273,7 @@
     "id": "mined_color_color_high_contrast_detail",
     "name": "Color - High Contrast & Detail",
     "group": "Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Color)",
+    "description": "Curated StudioRAW preset (Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -2475,7 +2475,7 @@
     "id": "mined_color_color_high_contrast",
     "name": "Color - High Contrast",
     "group": "Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Color)",
+    "description": "Curated StudioRAW preset (Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -2685,7 +2685,7 @@
     "id": "mined_color_color_matte",
     "name": "Color - Matte",
     "group": "Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Color)",
+    "description": "Curated StudioRAW preset (Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -2899,7 +2899,7 @@
     "id": "mined_color_color_natural",
     "name": "Color - Natural",
     "group": "Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Color)",
+    "description": "Curated StudioRAW preset (Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -3101,7 +3101,7 @@
     "id": "mined_color_color_vivid",
     "name": "Color - Vivid",
     "group": "Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Color)",
+    "description": "Curated StudioRAW preset (Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -3303,7 +3303,7 @@
     "id": "mined_creative_creative_aged_photo",
     "name": "Creative - Aged Photo",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -3505,7 +3505,7 @@
     "id": "mined_creative_creative_cool_light",
     "name": "Creative - Cool Light",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -3707,7 +3707,7 @@
     "id": "mined_creative_creative_cool_matte",
     "name": "Creative - Cool Matte",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -3917,7 +3917,7 @@
     "id": "mined_creative_creative_cool_shadows_warm_highlights",
     "name": "Creative - Cool Shadows & Warm Highlights",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -4119,7 +4119,7 @@
     "id": "mined_creative_creative_desaturated_contrast",
     "name": "Creative - Desaturated Contrast",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -4321,7 +4321,7 @@
     "id": "mined_creative_creative_flat_green",
     "name": "Creative - Flat & Green",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -4523,7 +4523,7 @@
     "id": "mined_creative_creative_red_lift_matte",
     "name": "Creative - Red Lift Matte",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -4725,7 +4725,7 @@
     "id": "mined_creative_creative_soft_mist",
     "name": "Creative - Soft Mist",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -4927,7 +4927,7 @@
     "id": "mined_creative_creative_turquoise_red",
     "name": "Creative - Turquoise & Red",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -5129,7 +5129,7 @@
     "id": "mined_creative_creative_vintage_instant",
     "name": "Creative - Vintage Instant",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -5331,7 +5331,7 @@
     "id": "mined_creative_creative_warm_moody",
     "name": "Creative - Warm & Moody",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -5533,7 +5533,7 @@
     "id": "mined_creative_creative_warm_contrast",
     "name": "Creative - Warm Contrast",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -5735,7 +5735,7 @@
     "id": "mined_creative_creative_warm_shadows",
     "name": "Creative - Warm Shadows",
     "group": "Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Creative)",
+    "description": "Curated StudioRAW preset (Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -5937,7 +5937,7 @@
     "id": "mined_curve_curve_cross_process",
     "name": "Curve - Cross Process",
     "group": "Curve",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Curve)",
+    "description": "Curated StudioRAW preset (Curve)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -6163,7 +6163,7 @@
     "id": "mined_curve_curve_flat",
     "name": "Curve - Flat",
     "group": "Curve",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Curve)",
+    "description": "Curated StudioRAW preset (Curve)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -6377,7 +6377,7 @@
     "id": "mined_curve_curve_lift_shadows",
     "name": "Curve - Lift Shadows",
     "group": "Curve",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Curve)",
+    "description": "Curated StudioRAW preset (Curve)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -6587,7 +6587,7 @@
     "id": "mined_curve_curve_none",
     "name": "Curve - None",
     "group": "Curve",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Curve)",
+    "description": "Curated StudioRAW preset (Curve)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -6789,7 +6789,7 @@
     "id": "mined_curve_curve_strong_s_curve",
     "name": "Curve - Strong S Curve",
     "group": "Curve",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Curve)",
+    "description": "Curated StudioRAW preset (Curve)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -6999,7 +6999,7 @@
     "id": "mined_defaults_adobe_color_lens_nr",
     "name": "Adobe Color + Lens + NR",
     "group": "Defaults",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Defaults)",
+    "description": "Curated StudioRAW preset (Defaults)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -7201,7 +7201,7 @@
     "id": "mined_defaults_adobe_color_lens",
     "name": "Adobe Color + Lens",
     "group": "Defaults",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Defaults)",
+    "description": "Curated StudioRAW preset (Defaults)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -7403,7 +7403,7 @@
     "id": "mined_defaults_adobe_default",
     "name": "Adobe Default",
     "group": "Defaults",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Defaults)",
+    "description": "Curated StudioRAW preset (Defaults)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -7605,7 +7605,7 @@
     "id": "mined_defaults_adobe_landscape_lens_nr",
     "name": "Adobe Landscape + Lens + NR",
     "group": "Defaults",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Defaults)",
+    "description": "Curated StudioRAW preset (Defaults)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -7807,7 +7807,7 @@
     "id": "mined_defaults_adobe_landscape_lens",
     "name": "Adobe Landscape + Lens",
     "group": "Defaults",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Defaults)",
+    "description": "Curated StudioRAW preset (Defaults)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -8009,7 +8009,7 @@
     "id": "mined_defaults_adobe_portrait_lens_nr",
     "name": "Adobe Portrait + Lens + NR",
     "group": "Defaults",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Defaults)",
+    "description": "Curated StudioRAW preset (Defaults)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -8211,7 +8211,7 @@
     "id": "mined_defaults_adobe_portrait_lens",
     "name": "Adobe Portrait + Lens",
     "group": "Defaults",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Defaults)",
+    "description": "Curated StudioRAW preset (Defaults)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -8413,7 +8413,7 @@
     "id": "mined_defaults_adobe_vivid_lens_nr",
     "name": "Adobe Vivid + Lens + NR",
     "group": "Defaults",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Defaults)",
+    "description": "Curated StudioRAW preset (Defaults)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -8615,7 +8615,7 @@
     "id": "mined_defaults_adobe_vivid_lens",
     "name": "Adobe Vivid + Lens",
     "group": "Defaults",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Defaults)",
+    "description": "Curated StudioRAW preset (Defaults)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -8817,7 +8817,7 @@
     "id": "mined_defaults_camera_settings",
     "name": "Camera Settings",
     "group": "Defaults",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Defaults)",
+    "description": "Curated StudioRAW preset (Defaults)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -9019,7 +9019,7 @@
     "id": "mined_grain_grain_heavy",
     "name": "Grain - Heavy",
     "group": "Grain",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Grain)",
+    "description": "Curated StudioRAW preset (Grain)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -9221,7 +9221,7 @@
     "id": "mined_grain_grain_light",
     "name": "Grain - Light",
     "group": "Grain",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Grain)",
+    "description": "Curated StudioRAW preset (Grain)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -9423,7 +9423,7 @@
     "id": "mined_grain_grain_medium",
     "name": "Grain - Medium",
     "group": "Grain",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Grain)",
+    "description": "Curated StudioRAW preset (Grain)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -9625,7 +9625,7 @@
     "id": "mined_grain_grain_none",
     "name": "Grain - None",
     "group": "Grain",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Grain)",
+    "description": "Curated StudioRAW preset (Grain)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -9827,7 +9827,7 @@
     "id": "mined_optics_optics_ca_correction",
     "name": "Optics - CA Correction",
     "group": "Optics",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Optics)",
+    "description": "Curated StudioRAW preset (Optics)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -10029,7 +10029,7 @@
     "id": "mined_optics_optics_lens_ca_correction",
     "name": "Optics - Lens + CA Correction",
     "group": "Optics",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Optics)",
+    "description": "Curated StudioRAW preset (Optics)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -10231,7 +10231,7 @@
     "id": "mined_optics_optics_lens_correction",
     "name": "Optics - Lens Correction",
     "group": "Optics",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Optics)",
+    "description": "Curated StudioRAW preset (Optics)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -10433,7 +10433,7 @@
     "id": "mined_portraits_portraits_light_skin_01",
     "name": "Portraits - Light Skin 01",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -10643,7 +10643,7 @@
     "id": "mined_portraits_portraits_light_skin_02",
     "name": "Portraits - Light Skin 02",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -10857,7 +10857,7 @@
     "id": "mined_portraits_portraits_light_skin_03",
     "name": "Portraits - Light Skin 03",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -11067,7 +11067,7 @@
     "id": "mined_portraits_portraits_medium_deep_skin_01_cool",
     "name": "Portraits - Medium & Deep Skin 01 Cool",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -11321,7 +11321,7 @@
     "id": "mined_portraits_portraits_medium_deep_skin_01_warm",
     "name": "Portraits - Medium & Deep Skin 01 Warm",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -11575,7 +11575,7 @@
     "id": "mined_portraits_portraits_medium_deep_skin_01",
     "name": "Portraits - Medium & Deep Skin 01",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -11829,7 +11829,7 @@
     "id": "mined_portraits_portraits_medium_deep_skin_02_cool",
     "name": "Portraits - Medium & Deep Skin 02 Cool",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -12047,7 +12047,7 @@
     "id": "mined_portraits_portraits_medium_deep_skin_02_warm",
     "name": "Portraits - Medium & Deep Skin 02 Warm",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -12261,7 +12261,7 @@
     "id": "mined_portraits_portraits_medium_deep_skin_02",
     "name": "Portraits - Medium & Deep Skin 02",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -12471,7 +12471,7 @@
     "id": "mined_portraits_portraits_medium_deep_skin_03_cool",
     "name": "Portraits - Medium & Deep Skin 03 Cool",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -12685,7 +12685,7 @@
     "id": "mined_portraits_portraits_medium_deep_skin_03_warm",
     "name": "Portraits - Medium & Deep Skin 03 Warm",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -12895,7 +12895,7 @@
     "id": "mined_portraits_portraits_medium_deep_skin_03",
     "name": "Portraits - Medium & Deep Skin 03",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -13105,7 +13105,7 @@
     "id": "mined_portraits_portraits_medium_deep_skin_04",
     "name": "Portraits - Medium & Deep Skin 04",
     "group": "Portraits",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits)",
+    "description": "Curated StudioRAW preset (Portraits)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -13355,7 +13355,7 @@
     "id": "mined_sharpening_sharpening_heavy",
     "name": "Sharpening - Heavy",
     "group": "Sharpening",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Sharpening)",
+    "description": "Curated StudioRAW preset (Sharpening)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -13557,7 +13557,7 @@
     "id": "mined_sharpening_sharpening_light",
     "name": "Sharpening - Light",
     "group": "Sharpening",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Sharpening)",
+    "description": "Curated StudioRAW preset (Sharpening)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -13759,7 +13759,7 @@
     "id": "mined_sharpening_sharpening_medium",
     "name": "Sharpening - Medium",
     "group": "Sharpening",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Sharpening)",
+    "description": "Curated StudioRAW preset (Sharpening)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -13961,7 +13961,7 @@
     "id": "mined_sharpening_sharpening_none",
     "name": "Sharpening - None",
     "group": "Sharpening",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Sharpening)",
+    "description": "Curated StudioRAW preset (Sharpening)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -14163,7 +14163,7 @@
     "id": "mined_vignetting_vignetting_heavy",
     "name": "Vignetting - Heavy",
     "group": "Vignetting",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vignetting)",
+    "description": "Curated StudioRAW preset (Vignetting)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -14365,7 +14365,7 @@
     "id": "mined_vignetting_vignetting_light",
     "name": "Vignetting - Light",
     "group": "Vignetting",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vignetting)",
+    "description": "Curated StudioRAW preset (Vignetting)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -14567,7 +14567,7 @@
     "id": "mined_vignetting_vignetting_medium",
     "name": "Vignetting - Medium",
     "group": "Vignetting",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vignetting)",
+    "description": "Curated StudioRAW preset (Vignetting)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -14769,7 +14769,7 @@
     "id": "mined_vignetting_vignetting_none",
     "name": "Vignetting - None",
     "group": "Vignetting",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vignetting)",
+    "description": "Curated StudioRAW preset (Vignetting)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -14971,7 +14971,7 @@
     "id": "mined_adaptive_adaptive_b_w",
     "name": "Adaptive B&W",
     "group": "Adaptive",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive)",
+    "description": "Curated StudioRAW preset (Adaptive)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -15173,7 +15173,7 @@
     "id": "mined_adaptive_adaptive_color",
     "name": "Adaptive Color",
     "group": "Adaptive",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive)",
+    "description": "Curated StudioRAW preset (Adaptive)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -15375,7 +15375,7 @@
     "id": "mined_profiles_adobe_color",
     "name": "Adobe Color",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -15597,7 +15597,7 @@
     "id": "mined_profiles_adobe_landscape",
     "name": "Adobe Landscape",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -15811,7 +15811,7 @@
     "id": "mined_profiles_adobe_monochrome",
     "name": "Adobe Monochrome",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -16025,7 +16025,7 @@
     "id": "mined_profiles_adobe_neutral",
     "name": "Adobe Neutral",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -16247,7 +16247,7 @@
     "id": "mined_profiles_adobe_portrait",
     "name": "Adobe Portrait",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -16457,7 +16457,7 @@
     "id": "mined_profiles_adobe_vivid",
     "name": "Adobe Vivid",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -16679,7 +16679,7 @@
     "id": "mined_artistic_artistic_01",
     "name": "Artistic 01",
     "group": "Artistic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Artistic)",
+    "description": "Curated StudioRAW preset (Artistic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -16881,7 +16881,7 @@
     "id": "mined_artistic_artistic_02",
     "name": "Artistic 02",
     "group": "Artistic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Artistic)",
+    "description": "Curated StudioRAW preset (Artistic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -17083,7 +17083,7 @@
     "id": "mined_artistic_artistic_03",
     "name": "Artistic 03",
     "group": "Artistic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Artistic)",
+    "description": "Curated StudioRAW preset (Artistic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -17285,7 +17285,7 @@
     "id": "mined_artistic_artistic_04",
     "name": "Artistic 04",
     "group": "Artistic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Artistic)",
+    "description": "Curated StudioRAW preset (Artistic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -17487,7 +17487,7 @@
     "id": "mined_artistic_artistic_05",
     "name": "Artistic 05",
     "group": "Artistic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Artistic)",
+    "description": "Curated StudioRAW preset (Artistic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -17689,7 +17689,7 @@
     "id": "mined_artistic_artistic_06",
     "name": "Artistic 06",
     "group": "Artistic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Artistic)",
+    "description": "Curated StudioRAW preset (Artistic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -17891,7 +17891,7 @@
     "id": "mined_artistic_artistic_07",
     "name": "Artistic 07",
     "group": "Artistic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Artistic)",
+    "description": "Curated StudioRAW preset (Artistic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -18093,7 +18093,7 @@
     "id": "mined_artistic_artistic_08",
     "name": "Artistic 08",
     "group": "Artistic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Artistic)",
+    "description": "Curated StudioRAW preset (Artistic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -18295,7 +18295,7 @@
     "id": "mined_b_w_b_w_01",
     "name": "B&W 01",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -18553,7 +18553,7 @@
     "id": "mined_b_w_b_w_02",
     "name": "B&W 02",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -18755,7 +18755,7 @@
     "id": "mined_b_w_b_w_03",
     "name": "B&W 03",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -18969,7 +18969,7 @@
     "id": "mined_b_w_b_w_04",
     "name": "B&W 04",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -19227,7 +19227,7 @@
     "id": "mined_b_w_b_w_05",
     "name": "B&W 05",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -19429,7 +19429,7 @@
     "id": "mined_b_w_b_w_06",
     "name": "B&W 06",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -19631,7 +19631,7 @@
     "id": "mined_b_w_b_w_07",
     "name": "B&W 07",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -19833,7 +19833,7 @@
     "id": "mined_b_w_b_w_08",
     "name": "B&W 08",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -20035,7 +20035,7 @@
     "id": "mined_b_w_b_w_09",
     "name": "B&W 09",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -20237,7 +20237,7 @@
     "id": "mined_b_w_b_w_10",
     "name": "B&W 10",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -20447,7 +20447,7 @@
     "id": "mined_b_w_b_w_11",
     "name": "B&W 11",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -20705,7 +20705,7 @@
     "id": "mined_b_w_b_w_12",
     "name": "B&W 12",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -20915,7 +20915,7 @@
     "id": "mined_b_w_b_w_blue_filter_v2",
     "name": "B&W Blue Filter v2",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -21129,7 +21129,7 @@
     "id": "mined_b_w_b_w_blue_filter",
     "name": "B&W Blue Filter",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -21343,7 +21343,7 @@
     "id": "mined_b_w_b_w_green_filter_v2",
     "name": "B&W Green Filter v2",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -21557,7 +21557,7 @@
     "id": "mined_b_w_b_w_green_filter",
     "name": "B&W Green Filter",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -21771,7 +21771,7 @@
     "id": "mined_b_w_b_w_orange_filter_v2",
     "name": "B&W Orange Filter v2",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -21985,7 +21985,7 @@
     "id": "mined_b_w_b_w_orange_filter",
     "name": "B&W Orange Filter",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -22199,7 +22199,7 @@
     "id": "mined_b_w_b_w_red_filter_v2",
     "name": "B&W Red Filter v2",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -22413,7 +22413,7 @@
     "id": "mined_b_w_b_w_red_filter",
     "name": "B&W Red Filter",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -22627,7 +22627,7 @@
     "id": "mined_b_w_b_w_yellow_filter_v2",
     "name": "B&W Yellow Filter v2",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -22841,7 +22841,7 @@
     "id": "mined_b_w_b_w_yellow_filter",
     "name": "B&W Yellow Filter",
     "group": "B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (B&W)",
+    "description": "Curated StudioRAW preset (B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -23055,7 +23055,7 @@
     "id": "mined_modern_modern_01",
     "name": "Modern 01",
     "group": "Modern",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Modern)",
+    "description": "Curated StudioRAW preset (Modern)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -23265,7 +23265,7 @@
     "id": "mined_modern_modern_02",
     "name": "Modern 02",
     "group": "Modern",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Modern)",
+    "description": "Curated StudioRAW preset (Modern)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -23467,7 +23467,7 @@
     "id": "mined_modern_modern_03",
     "name": "Modern 03",
     "group": "Modern",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Modern)",
+    "description": "Curated StudioRAW preset (Modern)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -23685,7 +23685,7 @@
     "id": "mined_modern_modern_04",
     "name": "Modern 04",
     "group": "Modern",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Modern)",
+    "description": "Curated StudioRAW preset (Modern)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -23887,7 +23887,7 @@
     "id": "mined_modern_modern_05",
     "name": "Modern 05",
     "group": "Modern",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Modern)",
+    "description": "Curated StudioRAW preset (Modern)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -24089,7 +24089,7 @@
     "id": "mined_modern_modern_06",
     "name": "Modern 06",
     "group": "Modern",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Modern)",
+    "description": "Curated StudioRAW preset (Modern)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -24291,7 +24291,7 @@
     "id": "mined_modern_modern_07",
     "name": "Modern 07",
     "group": "Modern",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Modern)",
+    "description": "Curated StudioRAW preset (Modern)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -24493,7 +24493,7 @@
     "id": "mined_modern_modern_08",
     "name": "Modern 08",
     "group": "Modern",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Modern)",
+    "description": "Curated StudioRAW preset (Modern)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -24695,7 +24695,7 @@
     "id": "mined_modern_modern_09",
     "name": "Modern 09",
     "group": "Modern",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Modern)",
+    "description": "Curated StudioRAW preset (Modern)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -24897,7 +24897,7 @@
     "id": "mined_modern_modern_10",
     "name": "Modern 10",
     "group": "Modern",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Modern)",
+    "description": "Curated StudioRAW preset (Modern)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -25099,7 +25099,7 @@
     "id": "mined_vintage_vintage_01",
     "name": "Vintage 01",
     "group": "Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vintage)",
+    "description": "Curated StudioRAW preset (Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -25301,7 +25301,7 @@
     "id": "mined_vintage_vintage_02",
     "name": "Vintage 02",
     "group": "Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vintage)",
+    "description": "Curated StudioRAW preset (Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -25503,7 +25503,7 @@
     "id": "mined_vintage_vintage_03",
     "name": "Vintage 03",
     "group": "Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vintage)",
+    "description": "Curated StudioRAW preset (Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -25705,7 +25705,7 @@
     "id": "mined_vintage_vintage_04",
     "name": "Vintage 04",
     "group": "Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vintage)",
+    "description": "Curated StudioRAW preset (Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -25907,7 +25907,7 @@
     "id": "mined_vintage_vintage_05",
     "name": "Vintage 05",
     "group": "Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vintage)",
+    "description": "Curated StudioRAW preset (Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -26109,7 +26109,7 @@
     "id": "mined_vintage_vintage_06",
     "name": "Vintage 06",
     "group": "Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vintage)",
+    "description": "Curated StudioRAW preset (Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -26323,7 +26323,7 @@
     "id": "mined_vintage_vintage_07",
     "name": "Vintage 07",
     "group": "Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vintage)",
+    "description": "Curated StudioRAW preset (Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -26545,7 +26545,7 @@
     "id": "mined_vintage_vintage_08",
     "name": "Vintage 08",
     "group": "Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vintage)",
+    "description": "Curated StudioRAW preset (Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -26747,7 +26747,7 @@
     "id": "mined_vintage_vintage_09",
     "name": "Vintage 09",
     "group": "Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vintage)",
+    "description": "Curated StudioRAW preset (Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -26949,7 +26949,7 @@
     "id": "mined_vintage_vintage_10",
     "name": "Vintage 10",
     "group": "Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Vintage)",
+    "description": "Curated StudioRAW preset (Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -27151,7 +27151,7 @@
     "id": "mined_profiles_apple_proraw_monochrome_v2",
     "name": "Apple ProRaw Monochrome v2",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -27365,7 +27365,7 @@
     "id": "mined_profiles_apple_proraw_monochrome",
     "name": "Apple ProRaw Monochrome",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -27579,7 +27579,7 @@
     "id": "mined_profiles_apple_proraw_v2",
     "name": "Apple ProRaw v2",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -27781,7 +27781,7 @@
     "id": "mined_profiles_apple_proraw",
     "name": "Apple ProRaw",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -27983,7 +27983,7 @@
     "id": "mined_profiles_google_pixel_monochrome",
     "name": "Google Pixel Monochrome",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -28185,7 +28185,7 @@
     "id": "mined_profiles_google_pixel",
     "name": "Google Pixel",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -28387,7 +28387,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_b_w_film_1",
     "name": "Legacy B&W - B&W Film 1",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -28589,7 +28589,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_b_w_film_2",
     "name": "Legacy B&W - B&W Film 2",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -28791,7 +28791,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_b_w_film_3",
     "name": "Legacy B&W - B&W Film 3",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -28993,7 +28993,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_b_w_film_4",
     "name": "Legacy B&W - B&W Film 4",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -29195,7 +29195,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_contrast_100",
     "name": "Legacy B&W - Contrast 100",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -29397,7 +29397,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_contrast_25",
     "name": "Legacy B&W - Contrast 25",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -29599,7 +29599,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_contrast_50",
     "name": "Legacy B&W - Contrast 50",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -29801,7 +29801,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_contrast_75",
     "name": "Legacy B&W - Contrast 75",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -30003,7 +30003,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_creamtone",
     "name": "Legacy B&W - Creamtone",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -30205,7 +30205,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_low_contrast",
     "name": "Legacy B&W - Low Contrast",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -30407,7 +30407,7 @@
     "id": "mined_legacy_b_w_legacy_b_w_portrait",
     "name": "Legacy B&W - Portrait",
     "group": "Legacy: B&W",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: B&W)",
+    "description": "Curated StudioRAW preset (Legacy: B&W)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -30609,7 +30609,7 @@
     "id": "mined_legacy_color_legacy_color_cool",
     "name": "Legacy Color - Cool",
     "group": "Legacy: Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Color)",
+    "description": "Curated StudioRAW preset (Legacy: Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -30811,7 +30811,7 @@
     "id": "mined_legacy_color_legacy_color_devibe",
     "name": "Legacy Color - Devibe",
     "group": "Legacy: Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Color)",
+    "description": "Curated StudioRAW preset (Legacy: Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -31013,7 +31013,7 @@
     "id": "mined_legacy_color_legacy_color_dynamic",
     "name": "Legacy Color - Dynamic",
     "group": "Legacy: Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Color)",
+    "description": "Curated StudioRAW preset (Legacy: Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -31215,7 +31215,7 @@
     "id": "mined_legacy_color_legacy_color_high_contrast",
     "name": "Legacy Color - High Contrast",
     "group": "Legacy: Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Color)",
+    "description": "Curated StudioRAW preset (Legacy: Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -31417,7 +31417,7 @@
     "id": "mined_legacy_color_legacy_color_low_contrast",
     "name": "Legacy Color - Low Contrast",
     "group": "Legacy: Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Color)",
+    "description": "Curated StudioRAW preset (Legacy: Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -31619,7 +31619,7 @@
     "id": "mined_legacy_color_legacy_color_punch_1",
     "name": "Legacy Color - Punch 1",
     "group": "Legacy: Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Color)",
+    "description": "Curated StudioRAW preset (Legacy: Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -31821,7 +31821,7 @@
     "id": "mined_legacy_color_legacy_color_punch_2",
     "name": "Legacy Color - Punch 2",
     "group": "Legacy: Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Color)",
+    "description": "Curated StudioRAW preset (Legacy: Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -32023,7 +32023,7 @@
     "id": "mined_legacy_color_legacy_color_punch_3",
     "name": "Legacy Color - Punch 3",
     "group": "Legacy: Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Color)",
+    "description": "Curated StudioRAW preset (Legacy: Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -32225,7 +32225,7 @@
     "id": "mined_legacy_color_legacy_color_warm",
     "name": "Legacy Color - Warm",
     "group": "Legacy: Color",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Color)",
+    "description": "Curated StudioRAW preset (Legacy: Color)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -32427,7 +32427,7 @@
     "id": "mined_legacy_creative_legacy_creative_blur_vignette",
     "name": "Legacy Creative - Blur Vignette",
     "group": "Legacy: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Creative)",
+    "description": "Curated StudioRAW preset (Legacy: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -32629,7 +32629,7 @@
     "id": "mined_legacy_creative_legacy_creative_cross_process_1",
     "name": "Legacy Creative - Cross Process 1",
     "group": "Legacy: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Creative)",
+    "description": "Curated StudioRAW preset (Legacy: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -32847,7 +32847,7 @@
     "id": "mined_legacy_creative_legacy_creative_cross_process_2",
     "name": "Legacy Creative - Cross Process 2",
     "group": "Legacy: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Creative)",
+    "description": "Curated StudioRAW preset (Legacy: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -33049,7 +33049,7 @@
     "id": "mined_legacy_creative_legacy_creative_cross_process_3",
     "name": "Legacy Creative - Cross Process 3",
     "group": "Legacy: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Creative)",
+    "description": "Curated StudioRAW preset (Legacy: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -33287,7 +33287,7 @@
     "id": "mined_legacy_creative_legacy_creative_old_polar",
     "name": "Legacy Creative - Old Polar",
     "group": "Legacy: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Creative)",
+    "description": "Curated StudioRAW preset (Legacy: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -33505,7 +33505,7 @@
     "id": "mined_legacy_detail_legacy_clarity_high",
     "name": "Legacy - Clarity (High)",
     "group": "Legacy: Detail",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Detail)",
+    "description": "Curated StudioRAW preset (Legacy: Detail)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -33707,7 +33707,7 @@
     "id": "mined_legacy_detail_legacy_clarity_low",
     "name": "Legacy - Clarity (Low)",
     "group": "Legacy: Detail",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Detail)",
+    "description": "Curated StudioRAW preset (Legacy: Detail)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -33909,7 +33909,7 @@
     "id": "mined_legacy_detail_legacy_clarity_med",
     "name": "Legacy - Clarity (Med)",
     "group": "Legacy: Detail",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Detail)",
+    "description": "Curated StudioRAW preset (Legacy: Detail)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -34111,7 +34111,7 @@
     "id": "mined_legacy_detail_legacy_detailed",
     "name": "Legacy - Detailed",
     "group": "Legacy: Detail",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Detail)",
+    "description": "Curated StudioRAW preset (Legacy: Detail)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -34313,7 +34313,7 @@
     "id": "mined_legacy_detail_legacy_noise_reduction_1_low",
     "name": "Legacy - Noise Reduction 1 (Low)",
     "group": "Legacy: Detail",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Detail)",
+    "description": "Curated StudioRAW preset (Legacy: Detail)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -34515,7 +34515,7 @@
     "id": "mined_legacy_detail_legacy_noise_reduction_2_med",
     "name": "Legacy - Noise Reduction 2 (Med)",
     "group": "Legacy: Detail",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Detail)",
+    "description": "Curated StudioRAW preset (Legacy: Detail)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -34717,7 +34717,7 @@
     "id": "mined_legacy_detail_legacy_noise_reduction_3_high",
     "name": "Legacy - Noise Reduction 3 (High)",
     "group": "Legacy: Detail",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Legacy: Detail)",
+    "description": "Curated StudioRAW preset (Legacy: Detail)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -34919,7 +34919,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_bubble_swirl",
     "name": "Adaptive Blur Background - Bubble Swirl",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -35121,7 +35121,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_bubble",
     "name": "Adaptive Blur Background - Bubble",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -35323,7 +35323,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_circle_swirl",
     "name": "Adaptive Blur Background - Circle Swirl",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -35525,7 +35525,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_circle",
     "name": "Adaptive Blur Background - Circle",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -35727,7 +35727,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_geometric_swirl",
     "name": "Adaptive Blur Background - Geometric Swirl",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -35929,7 +35929,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_geometric",
     "name": "Adaptive Blur Background - Geometric",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -36131,7 +36131,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_oval_swirl",
     "name": "Adaptive Blur Background - Oval Swirl",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -36333,7 +36333,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_oval",
     "name": "Adaptive Blur Background - Oval",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -36535,7 +36535,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_reset_blur",
     "name": "Adaptive Blur Background - Reset Blur",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -36737,7 +36737,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_ring_swirl",
     "name": "Adaptive Blur Background - Ring Swirl",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -36939,7 +36939,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_ring",
     "name": "Adaptive Blur Background - Ring",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -37141,7 +37141,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_strong",
     "name": "Adaptive Blur Background - Strong",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -37343,7 +37343,7 @@
     "id": "mined_adaptive_blur_background_adaptive_blur_background_subtle",
     "name": "Adaptive Blur Background - Subtle",
     "group": "Adaptive: Blur Background",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Blur Background)",
+    "description": "Curated StudioRAW preset (Adaptive: Blur Background)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -37545,7 +37545,7 @@
     "id": "mined_adaptive_landscape_landscape_autumn01",
     "name": "Landscape - Autumn01",
     "group": "Adaptive: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Landscape)",
+    "description": "Curated StudioRAW preset (Adaptive: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -37747,7 +37747,7 @@
     "id": "mined_adaptive_landscape_landscape_autumn02",
     "name": "Landscape - Autumn02",
     "group": "Adaptive: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Landscape)",
+    "description": "Curated StudioRAW preset (Adaptive: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -37949,7 +37949,7 @@
     "id": "mined_adaptive_landscape_landscape_spring01",
     "name": "Landscape - Spring01",
     "group": "Adaptive: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Landscape)",
+    "description": "Curated StudioRAW preset (Adaptive: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -38151,7 +38151,7 @@
     "id": "mined_adaptive_landscape_landscape_spring02",
     "name": "Landscape - Spring02",
     "group": "Adaptive: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Landscape)",
+    "description": "Curated StudioRAW preset (Adaptive: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -38353,7 +38353,7 @@
     "id": "mined_adaptive_landscape_landscape_summer01",
     "name": "Landscape - Summer01",
     "group": "Adaptive: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Landscape)",
+    "description": "Curated StudioRAW preset (Adaptive: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -38555,7 +38555,7 @@
     "id": "mined_adaptive_landscape_landscape_summer02",
     "name": "Landscape - Summer02",
     "group": "Adaptive: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Landscape)",
+    "description": "Curated StudioRAW preset (Adaptive: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -38757,7 +38757,7 @@
     "id": "mined_adaptive_landscape_landscape_winter01",
     "name": "Landscape - Winter01",
     "group": "Adaptive: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Landscape)",
+    "description": "Curated StudioRAW preset (Adaptive: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -38959,7 +38959,7 @@
     "id": "mined_adaptive_landscape_landscape_winter02",
     "name": "Landscape - Winter02",
     "group": "Adaptive: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Landscape)",
+    "description": "Curated StudioRAW preset (Adaptive: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -39161,7 +39161,7 @@
     "id": "mined_adaptive_portrait_adaptive_darken_beard",
     "name": "Adaptive - Darken Beard",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -39363,7 +39363,7 @@
     "id": "mined_adaptive_portrait_adaptive_darken_eyebrows",
     "name": "Adaptive - Darken Eyebrows",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -39565,7 +39565,7 @@
     "id": "mined_adaptive_portrait_adaptive_enhance_clothes",
     "name": "Adaptive - Enhance Clothes",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -39767,7 +39767,7 @@
     "id": "mined_adaptive_portrait_adaptive_enhance_eyes",
     "name": "Adaptive - Enhance Eyes",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -39969,7 +39969,7 @@
     "id": "mined_adaptive_portrait_adaptive_enhance_portrait",
     "name": "Adaptive - Enhance Portrait",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -40171,7 +40171,7 @@
     "id": "mined_adaptive_portrait_adaptive_glamour_portrait",
     "name": "Adaptive - Glamour Portrait",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -40373,7 +40373,7 @@
     "id": "mined_adaptive_portrait_adaptive_gritty_portrait",
     "name": "Adaptive - Gritty Portrait",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -40575,7 +40575,7 @@
     "id": "mined_adaptive_portrait_adaptive_polished_portrait",
     "name": "Adaptive - Polished Portrait",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -40777,7 +40777,7 @@
     "id": "mined_adaptive_portrait_adaptive_smooth_facial_skin",
     "name": "Adaptive - Smooth Facial Skin",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -40979,7 +40979,7 @@
     "id": "mined_adaptive_portrait_adaptive_smooth_hair",
     "name": "Adaptive - Smooth Hair",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -41181,7 +41181,7 @@
     "id": "mined_adaptive_portrait_adaptive_texture_hair",
     "name": "Adaptive - Texture Hair",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -41383,7 +41383,7 @@
     "id": "mined_adaptive_portrait_adaptive_whiten_teeth",
     "name": "Adaptive - Whiten Teeth",
     "group": "Adaptive: Portrait",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Portrait)",
+    "description": "Curated StudioRAW preset (Adaptive: Portrait)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -41585,7 +41585,7 @@
     "id": "mined_adaptive_sky_adaptive_sky_blue_drama",
     "name": "Adaptive Sky - Blue Drama",
     "group": "Adaptive: Sky",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Sky)",
+    "description": "Curated StudioRAW preset (Adaptive: Sky)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -41787,7 +41787,7 @@
     "id": "mined_adaptive_sky_adaptive_sky_blue_hour",
     "name": "Adaptive Sky - Blue Hour",
     "group": "Adaptive: Sky",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Sky)",
+    "description": "Curated StudioRAW preset (Adaptive: Sky)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -41989,7 +41989,7 @@
     "id": "mined_adaptive_sky_adaptive_sky_blue_pop",
     "name": "Adaptive Sky - Blue Pop",
     "group": "Adaptive: Sky",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Sky)",
+    "description": "Curated StudioRAW preset (Adaptive: Sky)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -42191,7 +42191,7 @@
     "id": "mined_adaptive_sky_adaptive_sky_dark_drama",
     "name": "Adaptive Sky - Dark Drama",
     "group": "Adaptive: Sky",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Sky)",
+    "description": "Curated StudioRAW preset (Adaptive: Sky)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -42393,7 +42393,7 @@
     "id": "mined_adaptive_sky_adaptive_sky_golden_hour",
     "name": "Adaptive Sky - Golden Hour",
     "group": "Adaptive: Sky",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Sky)",
+    "description": "Curated StudioRAW preset (Adaptive: Sky)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -42595,7 +42595,7 @@
     "id": "mined_adaptive_sky_adaptive_sky_neon_tropics",
     "name": "Adaptive Sky - Neon Tropics",
     "group": "Adaptive: Sky",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Sky)",
+    "description": "Curated StudioRAW preset (Adaptive: Sky)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -42797,7 +42797,7 @@
     "id": "mined_adaptive_sky_adaptive_sky_storm_clouds",
     "name": "Adaptive Sky - Storm Clouds",
     "group": "Adaptive: Sky",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Sky)",
+    "description": "Curated StudioRAW preset (Adaptive: Sky)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -42999,7 +42999,7 @@
     "id": "mined_adaptive_sky_adaptive_sky_sunrise",
     "name": "Adaptive Sky - Sunrise",
     "group": "Adaptive: Sky",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Sky)",
+    "description": "Curated StudioRAW preset (Adaptive: Sky)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -43201,7 +43201,7 @@
     "id": "mined_adaptive_sky_adaptive_sky_sunset",
     "name": "Adaptive Sky - Sunset",
     "group": "Adaptive: Sky",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Sky)",
+    "description": "Curated StudioRAW preset (Adaptive: Sky)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -43403,7 +43403,7 @@
     "id": "mined_adaptive_subject_adaptive_subject_balance_contrast",
     "name": "Adaptive Subject - Balance Contrast",
     "group": "Adaptive: Subject",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Subject)",
+    "description": "Curated StudioRAW preset (Adaptive: Subject)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -43605,7 +43605,7 @@
     "id": "mined_adaptive_subject_adaptive_subject_cool_soft",
     "name": "Adaptive Subject - Cool Soft",
     "group": "Adaptive: Subject",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Subject)",
+    "description": "Curated StudioRAW preset (Adaptive: Subject)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -43807,7 +43807,7 @@
     "id": "mined_adaptive_subject_adaptive_subject_glow",
     "name": "Adaptive Subject - Glow",
     "group": "Adaptive: Subject",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Subject)",
+    "description": "Curated StudioRAW preset (Adaptive: Subject)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -44009,7 +44009,7 @@
     "id": "mined_adaptive_subject_adaptive_subject_light",
     "name": "Adaptive Subject - Light",
     "group": "Adaptive: Subject",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Subject)",
+    "description": "Curated StudioRAW preset (Adaptive: Subject)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -44211,7 +44211,7 @@
     "id": "mined_adaptive_subject_adaptive_subject_pop",
     "name": "Adaptive Subject - Pop",
     "group": "Adaptive: Subject",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Subject)",
+    "description": "Curated StudioRAW preset (Adaptive: Subject)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -44413,7 +44413,7 @@
     "id": "mined_adaptive_subject_adaptive_subject_soft",
     "name": "Adaptive Subject - Soft",
     "group": "Adaptive: Subject",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Subject)",
+    "description": "Curated StudioRAW preset (Adaptive: Subject)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -44615,7 +44615,7 @@
     "id": "mined_adaptive_subject_adaptive_subject_vibrant",
     "name": "Adaptive Subject - Vibrant",
     "group": "Adaptive: Subject",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Subject)",
+    "description": "Curated StudioRAW preset (Adaptive: Subject)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -44817,7 +44817,7 @@
     "id": "mined_adaptive_subject_adaptive_subject_warm_light",
     "name": "Adaptive Subject - Warm Light",
     "group": "Adaptive: Subject",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Subject)",
+    "description": "Curated StudioRAW preset (Adaptive: Subject)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -45019,7 +45019,7 @@
     "id": "mined_adaptive_subject_adaptive_subject_warm_pop",
     "name": "Adaptive Subject - Warm Pop",
     "group": "Adaptive: Subject",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Adaptive: Subject)",
+    "description": "Curated StudioRAW preset (Adaptive: Subject)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -45221,7 +45221,7 @@
     "id": "mined_auto_retro_ar01",
     "name": "AR01",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -45439,7 +45439,7 @@
     "id": "mined_auto_retro_ar02",
     "name": "AR02",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -45653,7 +45653,7 @@
     "id": "mined_auto_retro_ar03",
     "name": "AR03",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -45871,7 +45871,7 @@
     "id": "mined_auto_retro_ar04",
     "name": "AR04",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -46085,7 +46085,7 @@
     "id": "mined_auto_retro_ar05",
     "name": "AR05",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -46303,7 +46303,7 @@
     "id": "mined_auto_retro_ar06",
     "name": "AR06",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -46521,7 +46521,7 @@
     "id": "mined_auto_retro_ar07",
     "name": "AR07",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -46739,7 +46739,7 @@
     "id": "mined_auto_retro_ar08",
     "name": "AR08",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -46953,7 +46953,7 @@
     "id": "mined_auto_retro_ar09",
     "name": "AR09",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -47171,7 +47171,7 @@
     "id": "mined_auto_retro_ar10",
     "name": "AR10",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -47389,7 +47389,7 @@
     "id": "mined_auto_retro_ar11",
     "name": "AR11",
     "group": "Auto+: Retro",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Auto+: Retro)",
+    "description": "Curated StudioRAW preset (Auto+: Retro)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -47603,7 +47603,7 @@
     "id": "mined_portraits_black_white_pb01",
     "name": "PB01",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -47821,7 +47821,7 @@
     "id": "mined_portraits_black_white_pb02",
     "name": "PB02",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -48039,7 +48039,7 @@
     "id": "mined_portraits_black_white_pb03",
     "name": "PB03",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -48253,7 +48253,7 @@
     "id": "mined_portraits_black_white_pb04",
     "name": "PB04",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -48475,7 +48475,7 @@
     "id": "mined_portraits_black_white_pb05",
     "name": "PB05",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -48689,7 +48689,7 @@
     "id": "mined_portraits_black_white_pb06",
     "name": "PB06",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -48907,7 +48907,7 @@
     "id": "mined_portraits_black_white_pb07",
     "name": "PB07",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -49125,7 +49125,7 @@
     "id": "mined_portraits_black_white_pb08",
     "name": "PB08",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -49343,7 +49343,7 @@
     "id": "mined_portraits_black_white_pb09",
     "name": "PB09",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -49565,7 +49565,7 @@
     "id": "mined_portraits_black_white_pb10",
     "name": "PB10",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -49779,7 +49779,7 @@
     "id": "mined_portraits_black_white_pb11",
     "name": "PB11",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -49993,7 +49993,7 @@
     "id": "mined_portraits_black_white_pb12",
     "name": "PB12",
     "group": "Portraits: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Black & White)",
+    "description": "Curated StudioRAW preset (Portraits: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -50215,7 +50215,7 @@
     "id": "mined_portraits_deep_skin_pd01_orange",
     "name": "PD01 Orange",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -50425,7 +50425,7 @@
     "id": "mined_portraits_deep_skin_pd01_red",
     "name": "PD01 Red",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -50635,7 +50635,7 @@
     "id": "mined_portraits_deep_skin_pd01_yellow",
     "name": "PD01 Yellow",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -50845,7 +50845,7 @@
     "id": "mined_portraits_deep_skin_pd02_orange",
     "name": "PD02 Orange",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -51059,7 +51059,7 @@
     "id": "mined_portraits_deep_skin_pd02_red",
     "name": "PD02 Red",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -51273,7 +51273,7 @@
     "id": "mined_portraits_deep_skin_pd02_yellow",
     "name": "PD02 Yellow",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -51487,7 +51487,7 @@
     "id": "mined_portraits_deep_skin_pd03_orange",
     "name": "PD03 Orange",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -51697,7 +51697,7 @@
     "id": "mined_portraits_deep_skin_pd03_red",
     "name": "PD03 Red",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -51907,7 +51907,7 @@
     "id": "mined_portraits_deep_skin_pd03_yellow",
     "name": "PD03 Yellow",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -52117,7 +52117,7 @@
     "id": "mined_portraits_deep_skin_pd04_orange",
     "name": "PD04 Orange",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -52343,7 +52343,7 @@
     "id": "mined_portraits_deep_skin_pd04_red",
     "name": "PD04 Red",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -52569,7 +52569,7 @@
     "id": "mined_portraits_deep_skin_pd04_yellow",
     "name": "PD04 Yellow",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -52795,7 +52795,7 @@
     "id": "mined_portraits_deep_skin_pd05_orange",
     "name": "PD05 Orange",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -53021,7 +53021,7 @@
     "id": "mined_portraits_deep_skin_pd05_red",
     "name": "PD05 Red",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -53247,7 +53247,7 @@
     "id": "mined_portraits_deep_skin_pd05_yellow",
     "name": "PD05 Yellow",
     "group": "Portraits: Deep Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Deep Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Deep Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -53473,7 +53473,7 @@
     "id": "mined_portraits_edgy_pe01",
     "name": "PE01",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -53695,7 +53695,7 @@
     "id": "mined_portraits_edgy_pe02",
     "name": "PE02",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -53909,7 +53909,7 @@
     "id": "mined_portraits_edgy_pe03",
     "name": "PE03",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -54131,7 +54131,7 @@
     "id": "mined_portraits_edgy_pe04",
     "name": "PE04",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -54361,7 +54361,7 @@
     "id": "mined_portraits_edgy_pe05",
     "name": "PE05",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -54599,7 +54599,7 @@
     "id": "mined_portraits_edgy_pe06",
     "name": "PE06",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -54809,7 +54809,7 @@
     "id": "mined_portraits_edgy_pe07",
     "name": "PE07",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -55015,7 +55015,7 @@
     "id": "mined_portraits_edgy_pe08",
     "name": "PE08",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -55229,7 +55229,7 @@
     "id": "mined_portraits_edgy_pe09",
     "name": "PE09",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -55447,7 +55447,7 @@
     "id": "mined_portraits_edgy_pe10",
     "name": "PE10",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -55665,7 +55665,7 @@
     "id": "mined_portraits_edgy_pe11",
     "name": "PE11",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -55883,7 +55883,7 @@
     "id": "mined_portraits_edgy_pe12",
     "name": "PE12",
     "group": "Portraits: Edgy",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Edgy)",
+    "description": "Curated StudioRAW preset (Portraits: Edgy)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -56105,7 +56105,7 @@
     "id": "mined_portraits_group_pg01",
     "name": "PG01",
     "group": "Portraits: Group",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Group)",
+    "description": "Curated StudioRAW preset (Portraits: Group)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -56331,7 +56331,7 @@
     "id": "mined_portraits_group_pg02",
     "name": "PG02",
     "group": "Portraits: Group",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Group)",
+    "description": "Curated StudioRAW preset (Portraits: Group)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -56537,7 +56537,7 @@
     "id": "mined_portraits_group_pg03",
     "name": "PG03",
     "group": "Portraits: Group",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Group)",
+    "description": "Curated StudioRAW preset (Portraits: Group)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -56747,7 +56747,7 @@
     "id": "mined_portraits_group_pg04",
     "name": "PG04",
     "group": "Portraits: Group",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Group)",
+    "description": "Curated StudioRAW preset (Portraits: Group)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -56973,7 +56973,7 @@
     "id": "mined_portraits_group_pg05",
     "name": "PG05",
     "group": "Portraits: Group",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Group)",
+    "description": "Curated StudioRAW preset (Portraits: Group)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -57223,7 +57223,7 @@
     "id": "mined_portraits_group_pg06",
     "name": "PG06",
     "group": "Portraits: Group",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Group)",
+    "description": "Curated StudioRAW preset (Portraits: Group)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -57473,7 +57473,7 @@
     "id": "mined_portraits_group_pg07",
     "name": "PG07",
     "group": "Portraits: Group",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Group)",
+    "description": "Curated StudioRAW preset (Portraits: Group)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -57699,7 +57699,7 @@
     "id": "mined_portraits_group_pg08",
     "name": "PG08",
     "group": "Portraits: Group",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Group)",
+    "description": "Curated StudioRAW preset (Portraits: Group)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -57909,7 +57909,7 @@
     "id": "mined_portraits_light_skin_pl01",
     "name": "PL01",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -58135,7 +58135,7 @@
     "id": "mined_portraits_light_skin_pl02",
     "name": "PL02",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -58361,7 +58361,7 @@
     "id": "mined_portraits_light_skin_pl03",
     "name": "PL03",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -58631,7 +58631,7 @@
     "id": "mined_portraits_light_skin_pl04",
     "name": "PL04",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -58857,7 +58857,7 @@
     "id": "mined_portraits_light_skin_pl05",
     "name": "PL05",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -59091,7 +59091,7 @@
     "id": "mined_portraits_light_skin_pl06",
     "name": "PL06",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -59365,7 +59365,7 @@
     "id": "mined_portraits_light_skin_pl07",
     "name": "PL07",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -59595,7 +59595,7 @@
     "id": "mined_portraits_light_skin_pl08",
     "name": "PL08",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -59825,7 +59825,7 @@
     "id": "mined_portraits_light_skin_pl09",
     "name": "PL09",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -60075,7 +60075,7 @@
     "id": "mined_portraits_light_skin_pl10",
     "name": "PL10",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -60305,7 +60305,7 @@
     "id": "mined_portraits_light_skin_pl11",
     "name": "PL11",
     "group": "Portraits: Light Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Light Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Light Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -60531,7 +60531,7 @@
     "id": "mined_portraits_medium_skin_pm01",
     "name": "PM01",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -60741,7 +60741,7 @@
     "id": "mined_portraits_medium_skin_pm02",
     "name": "PM02",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -60951,7 +60951,7 @@
     "id": "mined_portraits_medium_skin_pm03",
     "name": "PM03",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -61161,7 +61161,7 @@
     "id": "mined_portraits_medium_skin_pm04",
     "name": "PM04",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -61371,7 +61371,7 @@
     "id": "mined_portraits_medium_skin_pm05",
     "name": "PM05",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -61581,7 +61581,7 @@
     "id": "mined_portraits_medium_skin_pm06",
     "name": "PM06",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -61819,7 +61819,7 @@
     "id": "mined_portraits_medium_skin_pm07",
     "name": "PM07",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -62033,7 +62033,7 @@
     "id": "mined_portraits_medium_skin_pm08",
     "name": "PM08",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -62259,7 +62259,7 @@
     "id": "mined_portraits_medium_skin_pm09",
     "name": "PM09",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -62461,7 +62461,7 @@
     "id": "mined_portraits_medium_skin_pm10",
     "name": "PM10",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -62675,7 +62675,7 @@
     "id": "mined_portraits_medium_skin_pm11",
     "name": "PM11",
     "group": "Portraits: Medium Skin",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Portraits: Medium Skin)",
+    "description": "Curated StudioRAW preset (Portraits: Medium Skin)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -62897,7 +62897,7 @@
     "id": "mined_seasons_autumn_tm01",
     "name": "TM01",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -63099,7 +63099,7 @@
     "id": "mined_seasons_autumn_tm02",
     "name": "TM02",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -63301,7 +63301,7 @@
     "id": "mined_seasons_autumn_tm03",
     "name": "TM03",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -63503,7 +63503,7 @@
     "id": "mined_seasons_autumn_tm04",
     "name": "TM04",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -63705,7 +63705,7 @@
     "id": "mined_seasons_autumn_tm05",
     "name": "TM05",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -63907,7 +63907,7 @@
     "id": "mined_seasons_autumn_tm06",
     "name": "TM06",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -64109,7 +64109,7 @@
     "id": "mined_seasons_autumn_tm07",
     "name": "TM07",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -64311,7 +64311,7 @@
     "id": "mined_seasons_autumn_tm08",
     "name": "TM08",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -64513,7 +64513,7 @@
     "id": "mined_seasons_autumn_tm09",
     "name": "TM09",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -64715,7 +64715,7 @@
     "id": "mined_seasons_autumn_tm10",
     "name": "TM10",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -64917,7 +64917,7 @@
     "id": "mined_seasons_autumn_tm11",
     "name": "TM11",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -65119,7 +65119,7 @@
     "id": "mined_seasons_autumn_tm12",
     "name": "TM12",
     "group": "Seasons: Autumn",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Autumn)",
+    "description": "Curated StudioRAW preset (Seasons: Autumn)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -65321,7 +65321,7 @@
     "id": "mined_seasons_spring_sp01",
     "name": "SP01",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -65531,7 +65531,7 @@
     "id": "mined_seasons_spring_sp02",
     "name": "SP02",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -65769,7 +65769,7 @@
     "id": "mined_seasons_spring_sp03",
     "name": "SP03",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -66015,7 +66015,7 @@
     "id": "mined_seasons_spring_sp04",
     "name": "SP04",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -66253,7 +66253,7 @@
     "id": "mined_seasons_spring_sp05",
     "name": "SP05",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -66499,7 +66499,7 @@
     "id": "mined_seasons_spring_sp06",
     "name": "SP06",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -66725,7 +66725,7 @@
     "id": "mined_seasons_spring_sp07",
     "name": "SP07",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -66939,7 +66939,7 @@
     "id": "mined_seasons_spring_sp08",
     "name": "SP08",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -67185,7 +67185,7 @@
     "id": "mined_seasons_spring_sp09",
     "name": "SP09",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -67419,7 +67419,7 @@
     "id": "mined_seasons_spring_sp10",
     "name": "SP10",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -67665,7 +67665,7 @@
     "id": "mined_seasons_spring_sp11",
     "name": "SP11",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -67875,7 +67875,7 @@
     "id": "mined_seasons_spring_sp12",
     "name": "SP12",
     "group": "Seasons: Spring",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Spring)",
+    "description": "Curated StudioRAW preset (Seasons: Spring)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -68125,7 +68125,7 @@
     "id": "mined_seasons_summer_sm01",
     "name": "SM01",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -68327,7 +68327,7 @@
     "id": "mined_seasons_summer_sm02",
     "name": "SM02",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -68753,7 +68753,7 @@
     "id": "mined_seasons_summer_sm03",
     "name": "SM03",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -68955,7 +68955,7 @@
     "id": "mined_seasons_summer_sm04",
     "name": "SM04",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -69381,7 +69381,7 @@
     "id": "mined_seasons_summer_sm05",
     "name": "SM05",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -69583,7 +69583,7 @@
     "id": "mined_seasons_summer_sm06",
     "name": "SM06",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -69785,7 +69785,7 @@
     "id": "mined_seasons_summer_sm07",
     "name": "SM07",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -70007,7 +70007,7 @@
     "id": "mined_seasons_summer_sm08",
     "name": "SM08",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -70209,7 +70209,7 @@
     "id": "mined_seasons_summer_sm09",
     "name": "SM09",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -70411,7 +70411,7 @@
     "id": "mined_seasons_summer_sm10",
     "name": "SM10",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -70837,7 +70837,7 @@
     "id": "mined_seasons_summer_sm11",
     "name": "SM11",
     "group": "Seasons: Summer",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Summer)",
+    "description": "Curated StudioRAW preset (Seasons: Summer)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -71039,7 +71039,7 @@
     "id": "mined_seasons_winter_wn01",
     "name": "WN01",
     "group": "Seasons: Winter",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Winter)",
+    "description": "Curated StudioRAW preset (Seasons: Winter)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -71265,7 +71265,7 @@
     "id": "mined_seasons_winter_wn02",
     "name": "WN02",
     "group": "Seasons: Winter",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Winter)",
+    "description": "Curated StudioRAW preset (Seasons: Winter)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -71475,7 +71475,7 @@
     "id": "mined_seasons_winter_wn03",
     "name": "WN03",
     "group": "Seasons: Winter",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Winter)",
+    "description": "Curated StudioRAW preset (Seasons: Winter)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -71697,7 +71697,7 @@
     "id": "mined_seasons_winter_wn04",
     "name": "WN04",
     "group": "Seasons: Winter",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Winter)",
+    "description": "Curated StudioRAW preset (Seasons: Winter)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -71899,7 +71899,7 @@
     "id": "mined_seasons_winter_wn05",
     "name": "WN05",
     "group": "Seasons: Winter",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Winter)",
+    "description": "Curated StudioRAW preset (Seasons: Winter)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -72129,7 +72129,7 @@
     "id": "mined_seasons_winter_wn06",
     "name": "WN06",
     "group": "Seasons: Winter",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Winter)",
+    "description": "Curated StudioRAW preset (Seasons: Winter)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -72347,7 +72347,7 @@
     "id": "mined_seasons_winter_wn07",
     "name": "WN07",
     "group": "Seasons: Winter",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Winter)",
+    "description": "Curated StudioRAW preset (Seasons: Winter)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -72549,7 +72549,7 @@
     "id": "mined_seasons_winter_wn08",
     "name": "WN08",
     "group": "Seasons: Winter",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Winter)",
+    "description": "Curated StudioRAW preset (Seasons: Winter)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -72751,7 +72751,7 @@
     "id": "mined_seasons_winter_wn09",
     "name": "WN09",
     "group": "Seasons: Winter",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Winter)",
+    "description": "Curated StudioRAW preset (Seasons: Winter)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -72961,7 +72961,7 @@
     "id": "mined_seasons_winter_wn10",
     "name": "WN10",
     "group": "Seasons: Winter",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Seasons: Winter)",
+    "description": "Curated StudioRAW preset (Seasons: Winter)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -73179,7 +73179,7 @@
     "id": "mined_style_black_white_bw01",
     "name": "BW01",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -73389,7 +73389,7 @@
     "id": "mined_style_black_white_bw02",
     "name": "BW02",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -73599,7 +73599,7 @@
     "id": "mined_style_black_white_bw03",
     "name": "BW03",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -73809,7 +73809,7 @@
     "id": "mined_style_black_white_bw04",
     "name": "BW04",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -74019,7 +74019,7 @@
     "id": "mined_style_black_white_bw05",
     "name": "BW05",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -74229,7 +74229,7 @@
     "id": "mined_style_black_white_bw06",
     "name": "BW06",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -74439,7 +74439,7 @@
     "id": "mined_style_black_white_bw07",
     "name": "BW07",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -74649,7 +74649,7 @@
     "id": "mined_style_black_white_bw08",
     "name": "BW08",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -74859,7 +74859,7 @@
     "id": "mined_style_black_white_bw09",
     "name": "BW09",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -75069,7 +75069,7 @@
     "id": "mined_style_black_white_bw10",
     "name": "BW10",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -75279,7 +75279,7 @@
     "id": "mined_style_black_white_bw11",
     "name": "BW11",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -75489,7 +75489,7 @@
     "id": "mined_style_black_white_bw12",
     "name": "BW12",
     "group": "Style: Black & White",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Black & White)",
+    "description": "Curated StudioRAW preset (Style: Black & White)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -75699,7 +75699,7 @@
     "id": "mined_style_cinematic_ii_cn11",
     "name": "CN11",
     "group": "Style: Cinematic II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic II)",
+    "description": "Curated StudioRAW preset (Style: Cinematic II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -75925,7 +75925,7 @@
     "id": "mined_style_cinematic_ii_cn12",
     "name": "CN12",
     "group": "Style: Cinematic II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic II)",
+    "description": "Curated StudioRAW preset (Style: Cinematic II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -76135,7 +76135,7 @@
     "id": "mined_style_cinematic_ii_cn13",
     "name": "CN13",
     "group": "Style: Cinematic II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic II)",
+    "description": "Curated StudioRAW preset (Style: Cinematic II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -76341,7 +76341,7 @@
     "id": "mined_style_cinematic_ii_cn14",
     "name": "CN14",
     "group": "Style: Cinematic II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic II)",
+    "description": "Curated StudioRAW preset (Style: Cinematic II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -76555,7 +76555,7 @@
     "id": "mined_style_cinematic_ii_cn15",
     "name": "CN15",
     "group": "Style: Cinematic II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic II)",
+    "description": "Curated StudioRAW preset (Style: Cinematic II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -76765,7 +76765,7 @@
     "id": "mined_style_cinematic_ii_cn16",
     "name": "CN16",
     "group": "Style: Cinematic II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic II)",
+    "description": "Curated StudioRAW preset (Style: Cinematic II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -76979,7 +76979,7 @@
     "id": "mined_style_cinematic_ii_cn17",
     "name": "CN17",
     "group": "Style: Cinematic II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic II)",
+    "description": "Curated StudioRAW preset (Style: Cinematic II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -77201,7 +77201,7 @@
     "id": "mined_style_cinematic_ii_cn18",
     "name": "CN18",
     "group": "Style: Cinematic II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic II)",
+    "description": "Curated StudioRAW preset (Style: Cinematic II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -77415,7 +77415,7 @@
     "id": "mined_style_cinematic_cn01",
     "name": "CN01",
     "group": "Style: Cinematic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic)",
+    "description": "Curated StudioRAW preset (Style: Cinematic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -77677,7 +77677,7 @@
     "id": "mined_style_cinematic_cn02",
     "name": "CN02",
     "group": "Style: Cinematic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic)",
+    "description": "Curated StudioRAW preset (Style: Cinematic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -77939,7 +77939,7 @@
     "id": "mined_style_cinematic_cn03",
     "name": "CN03",
     "group": "Style: Cinematic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic)",
+    "description": "Curated StudioRAW preset (Style: Cinematic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -78201,7 +78201,7 @@
     "id": "mined_style_cinematic_cn04",
     "name": "CN04",
     "group": "Style: Cinematic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic)",
+    "description": "Curated StudioRAW preset (Style: Cinematic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -78463,7 +78463,7 @@
     "id": "mined_style_cinematic_cn05",
     "name": "CN05",
     "group": "Style: Cinematic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic)",
+    "description": "Curated StudioRAW preset (Style: Cinematic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -78725,7 +78725,7 @@
     "id": "mined_style_cinematic_cn06",
     "name": "CN06",
     "group": "Style: Cinematic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic)",
+    "description": "Curated StudioRAW preset (Style: Cinematic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -78987,7 +78987,7 @@
     "id": "mined_style_cinematic_cn07",
     "name": "CN07",
     "group": "Style: Cinematic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic)",
+    "description": "Curated StudioRAW preset (Style: Cinematic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -79249,7 +79249,7 @@
     "id": "mined_style_cinematic_cn08",
     "name": "CN08",
     "group": "Style: Cinematic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic)",
+    "description": "Curated StudioRAW preset (Style: Cinematic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -79511,7 +79511,7 @@
     "id": "mined_style_cinematic_cn09",
     "name": "CN09",
     "group": "Style: Cinematic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic)",
+    "description": "Curated StudioRAW preset (Style: Cinematic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -79773,7 +79773,7 @@
     "id": "mined_style_cinematic_cn10",
     "name": "CN10",
     "group": "Style: Cinematic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Cinematic)",
+    "description": "Curated StudioRAW preset (Style: Cinematic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -80035,7 +80035,7 @@
     "id": "mined_style_film_inspired_film_inspired_bold_b_w",
     "name": "Film-Inspired - Bold B&W",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -80237,7 +80237,7 @@
     "id": "mined_style_film_inspired_film_inspired_cool_b_w",
     "name": "Film-Inspired - Cool B&W",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -80443,7 +80443,7 @@
     "id": "mined_style_film_inspired_film_inspired_deep_blue",
     "name": "Film-Inspired - Deep Blue",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -80657,7 +80657,7 @@
     "id": "mined_style_film_inspired_film_inspired_deep_sage",
     "name": "Film-Inspired - Deep Sage",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -80863,7 +80863,7 @@
     "id": "mined_style_film_inspired_film_inspired_faded_blue",
     "name": "Film-Inspired - Faded Blue",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -81073,7 +81073,7 @@
     "id": "mined_style_film_inspired_film_inspired_light_sage",
     "name": "Film-Inspired - Light Sage",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -81275,7 +81275,7 @@
     "id": "mined_style_film_inspired_film_inspired_muted_b_w",
     "name": "Film-Inspired - Muted B&W",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -81477,7 +81477,7 @@
     "id": "mined_style_film_inspired_film_inspired_rich_gold",
     "name": "Film-Inspired - Rich Gold",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -81683,7 +81683,7 @@
     "id": "mined_style_film_inspired_film_inspired_soft_ember",
     "name": "Film-Inspired - Soft Ember",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -81885,7 +81885,7 @@
     "id": "mined_style_film_inspired_film_inspired_strong_ember",
     "name": "Film-Inspired - Strong Ember",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -82087,7 +82087,7 @@
     "id": "mined_style_film_inspired_film_inspired_warm_b_w",
     "name": "Film-Inspired - Warm B&W",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -82289,7 +82289,7 @@
     "id": "mined_style_film_inspired_film_inspired_warm_gold",
     "name": "Film-Inspired - Warm Gold",
     "group": "Style: Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Film-Inspired)",
+    "description": "Curated StudioRAW preset (Style: Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -82491,7 +82491,7 @@
     "id": "mined_film_inspired_film_inspired_01",
     "name": "Film-Inspired 01",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -82749,7 +82749,7 @@
     "id": "mined_film_inspired_film_inspired_02",
     "name": "Film-Inspired 02",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -83027,7 +83027,7 @@
     "id": "mined_film_inspired_film_inspired_03",
     "name": "Film-Inspired 03",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -83285,7 +83285,7 @@
     "id": "mined_film_inspired_film_inspired_04",
     "name": "Film-Inspired 04",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -83543,7 +83543,7 @@
     "id": "mined_film_inspired_film_inspired_05",
     "name": "Film-Inspired 05",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -83801,7 +83801,7 @@
     "id": "mined_film_inspired_film_inspired_06",
     "name": "Film-Inspired 06",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -84023,7 +84023,7 @@
     "id": "mined_film_inspired_film_inspired_07",
     "name": "Film-Inspired 07",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -84249,7 +84249,7 @@
     "id": "mined_film_inspired_film_inspired_08",
     "name": "Film-Inspired 08",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -84467,7 +84467,7 @@
     "id": "mined_film_inspired_film_inspired_09",
     "name": "Film-Inspired 09",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -84733,7 +84733,7 @@
     "id": "mined_film_inspired_film_inspired_10",
     "name": "Film-Inspired 10",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -84943,7 +84943,7 @@
     "id": "mined_film_inspired_film_inspired_11",
     "name": "Film-Inspired 11",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -85169,7 +85169,7 @@
     "id": "mined_film_inspired_film_inspired_12",
     "name": "Film-Inspired 12",
     "group": "Film-Inspired",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Film-Inspired)",
+    "description": "Curated StudioRAW preset (Film-Inspired)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -85399,7 +85399,7 @@
     "id": "mined_style_futuristic_ft01",
     "name": "FT01",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -85617,7 +85617,7 @@
     "id": "mined_style_futuristic_ft02",
     "name": "FT02",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -85819,7 +85819,7 @@
     "id": "mined_style_futuristic_ft03",
     "name": "FT03",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -86037,7 +86037,7 @@
     "id": "mined_style_futuristic_ft04",
     "name": "FT04",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -86259,7 +86259,7 @@
     "id": "mined_style_futuristic_ft05",
     "name": "FT05",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -86477,7 +86477,7 @@
     "id": "mined_style_futuristic_ft06",
     "name": "FT06",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -86703,7 +86703,7 @@
     "id": "mined_style_futuristic_ft07",
     "name": "FT07",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -86961,7 +86961,7 @@
     "id": "mined_style_futuristic_ft08",
     "name": "FT08",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -87183,7 +87183,7 @@
     "id": "mined_style_futuristic_ft09",
     "name": "FT09",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -87421,7 +87421,7 @@
     "id": "mined_style_futuristic_ft10",
     "name": "FT10",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -87651,7 +87651,7 @@
     "id": "mined_style_futuristic_ft11",
     "name": "FT11",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -87877,7 +87877,7 @@
     "id": "mined_style_futuristic_ft12",
     "name": "FT12",
     "group": "Style: Futuristic",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Futuristic)",
+    "description": "Curated StudioRAW preset (Style: Futuristic)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -88095,7 +88095,7 @@
     "id": "mined_style_vintage_grain_off",
     "name": "Grain Off",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -88297,7 +88297,7 @@
     "id": "mined_style_vintage_vn01",
     "name": "VN01",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -88527,7 +88527,7 @@
     "id": "mined_style_vintage_vn02",
     "name": "VN02",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -88745,7 +88745,7 @@
     "id": "mined_style_vintage_vn03",
     "name": "VN03",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -88975,7 +88975,7 @@
     "id": "mined_style_vintage_vn04",
     "name": "VN04",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -89205,7 +89205,7 @@
     "id": "mined_style_vintage_vn05",
     "name": "VN05",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -89439,7 +89439,7 @@
     "id": "mined_style_vintage_vn06",
     "name": "VN06",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -89669,7 +89669,7 @@
     "id": "mined_style_vintage_vn07",
     "name": "VN07",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -89899,7 +89899,7 @@
     "id": "mined_style_vintage_vn08",
     "name": "VN08",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -90129,7 +90129,7 @@
     "id": "mined_style_vintage_vn09",
     "name": "VN09",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -90359,7 +90359,7 @@
     "id": "mined_style_vintage_vn10",
     "name": "VN10",
     "group": "Style: Vintage",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Style: Vintage)",
+    "description": "Curated StudioRAW preset (Style: Vintage)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -90573,7 +90573,7 @@
     "id": "mined_subject_concerts_ct01",
     "name": "CT01",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -90795,7 +90795,7 @@
     "id": "mined_subject_concerts_ct02",
     "name": "CT02",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -91001,7 +91001,7 @@
     "id": "mined_subject_concerts_ct03",
     "name": "CT03",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -91211,7 +91211,7 @@
     "id": "mined_subject_concerts_ct04",
     "name": "CT04",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -91421,7 +91421,7 @@
     "id": "mined_subject_concerts_ct05",
     "name": "CT05",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -91655,7 +91655,7 @@
     "id": "mined_subject_concerts_ct06",
     "name": "CT06",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -91869,7 +91869,7 @@
     "id": "mined_subject_concerts_ct07",
     "name": "CT07",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -92083,7 +92083,7 @@
     "id": "mined_subject_concerts_ct08",
     "name": "CT08",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -92309,7 +92309,7 @@
     "id": "mined_subject_concerts_ct09",
     "name": "CT09",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -92535,7 +92535,7 @@
     "id": "mined_subject_concerts_ct10",
     "name": "CT10",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -92745,7 +92745,7 @@
     "id": "mined_subject_concerts_ct11",
     "name": "CT11",
     "group": "Subject: Concerts",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Concerts)",
+    "description": "Curated StudioRAW preset (Subject: Concerts)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -92959,7 +92959,7 @@
     "id": "mined_subject_food_fd01",
     "name": "FD01",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -93173,7 +93173,7 @@
     "id": "mined_subject_food_fd02",
     "name": "FD02",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -93375,7 +93375,7 @@
     "id": "mined_subject_food_fd03",
     "name": "FD03",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -93585,7 +93585,7 @@
     "id": "mined_subject_food_fd04",
     "name": "FD04",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -93811,7 +93811,7 @@
     "id": "mined_subject_food_fd05",
     "name": "FD05",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -94033,7 +94033,7 @@
     "id": "mined_subject_food_fd06",
     "name": "FD06",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -94251,7 +94251,7 @@
     "id": "mined_subject_food_fd07",
     "name": "FD07",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -94465,7 +94465,7 @@
     "id": "mined_subject_food_fd08",
     "name": "FD08",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -94679,7 +94679,7 @@
     "id": "mined_subject_food_fd09",
     "name": "FD09",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -94925,7 +94925,7 @@
     "id": "mined_subject_food_fd10",
     "name": "FD10",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -95135,7 +95135,7 @@
     "id": "mined_subject_food_fd11",
     "name": "FD11",
     "group": "Subject: Food",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Food)",
+    "description": "Curated StudioRAW preset (Subject: Food)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -95349,7 +95349,7 @@
     "id": "mined_subject_landscape_ln01",
     "name": "LN01",
     "group": "Subject: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Landscape)",
+    "description": "Curated StudioRAW preset (Subject: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -95599,7 +95599,7 @@
     "id": "mined_subject_landscape_ln02",
     "name": "LN02",
     "group": "Subject: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Landscape)",
+    "description": "Curated StudioRAW preset (Subject: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -95809,7 +95809,7 @@
     "id": "mined_subject_landscape_ln03",
     "name": "LN03",
     "group": "Subject: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Landscape)",
+    "description": "Curated StudioRAW preset (Subject: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -96051,7 +96051,7 @@
     "id": "mined_subject_landscape_ln04",
     "name": "LN04",
     "group": "Subject: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Landscape)",
+    "description": "Curated StudioRAW preset (Subject: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -96281,7 +96281,7 @@
     "id": "mined_subject_landscape_ln05",
     "name": "LN05",
     "group": "Subject: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Landscape)",
+    "description": "Curated StudioRAW preset (Subject: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -96503,7 +96503,7 @@
     "id": "mined_subject_landscape_ln06",
     "name": "LN06",
     "group": "Subject: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Landscape)",
+    "description": "Curated StudioRAW preset (Subject: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -96753,7 +96753,7 @@
     "id": "mined_subject_landscape_ln07",
     "name": "LN07",
     "group": "Subject: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Landscape)",
+    "description": "Curated StudioRAW preset (Subject: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -96971,7 +96971,7 @@
     "id": "mined_subject_landscape_ln08",
     "name": "LN08",
     "group": "Subject: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Landscape)",
+    "description": "Curated StudioRAW preset (Subject: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -97197,7 +97197,7 @@
     "id": "mined_subject_landscape_ln09",
     "name": "LN09",
     "group": "Subject: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Landscape)",
+    "description": "Curated StudioRAW preset (Subject: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -97427,7 +97427,7 @@
     "id": "mined_subject_landscape_ln10",
     "name": "LN10",
     "group": "Subject: Landscape",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Landscape)",
+    "description": "Curated StudioRAW preset (Subject: Landscape)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -97669,7 +97669,7 @@
     "id": "mined_subject_lifestyle_lf01",
     "name": "LF01",
     "group": "Subject: Lifestyle",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Lifestyle)",
+    "description": "Curated StudioRAW preset (Subject: Lifestyle)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -97919,7 +97919,7 @@
     "id": "mined_subject_lifestyle_lf02",
     "name": "LF02",
     "group": "Subject: Lifestyle",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Lifestyle)",
+    "description": "Curated StudioRAW preset (Subject: Lifestyle)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -98153,7 +98153,7 @@
     "id": "mined_subject_lifestyle_lf03",
     "name": "LF03",
     "group": "Subject: Lifestyle",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Lifestyle)",
+    "description": "Curated StudioRAW preset (Subject: Lifestyle)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -98411,7 +98411,7 @@
     "id": "mined_subject_lifestyle_lf04",
     "name": "LF04",
     "group": "Subject: Lifestyle",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Lifestyle)",
+    "description": "Curated StudioRAW preset (Subject: Lifestyle)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -98665,7 +98665,7 @@
     "id": "mined_subject_lifestyle_lf05",
     "name": "LF05",
     "group": "Subject: Lifestyle",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Lifestyle)",
+    "description": "Curated StudioRAW preset (Subject: Lifestyle)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -98919,7 +98919,7 @@
     "id": "mined_subject_lifestyle_lf06",
     "name": "LF06",
     "group": "Subject: Lifestyle",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Lifestyle)",
+    "description": "Curated StudioRAW preset (Subject: Lifestyle)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -99177,7 +99177,7 @@
     "id": "mined_subject_lifestyle_lf07",
     "name": "LF07",
     "group": "Subject: Lifestyle",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Lifestyle)",
+    "description": "Curated StudioRAW preset (Subject: Lifestyle)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -99435,7 +99435,7 @@
     "id": "mined_subject_lifestyle_lf08",
     "name": "LF08",
     "group": "Subject: Lifestyle",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Lifestyle)",
+    "description": "Curated StudioRAW preset (Subject: Lifestyle)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -99689,7 +99689,7 @@
     "id": "mined_subject_travel_ii_tr11",
     "name": "TR11",
     "group": "Subject: Travel II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel II)",
+    "description": "Curated StudioRAW preset (Subject: Travel II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -99907,7 +99907,7 @@
     "id": "mined_subject_travel_ii_tr12",
     "name": "TR12",
     "group": "Subject: Travel II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel II)",
+    "description": "Curated StudioRAW preset (Subject: Travel II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -100145,7 +100145,7 @@
     "id": "mined_subject_travel_ii_tr13",
     "name": "TR13",
     "group": "Subject: Travel II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel II)",
+    "description": "Curated StudioRAW preset (Subject: Travel II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -100379,7 +100379,7 @@
     "id": "mined_subject_travel_ii_tr14",
     "name": "TR14",
     "group": "Subject: Travel II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel II)",
+    "description": "Curated StudioRAW preset (Subject: Travel II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -100593,7 +100593,7 @@
     "id": "mined_subject_travel_ii_tr15",
     "name": "TR15",
     "group": "Subject: Travel II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel II)",
+    "description": "Curated StudioRAW preset (Subject: Travel II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -100823,7 +100823,7 @@
     "id": "mined_subject_travel_ii_tr16",
     "name": "TR16",
     "group": "Subject: Travel II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel II)",
+    "description": "Curated StudioRAW preset (Subject: Travel II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -101037,7 +101037,7 @@
     "id": "mined_subject_travel_ii_tr17",
     "name": "TR17",
     "group": "Subject: Travel II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel II)",
+    "description": "Curated StudioRAW preset (Subject: Travel II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -101255,7 +101255,7 @@
     "id": "mined_subject_travel_ii_tr18",
     "name": "TR18",
     "group": "Subject: Travel II",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel II)",
+    "description": "Curated StudioRAW preset (Subject: Travel II)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -101473,7 +101473,7 @@
     "id": "mined_subject_travel_tr01",
     "name": "TR01",
     "group": "Subject: Travel",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel)",
+    "description": "Curated StudioRAW preset (Subject: Travel)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -101687,7 +101687,7 @@
     "id": "mined_subject_travel_tr02",
     "name": "TR02",
     "group": "Subject: Travel",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel)",
+    "description": "Curated StudioRAW preset (Subject: Travel)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -101901,7 +101901,7 @@
     "id": "mined_subject_travel_tr03",
     "name": "TR03",
     "group": "Subject: Travel",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel)",
+    "description": "Curated StudioRAW preset (Subject: Travel)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -102151,7 +102151,7 @@
     "id": "mined_subject_travel_tr04",
     "name": "TR04",
     "group": "Subject: Travel",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel)",
+    "description": "Curated StudioRAW preset (Subject: Travel)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -102369,7 +102369,7 @@
     "id": "mined_subject_travel_tr05",
     "name": "TR05",
     "group": "Subject: Travel",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel)",
+    "description": "Curated StudioRAW preset (Subject: Travel)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -102583,7 +102583,7 @@
     "id": "mined_subject_travel_tr06",
     "name": "TR06",
     "group": "Subject: Travel",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel)",
+    "description": "Curated StudioRAW preset (Subject: Travel)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -102805,7 +102805,7 @@
     "id": "mined_subject_travel_tr07",
     "name": "TR07",
     "group": "Subject: Travel",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel)",
+    "description": "Curated StudioRAW preset (Subject: Travel)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -103019,7 +103019,7 @@
     "id": "mined_subject_travel_tr08",
     "name": "TR08",
     "group": "Subject: Travel",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel)",
+    "description": "Curated StudioRAW preset (Subject: Travel)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -103289,7 +103289,7 @@
     "id": "mined_subject_travel_tr09",
     "name": "TR09",
     "group": "Subject: Travel",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel)",
+    "description": "Curated StudioRAW preset (Subject: Travel)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -103503,7 +103503,7 @@
     "id": "mined_subject_travel_tr10",
     "name": "TR10",
     "group": "Subject: Travel",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Travel)",
+    "description": "Curated StudioRAW preset (Subject: Travel)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -103749,7 +103749,7 @@
     "id": "mined_subject_urban_architecture_ua01",
     "name": "UA01",
     "group": "Subject: Urban Architecture",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Urban Architecture)",
+    "description": "Curated StudioRAW preset (Subject: Urban Architecture)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -103951,7 +103951,7 @@
     "id": "mined_subject_urban_architecture_ua02",
     "name": "UA02",
     "group": "Subject: Urban Architecture",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Urban Architecture)",
+    "description": "Curated StudioRAW preset (Subject: Urban Architecture)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -104173,7 +104173,7 @@
     "id": "mined_subject_urban_architecture_ua03",
     "name": "UA03",
     "group": "Subject: Urban Architecture",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Urban Architecture)",
+    "description": "Curated StudioRAW preset (Subject: Urban Architecture)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -104407,7 +104407,7 @@
     "id": "mined_subject_urban_architecture_ua04",
     "name": "UA04",
     "group": "Subject: Urban Architecture",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Urban Architecture)",
+    "description": "Curated StudioRAW preset (Subject: Urban Architecture)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -104645,7 +104645,7 @@
     "id": "mined_subject_urban_architecture_ua05",
     "name": "UA05",
     "group": "Subject: Urban Architecture",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Urban Architecture)",
+    "description": "Curated StudioRAW preset (Subject: Urban Architecture)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -104891,7 +104891,7 @@
     "id": "mined_subject_urban_architecture_ua06",
     "name": "UA06",
     "group": "Subject: Urban Architecture",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Urban Architecture)",
+    "description": "Curated StudioRAW preset (Subject: Urban Architecture)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -105141,7 +105141,7 @@
     "id": "mined_subject_urban_architecture_ua07",
     "name": "UA07",
     "group": "Subject: Urban Architecture",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Urban Architecture)",
+    "description": "Curated StudioRAW preset (Subject: Urban Architecture)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -105391,7 +105391,7 @@
     "id": "mined_subject_urban_architecture_ua08",
     "name": "UA08",
     "group": "Subject: Urban Architecture",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Urban Architecture)",
+    "description": "Curated StudioRAW preset (Subject: Urban Architecture)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -105641,7 +105641,7 @@
     "id": "mined_subject_urban_architecture_ua09",
     "name": "UA09",
     "group": "Subject: Urban Architecture",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Urban Architecture)",
+    "description": "Curated StudioRAW preset (Subject: Urban Architecture)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -105891,7 +105891,7 @@
     "id": "mined_subject_urban_architecture_ua10",
     "name": "UA10",
     "group": "Subject: Urban Architecture",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Subject: Urban Architecture)",
+    "description": "Curated StudioRAW preset (Subject: Urban Architecture)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -106133,7 +106133,7 @@
     "id": "mined_video_creative_vcr01",
     "name": "VCR01",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -106335,7 +106335,7 @@
     "id": "mined_video_creative_vcr02",
     "name": "VCR02",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -106537,7 +106537,7 @@
     "id": "mined_video_creative_vcr03",
     "name": "VCR03",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -106739,7 +106739,7 @@
     "id": "mined_video_creative_vcr04",
     "name": "VCR04",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -106941,7 +106941,7 @@
     "id": "mined_video_creative_vcr05",
     "name": "VCR05",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -107143,7 +107143,7 @@
     "id": "mined_video_creative_vcr06",
     "name": "VCR06",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -107345,7 +107345,7 @@
     "id": "mined_video_creative_vcr07",
     "name": "VCR07",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -107547,7 +107547,7 @@
     "id": "mined_video_creative_vcr08",
     "name": "VCR08",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -107749,7 +107749,7 @@
     "id": "mined_video_creative_vcr09",
     "name": "VCR09",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -107951,7 +107951,7 @@
     "id": "mined_video_creative_vcr10",
     "name": "VCR10",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -108153,7 +108153,7 @@
     "id": "mined_video_creative_vcr11",
     "name": "VCR11",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -108355,7 +108355,7 @@
     "id": "mined_video_creative_vcr12",
     "name": "VCR12",
     "group": "Video: Creative",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Video: Creative)",
+    "description": "Curated StudioRAW preset (Video: Creative)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -108557,7 +108557,7 @@
     "id": "mined_scene_balance_architecture",
     "name": "Architecture +",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -108759,7 +108759,7 @@
     "id": "mined_scene_balance_architecture_2",
     "name": "Architecture -",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -108961,7 +108961,7 @@
     "id": "mined_scene_balance_artificial_ground",
     "name": "Artificial Ground +",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -109163,7 +109163,7 @@
     "id": "mined_scene_balance_artificial_ground_2",
     "name": "Artificial Ground -",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -109365,7 +109365,7 @@
     "id": "mined_scene_balance_background",
     "name": "Background +",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -109567,7 +109567,7 @@
     "id": "mined_scene_balance_background_2",
     "name": "Background -",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -109769,7 +109769,7 @@
     "id": "mined_scene_balance_mountains",
     "name": "Mountains +",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -109971,7 +109971,7 @@
     "id": "mined_scene_balance_mountains_2",
     "name": "Mountains -",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -110173,7 +110173,7 @@
     "id": "mined_scene_balance_natural_ground",
     "name": "Natural Ground +",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -110375,7 +110375,7 @@
     "id": "mined_scene_balance_natural_ground_2",
     "name": "Natural Ground -",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -110577,7 +110577,7 @@
     "id": "mined_scene_balance_sky",
     "name": "Sky +",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -110779,7 +110779,7 @@
     "id": "mined_scene_balance_sky_2",
     "name": "Sky -",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -110981,7 +110981,7 @@
     "id": "mined_scene_balance_snow",
     "name": "Snow +",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -111183,7 +111183,7 @@
     "id": "mined_scene_balance_snow_2",
     "name": "Snow -",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -111385,7 +111385,7 @@
     "id": "mined_scene_balance_subject",
     "name": "Subject +",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -111587,7 +111587,7 @@
     "id": "mined_scene_balance_subject_2",
     "name": "Subject -",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -111789,7 +111789,7 @@
     "id": "mined_scene_balance_vegetation",
     "name": "Vegetation +",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -111991,7 +111991,7 @@
     "id": "mined_scene_balance_vegetation_2",
     "name": "Vegetation -",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -112193,7 +112193,7 @@
     "id": "mined_scene_balance_water",
     "name": "Water +",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -112395,7 +112395,7 @@
     "id": "mined_scene_balance_water_2",
     "name": "Water -",
     "group": "Scene Balance",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Scene Balance)",
+    "description": "Curated StudioRAW preset (Scene Balance)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -112597,7 +112597,7 @@
     "id": "mined_samsung_samsung_bright_punchy",
     "name": "Samsung - Bright & Punchy",
     "group": "Samsung",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Samsung)",
+    "description": "Curated StudioRAW preset (Samsung)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -112835,7 +112835,7 @@
     "id": "mined_samsung_samsung_clean_b_w",
     "name": "Samsung - Clean B&W",
     "group": "Samsung",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Samsung)",
+    "description": "Curated StudioRAW preset (Samsung)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -113045,7 +113045,7 @@
     "id": "mined_samsung_samsung_cool_cyan",
     "name": "Samsung - Cool Cyan",
     "group": "Samsung",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Samsung)",
+    "description": "Curated StudioRAW preset (Samsung)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -113275,7 +113275,7 @@
     "id": "mined_samsung_samsung_faded_b_w",
     "name": "Samsung - Faded B&W",
     "group": "Samsung",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Samsung)",
+    "description": "Curated StudioRAW preset (Samsung)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -113489,7 +113489,7 @@
     "id": "mined_samsung_samsung_light_faded",
     "name": "Samsung - Light & Faded",
     "group": "Samsung",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Samsung)",
+    "description": "Curated StudioRAW preset (Samsung)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -113707,7 +113707,7 @@
     "id": "mined_samsung_samsung_warm_vintage",
     "name": "Samsung - Warm Vintage",
     "group": "Samsung",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Samsung)",
+    "description": "Curated StudioRAW preset (Samsung)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -113925,7 +113925,7 @@
     "id": "mined_profiles_samsung_expert_raw_monochrome",
     "name": "Samsung Expert RAW Monochrome",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -114127,7 +114127,7 @@
     "id": "mined_profiles_samsung_expert_raw",
     "name": "Samsung Expert RAW",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -114329,7 +114329,7 @@
     "id": "mined_profiles_xiaomi_ultra_raw_monochrome",
     "name": "Xiaomi Ultra Raw Monochrome",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,
@@ -114531,7 +114531,7 @@
     "id": "mined_profiles_xiaomi_ultra_raw",
     "name": "Xiaomi Ultra Raw",
     "group": "Profiles",
-    "description": "Authentic Lightroom Mobile preset mined from APK (Profiles)",
+    "description": "Curated StudioRAW preset (Profiles)",
     "isCustom": false,
     "recipe": {
       "version": 1,

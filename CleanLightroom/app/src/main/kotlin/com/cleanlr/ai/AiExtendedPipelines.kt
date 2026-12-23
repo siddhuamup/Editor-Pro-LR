@@ -241,6 +241,27 @@ object AiExtendedPipelines {
     }
 
     /**
+     * Neural-assisted powerline/wire mask combining LDC/TEED thin-edge probabilities with ridge continuity.
+     * Gracefully returns [detectPowerlinesMask] when neither neural edge model is cached on device.
+     */
+    suspend fun detectPowerlinesMaskNeural(
+        context: Context,
+        bitmap: Bitmap,
+        modelManager: ModelManager
+    ): FloatArray = withContext(Dispatchers.Default) {
+        val heuristic = detectPowerlinesMask(bitmap)
+        val edgeProb = NeuralEdgeEngine.inferEdgeMap(
+            context = context,
+            bitmap = bitmap,
+            modelManager = modelManager,
+            highDetail = true,
+            targetW = bitmap.width,
+            targetH = bitmap.height
+        ) ?: return@withContext heuristic
+        NeuralEdgeEngine.combineWireAndEdgeMask(heuristic, edgeProb, bitmap.width, bitmap.height)
+    }
+
+    /**
      * Distraction Detection 2: Sensor Dust Spot Mask via radial center-surround dark-circle test.
      */
     fun detectSensorDustMask(bitmap: Bitmap): FloatArray {

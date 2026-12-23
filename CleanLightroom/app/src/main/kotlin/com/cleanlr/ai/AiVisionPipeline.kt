@@ -2755,4 +2755,29 @@ object AiVisionPipeline {
     }
 
     private fun sigmoid(x: Float): Float = (1f / (1f + exp(-x.coerceIn(-20f, 20f))))
+
+    /**
+     * Sharpens soft Subject/Sky/Object mask halos along crisp neural boundaries detected by TEED/LDC.
+     * Falls back cleanly to the input [mask] unchanged when neither edge model is installed offline.
+     */
+    suspend fun refineMaskEdgesWithNeuralMap(
+        context: Context,
+        bitmap: Bitmap,
+        mask: FloatArray,
+        maskW: Int,
+        maskH: Int,
+        modelManager: ModelManager,
+        highDetail: Boolean = false,
+        strength: Float = 0.6f
+    ): FloatArray {
+        val edgeProb = NeuralEdgeEngine.inferEdgeMap(
+            context = context,
+            bitmap = bitmap,
+            modelManager = modelManager,
+            highDetail = highDetail,
+            targetW = maskW,
+            targetH = maskH
+        ) ?: return mask
+        return NeuralEdgeEngine.applyEdgeStopToMask(mask, edgeProb, strength)
+    }
 }

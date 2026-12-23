@@ -232,11 +232,13 @@ def test_model_manifest_and_traversal_guard(tmp_path):
     man = client.get("/v1/models/manifest")
     assert man.status_code == 200
     body = man.json()
-    assert body["count"] >= 7
+    assert body["count"] >= 9
     names = {m["fileName"] for m in body["models"]}
     assert "birefnet_lite_fp16.onnx" in names
     assert "depth_anything_v2_small_fp16.onnx" in names
     assert "lama_fp16.onnx" in names
+    assert "teed_biped_fp32.onnx" in names
+    assert "ldc_biped_fp32.onnx" in names
 
     bad = client.get("/v1/models/..%2Fcloud_app.py")
     assert bad.status_code in (400, 404)

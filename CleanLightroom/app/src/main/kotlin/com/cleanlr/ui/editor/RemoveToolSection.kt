@@ -351,7 +351,7 @@ fun RemoveToolPanel(
                             Surface(
                                 color = if (sel) Color(0xFF0E7C7B) else Color(0xFF242428),
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(0.8.dp, if (sel) Color(0xFF38A9FF) else Color(0xFF424246)),
+                                border = BorderStroke(0.8.dp, if (sel) Color(0xFF1DB5A6) else Color(0xFF424246)),
                                 modifier = Modifier.clickable {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                     onSelectVariation(idx)
@@ -462,7 +462,7 @@ fun RemoveToolPanel(
                     border = BorderStroke(
                         1.dp,
                         when {
-                            isRefineMode && refineEnabled -> Color(0xFF38A9FF)
+                            isRefineMode && refineEnabled -> Color(0xFF1DB5A6)
                             refineEnabled -> Color(0xFF56565C)
                             else -> Color(0xFF2D2D31)
                         }
@@ -485,7 +485,7 @@ fun RemoveToolPanel(
                             painter = painterResource(R.drawable.ic_lr_refine_brush),
                             contentDescription = "Refine",
                             tint = when {
-                                isRefineMode && refineEnabled -> Color(0xFF38A9FF)
+                                isRefineMode && refineEnabled -> Color(0xFF1DB5A6)
                                 refineEnabled -> Color(0xFFE6E6E8)
                                 else -> Color(0xFF5C5C62)
                             },
@@ -498,7 +498,7 @@ fun RemoveToolPanel(
                                 else -> "Refine"
                             },
                             color = when {
-                                isRefineMode && refineEnabled -> Color(0xFF38A9FF)
+                                isRefineMode && refineEnabled -> Color(0xFF1DB5A6)
                                 refineEnabled -> Color(0xFFE6E6E8)
                                 else -> Color(0xFF5C5C62)
                             },

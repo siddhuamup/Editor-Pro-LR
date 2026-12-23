@@ -17,8 +17,8 @@ class MediaStoreShareTest {
 
     @Test
     fun `test Scoped Storage album directory matches Pictures CleanLightroom`() {
-        assertEquals("CleanLightroom", MediaStoreWriter.ALBUM_DIRECTORY)
-        assertEquals("Pictures/CleanLightroom", MediaStoreWriter.RELATIVE_PATH)
+        assertEquals("StudioRAW", MediaStoreWriter.ALBUM_DIRECTORY)
+        assertEquals("Pictures/StudioRAW", MediaStoreWriter.RELATIVE_PATH)
     }
 
     @Test

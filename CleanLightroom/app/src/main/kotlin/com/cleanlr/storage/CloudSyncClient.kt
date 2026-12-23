@@ -6,9 +6,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -58,10 +60,25 @@ class CloudSyncClient(private val context: Context) {
     }
 
     suspend fun login(baseUrl: String, email: String, password: String): Result<CloudSessionState> =
-        authPost(baseUrl, "/v1/auth/login", """{"email":"$email","password":"$password"}""")
+        authPost(
+            baseUrl,
+            "/v1/auth/login",
+            buildJsonObject {
+                put("email", email)
+                put("password", password)
+            }.toString()
+        )
 
     suspend fun register(baseUrl: String, email: String, password: String, displayName: String = ""): Result<CloudSessionState> =
-        authPost(baseUrl, "/v1/auth/register", """{"email":"$email","password":"$password","display_name":"$displayName"}""")
+        authPost(
+            baseUrl,
+            "/v1/auth/register",
+            buildJsonObject {
+                put("email", email)
+                put("password", password)
+                put("display_name", displayName)
+            }.toString()
+        )
 
     private suspend fun authPost(baseUrl: String, path: String, bodyJson: String): Result<CloudSessionState> =
         withContext(Dispatchers.IO) {
@@ -95,8 +112,24 @@ class CloudSyncClient(private val context: Context) {
 
         runCatching {
             val opsJson = ops.joinToString(",") { op ->
-                val payload = op.payloadJson.ifBlank { "{}" }
-                """{"op_id":${json.encodeToString(op.opId)},"entity_type":${json.encodeToString(op.entityType)},"entity_id":${json.encodeToString(op.entityId)},"operation":${json.encodeToString(op.operation)},"base_rev":0,"payload":{"raw":$payload}}"""
+                val parsedPayload = runCatching {
+                    json.parseToJsonElement(op.payloadJson.ifBlank { "{}" })
+                }.getOrElse { JsonObject(emptyMap()) }
+                val payloadObj = if (op.entityType == "recipe") {
+                    buildJsonObject { put("recipe", parsedPayload) }
+                } else if (parsedPayload is JsonObject) {
+                    parsedPayload
+                } else {
+                    buildJsonObject { put("value", parsedPayload) }
+                }
+                buildJsonObject {
+                    put("op_id", op.opId)
+                    put("entity_type", op.entityType)
+                    put("entity_id", op.entityId)
+                    put("operation", op.operation)
+                    put("base_rev", 0)
+                    put("payload", payloadObj)
+                }.toString()
             }
             val (code, respText) = request("POST", "${session.serverBaseUrl}/v1/sync/push", """{"ops":[$opsJson]}""", session.accessToken)
             if (code !in 200..299) throw IllegalStateException("Sync push failed HTTP $code: $respText")

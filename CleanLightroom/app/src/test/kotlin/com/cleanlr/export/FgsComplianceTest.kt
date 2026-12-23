@@ -73,7 +73,7 @@ class FgsComplianceTest {
     @Test
     fun `test notification channel and ids meet low-importance non-intrusive criteria`() {
         assertEquals("clean_lr_export_channel", ExportNotificationHelper.CHANNEL_ID)
-        assertEquals("Clean Lightroom Export", ExportNotificationHelper.CHANNEL_NAME)
+        assertEquals("StudioRAW Export", ExportNotificationHelper.CHANNEL_NAME)
         assertEquals(1001, ExportNotificationHelper.NOTIFICATION_ID_SINGLE)
         assertEquals(2002, ExportNotificationHelper.NOTIFICATION_ID_BATCH)
     }

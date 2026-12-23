@@ -15,7 +15,8 @@ enum class ModelCategory(val label: String) {
     DESKTOP_FLUX("Optional Desktop LAN Engine"),
     SEMANTIC_SEARCH("CLIP Semantic Photo Search"),
     PORTRAIT_PARSING("Neural Portrait & Body Parsing"),
-    ENHANCE_SR("Super Resolution & AI Denoise")
+    ENHANCE_SR("Super Resolution & AI Denoise"),
+    EDGE_DETECTION("Neural Edge & Wire Detection")
 }
 
 enum class ModelFormat(val ext: String) {
@@ -159,6 +160,8 @@ object ModelRegistry {
     const val ID_PORTRAIT_PARSE = "face_parsing_bisenet_int8"
     const val ID_SUPER_RES = "realesrgan_x2_int8"
     const val ID_AI_DENOISE = "nafnet_denoise_int8"
+    const val ID_TEED_EDGE = "teed_biped_edge"
+    const val ID_LDC_EDGE = "ldc_biped_edge"
 
     // Hosted ONNX Release URLs — defaults to local FastAPI model host on emulator (`http://10.0.2.2:8000/v1/models`).
     // Override via Model Manager custom HTTPS base URL (GitHub Releases / Hugging Face / R2) for production builds.
@@ -177,6 +180,8 @@ object ModelRegistry {
     const val URL_PORTRAIT_PARSE = "$DEFAULT_MODEL_BASE_URL/face_parsing_bisenet_int8.onnx"
     const val URL_SUPER_RES = "$DEFAULT_MODEL_BASE_URL/realesrgan_x2_int8.onnx"
     const val URL_AI_DENOISE = "$DEFAULT_MODEL_BASE_URL/nafnet_denoise_int8.onnx"
+    const val URL_TEED_EDGE = "$DEFAULT_MODEL_BASE_URL/teed_biped_fp32.onnx"
+    const val URL_LDC_EDGE = "$DEFAULT_MODEL_BASE_URL/ldc_biped_fp32.onnx"
     const val SIDELOAD_DEVICE_DIR = "/sdcard/Download/cleanlr_ai_models"
     const val SIDELOAD_ADB_COMMAND = "adb push hosted_ai_models/. /sdcard/Download/cleanlr_ai_models/"
     const val MISSING_SEGFORMER_NOTE = "segformer_b0_ade20k_int8.onnx is not present in hosted_ai_models/; upload it with your hosted release URLs or import a .onnx via Model Manager."
@@ -393,6 +398,34 @@ object ModelRegistry {
             runsOnMobile = true,
             bundledInApk = false,
             description = "Neural luminance + chroma noise remover preserving fine natural textures."
+        ),
+        ModelSpec(
+            id = ID_TEED_EDGE,
+            displayName = "TEED Edge Detector (Fast)",
+            category = ModelCategory.EDGE_DETECTION,
+            format = ModelFormat.ONNX,
+            quantization = "FP32",
+            approxSizeMb = 1,
+            fileName = "teed_biped_fp32.onnx",
+            downloadUrl = URL_TEED_EDGE,
+            expectedSha256 = "6137df02dda8fb209b7f3429cba4074aaf393218350e174185f3a06353c63e90",
+            runsOnMobile = true,
+            bundledInApk = false,
+            description = "Ultra-light 58K-param BIPED edge CNN (250 KB) for crisp mask boundaries and focus guides."
+        ),
+        ModelSpec(
+            id = ID_LDC_EDGE,
+            displayName = "LDC-B4 Edge & Wire Detector",
+            category = ModelCategory.EDGE_DETECTION,
+            format = ModelFormat.ONNX,
+            quantization = "FP32",
+            approxSizeMb = 3,
+            fileName = "ldc_biped_fp32.onnx",
+            downloadUrl = URL_LDC_EDGE,
+            expectedSha256 = "02503cdea80a6da3aecd0cfecdc327fe2fd99207bff63e9bcd843ffb2eb16b63",
+            runsOnMobile = true,
+            bundledInApk = false,
+            description = "High-detail 0.7M-param dense CNN (2.6 MB) for thin powerline detection and precision edge-stop masking."
         )
     )
 

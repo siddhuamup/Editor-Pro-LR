@@ -32,7 +32,7 @@ class NextGenOpticalAiTest {
     @Test
     fun testOnDemandModelRegistryLightweightConfigAndSha256() {
         val ids = ModelRegistry.ALL_MODELS.map { it.id }.toSet()
-        assertEquals(14, ModelRegistry.ALL_MODELS.size)
+        assertEquals(16, ModelRegistry.ALL_MODELS.size)
         assertTrue("Base APK must not bundle heavy ONNX models", ModelRegistry.BUNDLED_MOBILE_MODELS.isEmpty())
         assertTrue(ModelRegistry.ID_BIREFNET_LITE in ids)
         assertTrue(ModelRegistry.ID_MOBILESAM in ids)
@@ -48,6 +48,8 @@ class NextGenOpticalAiTest {
         assertTrue(ModelRegistry.ID_PORTRAIT_PARSE in ids)
         assertTrue(ModelRegistry.ID_SUPER_RES in ids)
         assertTrue(ModelRegistry.ID_AI_DENOISE in ids)
+        assertTrue(ModelRegistry.ID_TEED_EDGE in ids)
+        assertTrue(ModelRegistry.ID_LDC_EDGE in ids)
 
         // Every registry entry now resolves to the FastAPI model server base URL (overrideable for HTTPS production)
         ModelRegistry.ALL_MODELS.forEach { spec ->
@@ -343,5 +345,59 @@ class NextGenOpticalAiTest {
         )
         assertEquals("", ModelRegistry.resolveUrlFromBase("TODO_MODEL_URL/host", "birefnet_lite_fp16.onnx"))
         assertEquals("", ModelRegistry.resolveUrlFromBase("   ", "birefnet_lite_fp16.onnx"))
+    }
+
+    @Test
+    fun testNeuralEdgeEngineBgrMeanPackingAndRefinement() {
+        val teed = ModelRegistry.byId(ModelRegistry.ID_TEED_EDGE)
+        val ldc = ModelRegistry.byId(ModelRegistry.ID_LDC_EDGE)
+        assertNotNull(teed)
+        assertNotNull(ldc)
+        assertEquals("teed_biped_fp32.onnx", teed?.fileName)
+        assertEquals("ldc_biped_fp32.onnx", ldc?.fileName)
+        assertEquals(64, teed?.expectedSha256?.length)
+        assertEquals(64, ldc?.expectedSha256?.length)
+
+        // Pure red (255,0,0), pure green (0,255,0), pure blue (0,0,255), mid gray (128,128,128)
+        val pixels = intArrayOf(
+            (0xFF shl 24) or (255 shl 16),
+            (0xFF shl 24) or (255 shl 8),
+            (0xFF shl 24) or 255,
+            (0xFF shl 24) or (128 shl 16) or (128 shl 8) or 128
+        )
+        val tensor = com.cleanlr.ai.NeuralEdgeEngine.packBgrMeanSubtractedNchw(pixels, 2, 2)
+        assertEquals(12, tensor.size)
+        // Channel 0 = B, Channel 1 = G, Channel 2 = R
+        assertEquals(0f - 103.939f, tensor[0], 1e-3f)
+        assertEquals(255f - 103.939f, tensor[2], 1e-3f)
+        assertEquals(255f - 116.779f, tensor[4 + 1], 1e-3f)
+        assertEquals(255f - 123.68f, tensor[8 + 0], 1e-3f)
+
+        // Inference sizing preserves aspect ratio and rounds to multiples of 8
+        val (iw, ih) = com.cleanlr.ai.NeuralEdgeEngine.computeInferenceSize(1600, 900, 352)
+        assertEquals(0, iw % 8)
+        assertEquals(0, ih % 8)
+        assertEquals(352, iw)
+
+        // Edge-stop pushes uncertain transition pixels away from 0.5 only where edge prob is high
+        val mask = floatArrayOf(0.65f, 0.35f, 0.65f)
+        val edge = floatArrayOf(0.95f, 0.95f, 0.0f)
+        val refined = com.cleanlr.ai.NeuralEdgeEngine.applyEdgeStopToMask(mask, edge, strength = 0.8f)
+        assertTrue("Foreground boundary pixel must sharpen toward 1.0", refined[0] > mask[0])
+        assertTrue("Background boundary pixel must sharpen toward 0.0", refined[1] < mask[1])
+        assertEquals("Zero-edge pixel must remain unchanged", mask[2], refined[2], 1e-5f)
+
+        // Wire fusion preserves upper-region corroborated edges and ignores bottom 22%
+        val w = 10
+        val h = 10
+        val heur = FloatArray(w * h) { 0f }
+        val edgeMap = FloatArray(w * h) { 0f }
+        heur[2 * w + 5] = 0.5f
+        edgeMap[2 * w + 5] = 0.8f
+        heur[9 * w + 5] = 0.9f
+        edgeMap[9 * w + 5] = 0.9f
+        val fused = com.cleanlr.ai.NeuralEdgeEngine.combineWireAndEdgeMask(heur, edgeMap, w, h)
+        assertTrue("Upper sky wire must be boosted", fused[2 * w + 5] >= 0.7f)
+        assertEquals("Lower ground edge (bottom 22%) must be suppressed", 0f, fused[9 * w + 5], 1e-5f)
     }
 }

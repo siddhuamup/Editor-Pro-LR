@@ -593,7 +593,7 @@ fun PresetsPanel(
                                 ) {
                                     Text(
                                         text = "Reset",
-                                        color = Color(0xFF38A9FF),
+                                        color = Color(0xFF1DB5A6),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)

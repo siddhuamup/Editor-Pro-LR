@@ -292,7 +292,7 @@ object ExportMetadataWriter {
         if (config.includeContentCredentials && target.getAttribute(ExifInterface.TAG_COPYRIGHT).isNullOrBlank()) {
             target.setAttribute(
                 ExifInterface.TAG_COPYRIGHT,
-                config.customCopyright.ifBlank { "Content Credentials (CleanLightroom 1.0)" }
+                config.customCopyright.ifBlank { "Content Credentials (StudioRAW 1.0)" }
             )
         }
     }

@@ -932,6 +932,21 @@ internal fun LandscapeCanvasWorkspace(
                                     }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("AI Models & Storage", color = Color.White, fontSize = 13.sp) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lr_cloud_filled),
+                                            contentDescription = null,
+                                            tint = SpectrumBlue,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        onDismissEditorOverflowMenu()
+                                        viewModel.openModelManagerSheet()
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Help", color = Color.White, fontSize = 13.sp) },
                                     leadingIcon = {
                                         Icon(
