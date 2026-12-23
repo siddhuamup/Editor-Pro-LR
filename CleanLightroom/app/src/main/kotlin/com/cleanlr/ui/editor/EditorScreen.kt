@@ -206,12 +206,6 @@ fun EditorScreen(
     var showViewOptionsMenu by remember { mutableStateOf(false) }
     var showEditorOverflowMenu by remember { mutableStateOf(false) }
     var showContextualHelpSheet by remember { mutableStateOf(false) }
-    if (showContextualHelpSheet) {
-        ContextualToolHelpSheet(
-            initialTopicId = "remove",
-            onDismiss = { showContextualHelpSheet = false }
-        )
-    }
     var showCopySettingsDialog by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
     var exportInitialC2pa by remember { mutableStateOf(false) }
@@ -221,6 +215,21 @@ fun EditorScreen(
     var showPublishCommunityDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var selectedMobileTool by rememberSaveable { mutableStateOf<String?>("Edit") }
+    if (showContextualHelpSheet) {
+        val initialHelpTopic = when (selectedMobileTool) {
+            "Masking" -> "masking"
+            "Remove" -> "remove"
+            else -> when (activeTab) {
+                EditorToolTab.BLUR -> "blur"
+                EditorToolTab.COLOR -> "grading"
+                else -> "hdr"
+            }
+        }
+        ContextualToolHelpSheet(
+            initialTopicId = initialHelpTopic,
+            onDismiss = { showContextualHelpSheet = false }
+        )
+    }
     var showCreateMaskSheet by remember { mutableStateOf(false) }
     var selectedMaskCategory by remember { mutableStateOf(LocalAdjustmentCategory.LIGHT) }
     val isLensBlurDepthDetecting by viewModel.isLensBlurDetecting.collectAsState()
@@ -1078,7 +1087,7 @@ fun EditorScreen(
                 }
 
                 // Floating distraction-removal pills (Extra People / Wires / Reflections / Dust)
-                if (selectedMobileTool == "Remove" && removeToolMode == com.cleanlr.engine.RemoveToolMode.REMOVE && !isCleanScreenMode) {
+                if (selectedMobileTool == "Remove" && removeToolMode == com.cleanlr.engine.RemoveToolMode.REMOVE && !isCleanScreenMode && !isGenAiProcessing) {
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
