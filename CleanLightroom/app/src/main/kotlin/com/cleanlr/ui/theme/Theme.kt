@@ -8,10 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme = darkColorScheme(
-    primary = SpectrumBlue,
-    secondary = SpectrumBlueHover,
-    primaryContainer = Color(0xFF0E7C7B),
+private fun buildDarkColorScheme() = darkColorScheme(
+    primary = AppThemeState.current.active,
+    secondary = AppThemeState.current.active,
+    primaryContainer = AppThemeState.current.primary,
     onPrimaryContainer = SpectrumTextPrimary,
     background = SpectrumCanvas,
     surface = SpectrumSurface,
@@ -41,7 +41,7 @@ private val SpectrumShapes = Shapes(
 @Composable
 fun CleanLightroomTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = DarkColorScheme,
+        colorScheme = buildDarkColorScheme(),
         shapes = SpectrumShapes,
         typography = Typography,
         content = content

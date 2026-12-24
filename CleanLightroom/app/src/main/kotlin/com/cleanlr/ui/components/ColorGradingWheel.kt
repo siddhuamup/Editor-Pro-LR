@@ -411,19 +411,7 @@ fun ColorGradingWheelWidget(
                     )
                 }
 
-                // Direct Luminance slider visible right at bottom like Lightroom 083519
-                RampedSlider(
-                    label = "Luminance",
-                    value = activeWheel.luminance,
-                    minVal = -100f,
-                    maxVal = 100f,
-                    defaultValue = 0f,
-                    isBipolar = true,
-                    onValueChangeStart = onTouchStart,
-                    onValueChange = { updateActiveWheel(activeWheel.copy(luminance = it)) },
-                    onValueChangeEnd = { onTouchEnd("${activeTarget.label} Luminance") }
-                )
-
+                // Authentic Lightroom H-S-L slider order (Hue -> Saturation -> Luminance)
                 AnimatedVisibility(visible = isDetailSlidersExpanded) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         RampedSlider(
@@ -450,31 +438,45 @@ fun ColorGradingWheelWidget(
                             onValueChange = { updateActiveWheel(activeWheel.copy(saturation = it)) },
                             onValueChangeEnd = { onTouchEnd("${activeTarget.label} Saturation") }
                         )
-                        if (activeTarget != GradingTarget.GLOBAL) {
-                            RampedSlider(
-                                label = "Blending",
-                                value = colorGrading.blending,
-                                minVal = 0f,
-                                maxVal = 100f,
-                                defaultValue = 50f,
-                                isBipolar = false,
-                                onValueChangeStart = onTouchStart,
-                                onValueChange = { onColorGradingChanged(colorGrading.copy(blending = it)) },
-                                onValueChangeEnd = { onTouchEnd("Grading Blending") }
-                            )
-                            RampedSlider(
-                                label = "Balance",
-                                value = colorGrading.balance,
-                                minVal = -100f,
-                                maxVal = 100f,
-                                defaultValue = 0f,
-                                isBipolar = true,
-                                onValueChangeStart = onTouchStart,
-                                onValueChange = { onColorGradingChanged(colorGrading.copy(balance = it)) },
-                                onValueChangeEnd = { onTouchEnd("Grading Balance") }
-                            )
-                        }
                     }
+                }
+
+                RampedSlider(
+                    label = "Luminance",
+                    value = activeWheel.luminance,
+                    minVal = -100f,
+                    maxVal = 100f,
+                    defaultValue = 0f,
+                    isBipolar = true,
+                    onValueChangeStart = onTouchStart,
+                    onValueChange = { updateActiveWheel(activeWheel.copy(luminance = it)) },
+                    onValueChangeEnd = { onTouchEnd("${activeTarget.label} Luminance") }
+                )
+
+                // Blending & Balance always visible per Lightroom Mobile parity
+                if (activeTarget != GradingTarget.GLOBAL) {
+                    RampedSlider(
+                        label = "Blending",
+                        value = colorGrading.blending,
+                        minVal = 0f,
+                        maxVal = 100f,
+                        defaultValue = 50f,
+                        isBipolar = false,
+                        onValueChangeStart = onTouchStart,
+                        onValueChange = { onColorGradingChanged(colorGrading.copy(blending = it)) },
+                        onValueChangeEnd = { onTouchEnd("Grading Blending") }
+                    )
+                    RampedSlider(
+                        label = "Balance",
+                        value = colorGrading.balance,
+                        minVal = -100f,
+                        maxVal = 100f,
+                        defaultValue = 0f,
+                        isBipolar = true,
+                        onValueChangeStart = onTouchStart,
+                        onValueChange = { onColorGradingChanged(colorGrading.copy(balance = it)) },
+                        onValueChangeEnd = { onTouchEnd("Grading Balance") }
+                    )
                 }
             }
         }

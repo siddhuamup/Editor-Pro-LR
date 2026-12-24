@@ -1455,7 +1455,8 @@ fun MaskingSlidersPanel(
                         HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp, modifier = Modifier.padding(vertical = 4.dp))
                     }
                 }
-                is SubMask.LinearGradient, is SubMask.RadialGradient, is SubMask.AISubject, is SubMask.AISky, is SubMask.AIBackground -> {
+                is SubMask.LinearGradient, is SubMask.RadialGradient, is SubMask.AISky, is SubMask.AIBackground -> {
+                    // Note: Subject Invert toggle removed above Amount slider per tasklist (still available in layer 3-dot menu)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1478,7 +1479,6 @@ fun MaskingSlidersPanel(
                                     val updatedSub = when (primarySub) {
                                         is SubMask.LinearGradient -> primarySub.copy(isInverted = inv)
                                         is SubMask.RadialGradient -> primarySub.copy(isInverted = inv)
-                                        is SubMask.AISubject -> primarySub.copy(isInverted = inv)
                                         is SubMask.AISky -> primarySub.copy(isInverted = inv)
                                         is SubMask.AIBackground -> primarySub.copy(isInverted = inv)
                                         else -> primarySub
@@ -1862,73 +1862,45 @@ fun MaskingSlidersPanel(
                     )
                 }
 
-                // Local Color Mixer (HSL), Point Color & Color Grading sub-tabs
-                var localColorSubMode by remember(activeLayer.id) { mutableStateOf("Basic") }
-                val hasHslOrPoint = activeLayer.hslAdjustments != com.cleanlr.model.HslAdjustments.default() ||
-                    activeLayer.pointColorAdjustments != com.cleanlr.model.PointColorAdjustments.default()
-                val hasGrading = activeLayer.colorGrading != com.cleanlr.model.ColorGrading.default()
-                Row(
+                // Keep local Color Mixer ("Mix") toggleable directly; Grading, Point & Basic tabs removed per tasklist
+                var showLocalMix by remember(activeLayer.id) { mutableStateOf(false) }
+                val hasHsl = activeLayer.hslAdjustments != com.cleanlr.model.HslAdjustments.default()
+                Surface(
+                    color = if (showLocalMix) Color(0xFF333339) else Color(0xFF1A1A1D),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(0.8.dp, if (showLocalMix || hasHsl) SpectrumBlue.copy(alpha = 0.65f) else Color(0xFF34343A)),
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(top = 6.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF1A1A1D))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .clickable { showLocalMix = !showLocalMix }
                 ) {
-                    listOf("Basic", "Mix / Point", "Grading").forEach { tabName ->
-                        val selected = localColorSubMode == tabName
-                        val modified = when (tabName) {
-                            "Mix / Point" -> hasHslOrPoint
-                            "Grading" -> hasGrading
-                            else -> false
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (selected) Color(0xFF333339) else Color.Transparent)
-                                .clickable { localColorSubMode = tabName }
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (modified) "$tabName •" else tabName,
-                                color = when {
-                                    selected -> Color.White
-                                    modified -> SpectrumBlue
-                                    else -> Color(0xFF9A9AA0)
-                                },
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_color_mix),
+                            contentDescription = "Mix",
+                            tint = if (showLocalMix || hasHsl) SpectrumBlue else Color(0xFFBBBBBF),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (hasHsl) "Mix •" else "Mix",
+                            color = if (showLocalMix) Color.White else if (hasHsl) SpectrumBlue else Color(0xFFB8B8BE),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
-                when (localColorSubMode) {
-                    "Mix / Point" -> {
-                        com.cleanlr.ui.components.HslMixerPanel(
-                            hsl = activeLayer.hslAdjustments,
-                            onHslChanged = { nextHsl ->
-                                onUpdateLayerAdjustments(activeLayer.copy(hslAdjustments = nextHsl))
-                            },
-                            pointColor = activeLayer.pointColorAdjustments,
-                            onPointColorChanged = { nextPt ->
-                                onUpdateLayerAdjustments(activeLayer.copy(pointColorAdjustments = nextPt))
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    "Grading" -> {
-                        com.cleanlr.ui.components.ColorGradingWheelWidget(
-                            colorGrading = activeLayer.colorGrading,
-                            onColorGradingChanged = { nextCg ->
-                                onUpdateLayerAdjustments(activeLayer.copy(colorGrading = nextCg))
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                if (showLocalMix) {
+                    com.cleanlr.ui.components.HslMixerPanel(
+                        hsl = activeLayer.hslAdjustments,
+                        onHslChanged = { nextHsl ->
+                            onUpdateLayerAdjustments(activeLayer.copy(hslAdjustments = nextHsl))
+                        },
+                        onDone = { showLocalMix = false },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 

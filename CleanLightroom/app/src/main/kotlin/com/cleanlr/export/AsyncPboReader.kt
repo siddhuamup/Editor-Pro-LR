@@ -37,7 +37,7 @@ class AsyncPboReader(
 ) {
     private val pboIds = IntArray(2)
     private val syncObjects = LongArray(2) { 0L }
-    private val bufferSize = maxTileWidth * maxTileHeight * 4
+    private var bufferSize = maxTileWidth * maxTileHeight * 4
     private var isInitialized = false
     private var activeIndex = 0
 
@@ -55,11 +55,21 @@ class AsyncPboReader(
 
     /**
      * Dispatches an asynchronous DMA readback from the current FBO to the current PBO.
-     * With offset = 0 and GL_PIXEL_PACK_BUFFER bound, glReadPixels returns immediately without GPU stall.
-     * Inserts an OpenGL ES 3.0 Fence Sync object to track asynchronous DMA completion.
+     * Dynamically grows PBO backing storage if a single-pass export exceeds 2176x2176.
      */
     fun triggerAsyncRead(width: Int, height: Int) {
         if (!isInitialized) initGL()
+        val requiredBytes = width.toLong() * height.toLong() * 4L
+        if (requiredBytes > bufferSize.toLong() && requiredBytes <= 128L * 1024L * 1024L) {
+            bufferSize = requiredBytes.toInt()
+            for (i in 0..1) {
+                GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, pboIds[i])
+                GLES30.glBufferData(GLES30.GL_PIXEL_PACK_BUFFER, bufferSize, null, GLES30.GL_STREAM_READ)
+            }
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0)
+        }
+        if (requiredBytes > bufferSize.toLong()) return
+
         val currentPbo = pboIds[activeIndex]
         GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, currentPbo)
         // With PBO bound, the last argument is a byte offset (0), not a client memory pointer!
@@ -95,7 +105,12 @@ class AsyncPboReader(
 
         GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, currentPbo)
 
-        val size = width * height * 4
+        val sizeLong = width.toLong() * height.toLong() * 4L
+        if (sizeLong <= 0L || sizeLong > bufferSize.toLong()) {
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0)
+            return false
+        }
+        val size = sizeLong.toInt()
         val mapped = GLES30.glMapBufferRange(
             GLES30.GL_PIXEL_PACK_BUFFER,
             0,

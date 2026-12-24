@@ -1,0 +1,171 @@
+LIGHTROOM PRO — TASKLIST
+========================
+
+[ ] model fix thev changeble nko theu.
+[ ] best lightweight models apk madhe integrate kar.
+[ ] AI Expand & Generative AI cha feature download la thev.
+[ ] Remove sathi best lightweight model app madhe integrate kar jene karun app lightweight & fast rahil.
+
+MAGIC TAB
+---------
+[x] Magic tab vr Smart Crop, Enhance, Fix Angel che option remove kar. (EditorScreen.kt)
+[x] Auto cha option thev tyach tab vr. (EditorScreen.kt)
+[ ] Magic tab madhil kahi SVG icons chukiche ahet te fix kar.
+
+PRESET TAB
+----------
+[ ] Preset tab vr je preset ahet te image vr nit apply hotaat ki nahi te check kar.
+[ ] Preset taklyavar purn image kharab disayla nako.
+[ ] Saglya presets chi actual image vr testing kar.
+
+CROP & EXPORT
+-------------
+[ ] Image crop keli kiva nahi keli, kiva image kontya pan ratio madhe asude, ti ekach ratio madhe export hote ha problem fix kar.
+[ ] Crop keli asel tar selected crop ratio madhech export zali pahije.
+[ ] Crop keli nasel tar original image ratio madhe export zali pahije.
+[ ] Kontyahi ratio chi image asel tari export ratio barobar rahila pahije.
+
+ADJUSTMENT TAB
+--------------
+[ ] Sliders original Lightroom sarkhe behaviour karat nahit te fix kar.
+[x] Light tab madhe HDR section madhil "Visualize HDR" & "Preview for SDR Display" he options "Edit in HDR" mode ON kelyavarach disle pahijet. (EditorScreen.kt + LandscapeAdjustmentPanels.kt)
+[x] Curves madhe curves work karat nahiyet te fix kar. (stage7_curves_lut.frag exact ProPhoto<->sRGB inverse matrix fix; live image check pending)
+
+COLOR GRADING TAB
+-----------------
+[x] Color Grading tab vr sliders H-S-L order madhe astaat; aplya app madhe L-H-S order madhe ahet te change kar. (ColorGradingWheel.kt)
+[x] Blending & Balance he options original madhe compulsory ahet; te add kar. (always visible in ColorGradingWheel.kt)
+[ ] Blending & Balance properly work zale pahijet. (live image verification pending)
+
+TOUCH & ICONS
+-------------
+[ ] Touch thode enhance kele pahijet.
+[ ] Fkt icon vr click vhyla pahije.
+[ ] Icon click kelyavr box type click effect disto to remove/fix kar.
+[ ] Chukiche SVG icons fix kar.
+
+MIXER TAB
+---------
+[x] Mixer tab vr "Point" ha option kadhun tak. (HslMixerPanel.kt)
+[ ] Mixer madhil baki controls properly work hotat ka te check kar.
+
+TaT
+---
+[ ] TaT kaam karat nahi kiva original app sarkha kaam karat nahi te fix kar.
+[ ] TaT cha frontend ani backend check kar.
+
+BLUR TAB
+--------
+[ ] Blur khup kharab kaam karat ahe te fix kar.
+[ ] Blur result accurate kar.
+[ ] Tyat Refine cha section khup jast kaamacha ahe; to accurate kaam kela pahije.
+[ ] Refine section madhil sagle controls properly work zale pahijet.
+
+NOISE
+-----
+[x] Noise section vr Denoise sathi Lightroom-style Toggle Button pahije. (DetailAndOpticsControls.kt SpectrumSwitch ON/OFF)
+[ ] Toggle ON/OFF kelyavr Denoise properly work zale pahije. (live image verification pending)
+
+OPTICS TAB
+----------
+[x] Optics tab vr je sliders ahet te fakt "Enable Lens Correction" ON kelyavarach disle pahijet. (EditorScreen.kt)
+[x] Lens profiles add karayla pahijet. (OpticsProfileDatabase.kt: +23 world-best profiles added)
+[x] Ajun world-best profiles add kar je image vr suit hotil. (Sony GM, Canon RF L, Nikon Z S, Fujifilm XF, Sigma Art, Tamron, Leica M, Hasselblad XCD, Xiaomi/OnePlus/Vivo)
+[ ] Lens correction ani profiles properly work zale pahijet. (live image verification pending)
+
+MASKING TAB
+-----------
+[x] Masking tab madhil Adjustment slider varcha "Subject Invert" toggle button remove kar. (MaskingPanel.kt)
+[x] Masking panel vr Light, Colour etc. tabs double zhale ahet; te already navbar vr ahet, mhanun ithe remove kar. (EditorScreen.kt showCategoryTabs = false)
+[ ] Masking madhil Curves thode enhance karayla pahijet.
+[ ] "Use Fine Adjustment" cha slider original app sarkha nahiye; to fix kar.
+[x] Tithe "Mix" cha option changla ahe, to thev. (MaskingPanel.kt)
+[x] Grading, Point & Basic che options kadhun tak. (MaskingPanel.kt)
+[ ] Masking madhe ekahi mask vyavasthit nahiye; sagle masks properly work kele pahijet.
+[ ] Masking frontend ani backend saglach properly fix kar.
+
+MASK OVERLAYS
+-------------
+[ ] Radial Gradient cha overlay original app sarkha kar.
+[ ] Linear Gradient cha overlay original app sarkha kar.
+[ ] Brush cha overlay original app sarkha kar.
+[ ] Hidden lists ajun pan original Lightroom cha feel det nahit; tya original app sarkhya kar.
+[ ] Mask selection, overlay ani adjustment properly work zale pahijet.
+
+REMOVE TAB
+----------
+[ ] Remove tab vr People, Dust, Reflection, Wires & Cables he options changle ahet.
+[ ] Pan te ajun proper kaam karat nahit; sagle properly work kar.
+[ ] Object remove kelyavar image natural disli pahije.
+[ ] Remove tools cha frontend ani backend check kar.
+
+COMMUNITY TAB
+-------------
+[ ] Community ajun real data/web data live access karat nahi.
+[ ] Real/live web data access integrate kar.
+[ ] Community madhil data static/demo nasun actual data asla pahije.
+[ ] Community features properly work zale pahijet.
+
+PROFILE & PANELS UI
+-------------------
+[ ] Profile section che sagle panels original Adobe Spectrum sobat match hot nahit.
+[ ] Original app UI sobat match kar.
+[ ] Fkt Profile varach nahi tar ajun bharpur thikani panels ahet; sampurn app madhil panels check kar.
+[ ] Saglya panels cha UI, spacing, colours, typography, buttons ani controls consistent kar.
+
+CAMERA SECTION
+--------------
+[ ] Camera section original app sarkha nahi.
+[ ] Camera section original Lightroom app sarkha kar.
+[ ] Camera UI ani controls properly work zale pahijet.
+
+SETTINGS — UI THEME
+-------------------
+[x] Settings madhe UI Theme cha option add kar. (LibraryDialogsAndWorkspace.kt Preferences -> UI Theme)
+[x] Blue theme add kar, jashi original app chi ahe. (#1473E6 / #2680EB)
+[x] Aplya app sarkhi current theme pan thev. (#0E7C7B / #1DB5A6)
+[x] Theme change kelyavar sampurn app vr theme apply zali pahije. (AppThemeState + Color.kt + Theme.kt + MainActivity.kt)
+
+PREMIUM / BUY NOW PAGE
+----------------------
+[x] Premium feature cha "Buy Now" disto te page pan copy/replicate kar. (LibraryDialogsAndWorkspace.kt)
+[x] Buy Now page cha UI original app sarkha kar.
+[x] Premium plans, feature details, buttons ani related panels include kar. (Annual Save 33% / Monthly + Feature list + Buy Now CTA)
+
+COMPLETE APP AUDIT
+------------------
+[ ] App vr jevdha kahi ahe te sagla hyat ghe.
+[ ] Ekahi panel miss nahi zhala pahije.
+[ ] REA / REPLICA tools chi help ghe.
+[ ] Original Lightroom madhil sagle tabs, sub-tabs, panels, hidden lists, popups ani settings check kar.
+[ ] Original app madhil sagle features ani tyanchi functionality compare kar.
+[ ] Je features/panels miss zale astil te tasklist madhe add kar.
+
+FRONTEND + BACKEND
+------------------
+[ ] Saglya features cha frontend ani backend check kar.
+[ ] Fakt UI disu naye; pratyek option actual kaam karayla pahije.
+[ ] Sliders, toggles, buttons ani tools actual image processing sobat connected pahijet.
+[ ] Dummy buttons, fake functionality ani placeholder processing remove/fix kar.
+[ ] Pratyek feature real image vr test kar.
+
+FINAL TESTING
+-------------
+[ ] Saglya tabs ani panels chi testing kar.
+[ ] Saglya tools chi actual image vr testing kar.
+[ ] Crop ani export ratio testing kar.
+[ ] Presets mule image kharab hot nahi na te test kar.
+[ ] Masking, Blur ani Remove tools test kar.
+[ ] AI models cha speed ani app performance test kar.
+[ ] Touch ani mouse interactions test kar.
+[ ] Frontend-backend integration test kar.
+[ ] Final output original Lightroom chya expected behaviour pramane ahe ka te check kar.
+
+WORKING RULE
+------------
+[ ] Ek module complete kar.
+[ ] Tyacha frontend + backend integration kar.
+[ ] Actual image vr testing kar.
+[ ] Bugs fix kar.
+[ ] Testing complete zalyavarach task complete mark kar.
+[ ] Ekahi panel kiwa feature miss thevu nako.

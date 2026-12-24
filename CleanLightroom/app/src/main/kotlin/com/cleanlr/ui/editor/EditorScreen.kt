@@ -1588,115 +1588,113 @@ fun EditorScreen(
                                         )
                                     }
 
-                                    Spacer(Modifier.height(10.dp))
-                                    RampedSlider(
-                                        label = "HDR Limit",
-                                        value = recipe.hdrLimitEv,
-                                        minVal = 1.0f,
-                                        maxVal = 4.0f,
-                                        defaultValue = 2.3f,
-                                        isBipolar = false,
-                                        formatPattern = "%+.2f",
-                                        unitSuffix = "",
-                                        onValueChangeStart = { viewModel.onSliderTouchStart() },
-                                        onValueChange = { ev ->
-                                            viewModel.updateRecipe { r ->
-                                                r.copy(isHdrEnabled = true, hdrLimitEv = ev)
-                                            }
-                                        },
-                                        onValueChangeEnd = { viewModel.onSliderTouchEnd("HDR Limit") }
-                                    )
-
-                                    Spacer(Modifier.height(6.dp))
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(enabled = recipe.isHdrEnabled) {
-                                                viewModel.updateRecipe("Visualize HDR") { r ->
-                                                    r.copy(visualizeHdr = !r.visualizeHdr)
+                                    if (recipe.isHdrEnabled) {
+                                        Spacer(Modifier.height(10.dp))
+                                        RampedSlider(
+                                            label = "HDR Limit",
+                                            value = recipe.hdrLimitEv,
+                                            minVal = 1.0f,
+                                            maxVal = 4.0f,
+                                            defaultValue = 2.3f,
+                                            isBipolar = false,
+                                            formatPattern = "%+.2f",
+                                            unitSuffix = "",
+                                            onValueChangeStart = { viewModel.onSliderTouchStart() },
+                                            onValueChange = { ev ->
+                                                viewModel.updateRecipe { r ->
+                                                    r.copy(isHdrEnabled = true, hdrLimitEv = ev)
                                                 }
-                                            }
-                                            .padding(vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        SpectrumSwitch(
-                                            checked = recipe.visualizeHdr && recipe.isHdrEnabled,
-                                            onCheckedChange = { vis ->
-                                                if (recipe.isHdrEnabled) {
+                                            },
+                                            onValueChangeEnd = { viewModel.onSliderTouchEnd("HDR Limit") }
+                                        )
+
+                                        Spacer(Modifier.height(6.dp))
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    viewModel.updateRecipe("Visualize HDR") { r ->
+                                                        r.copy(visualizeHdr = !r.visualizeHdr)
+                                                    }
+                                                }
+                                                .padding(vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            SpectrumSwitch(
+                                                checked = recipe.visualizeHdr,
+                                                onCheckedChange = { vis ->
                                                     viewModel.updateRecipe("Visualize HDR") { r ->
                                                         r.copy(visualizeHdr = vis)
                                                     }
                                                 }
-                                            }
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(
-                                            text = "Visualize HDR",
-                                            color = if (recipe.isHdrEnabled) SpectrumTextPrimary else Color(0xFF666668),
-                                            fontSize = 14.sp
-                                        )
-                                    }
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(
+                                                text = "Visualize HDR",
+                                                color = SpectrumTextPrimary,
+                                                fontSize = 14.sp
+                                            )
+                                        }
 
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(enabled = recipe.isHdrEnabled) {
-                                                viewModel.updateRecipe("Preview SDR") { r ->
-                                                    r.copy(previewSdrDisplay = !r.previewSdrDisplay)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    viewModel.updateRecipe("Preview SDR") { r ->
+                                                        r.copy(previewSdrDisplay = !r.previewSdrDisplay)
+                                                    }
                                                 }
-                                            }
-                                            .padding(vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        SpectrumSwitch(
-                                            checked = recipe.previewSdrDisplay && recipe.isHdrEnabled,
-                                            onCheckedChange = { previewSdr ->
-                                                if (recipe.isHdrEnabled) {
+                                                .padding(vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            SpectrumSwitch(
+                                                checked = recipe.previewSdrDisplay,
+                                                onCheckedChange = { previewSdr ->
                                                     viewModel.updateRecipe("Preview SDR") { r ->
                                                         r.copy(previewSdrDisplay = previewSdr)
                                                     }
                                                 }
-                                            }
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(
-                                            text = "Preview for SDR display",
-                                            color = if (recipe.isHdrEnabled) SpectrumTextPrimary else Color(0xFF666668),
-                                            fontSize = 14.sp
-                                        )
-                                    }
-
-                                    Spacer(Modifier.height(6.dp))
-                                    val sdrEnabled = recipe.isHdrEnabled && recipe.previewSdrDisplay
-                                    Surface(
-                                        color = Color(0xFF222225),
-                                        shape = RoundedCornerShape(6.dp),
-                                        border = BorderStroke(1.dp, Color(0xFF343438)),
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.68f)
-                                            .clickable(enabled = sdrEnabled) { showSdrSettings = !showSdrSettings }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_lr_edit_sliders),
-                                                contentDescription = null,
-                                                tint = if (sdrEnabled) SpectrumTextPrimary else Color(0xFF666668),
-                                                modifier = Modifier.size(16.dp)
                                             )
-                                            Spacer(Modifier.width(8.dp))
+                                            Spacer(Modifier.width(12.dp))
                                             Text(
-                                                text = "SDR Settings",
-                                                color = if (sdrEnabled) SpectrumTextPrimary else Color(0xFF666668),
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.Medium
+                                                text = "Preview for SDR display",
+                                                color = SpectrumTextPrimary,
+                                                fontSize = 14.sp
                                             )
+                                        }
+
+                                        Spacer(Modifier.height(6.dp))
+                                        val sdrEnabled = recipe.previewSdrDisplay
+                                        Surface(
+                                            color = Color(0xFF222225),
+                                            shape = RoundedCornerShape(6.dp),
+                                            border = BorderStroke(1.dp, Color(0xFF343438)),
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.68f)
+                                                .clickable(enabled = sdrEnabled) { showSdrSettings = !showSdrSettings }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_lr_edit_sliders),
+                                                    contentDescription = null,
+                                                    tint = if (sdrEnabled) SpectrumTextPrimary else Color(0xFF666668),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = "SDR Settings",
+                                                    color = if (sdrEnabled) SpectrumTextPrimary else Color(0xFF666668),
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
                                         }
                                     }
 
-                                    if (showSdrSettings && sdrEnabled) {
+                                    if (showSdrSettings && recipe.isHdrEnabled && recipe.previewSdrDisplay) {
                                         Spacer(Modifier.height(8.dp))
                                         RampedSlider(
                                             label = "SDR Highlights",
@@ -2348,7 +2346,7 @@ fun EditorScreen(
                                 onUpdateLayerAdjustments = { layer -> viewModel.updateMaskLayer(layer) },
                                 onDeleteActiveLayer = { viewModel.deleteActiveMaskLayer() },
                                 onAddSubMaskToActive = { subMask -> viewModel.addSubMaskToActive(subMask) },
-                                showCategoryTabs = true,
+                                showCategoryTabs = false,
                                 detectedPersons = detectedPersons,
                                 sourceBitmap = bitmap
                             )
@@ -2482,7 +2480,7 @@ fun EditorScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (selectedMobileTool == "Actions") {
-                        // Action items: Auto, Enhance, Divider, Subject, Background, Sky, Animate (Screenshot 7 / Screenshot_20261019-083243)
+                        // Magic tab: keep Auto + Mask quick-actions (Smart Crop, Fix angle, Enhance removed per tasklist)
                         item {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2511,89 +2509,7 @@ fun EditorScreen(
                             }
                         }
                         item {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clickable {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        viewModel.autoStraighten()
-                                        viewModel.showTransientToast("Fixed horizon angle")
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_lr_upright_level),
-                                    contentDescription = "Fix angle",
-                                    tint = SpectrumIconNormal,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Fix angle",
-                                    color = SpectrumTextPrimary,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                            }
-                        }
-                        item {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clickable {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        viewModel.executeDistractionOrSmartAction("smart_crop")
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_lr_upright_auto),
-                                    contentDescription = "Smart Crop",
-                                    tint = SpectrumIconNormal,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Smart Crop",
-                                    color = SpectrumTextPrimary,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                            }
-                        }
-                        item {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clickable {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        activeQuickAction = "Enhance"
-                                        quickActionExposure = 0f
-                                        quickActionSaturation = 0f
-                                        quickActionStyle = "None"
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_lr_quick_actions),
-                                    contentDescription = "Enhance",
-                                    tint = SpectrumIconNormal,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Enhance",
-                                    color = SpectrumTextPrimary,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                            }
-                        }
-                        item {
-                            // Vertical separator line between Enhance and Mask quick-actions
+                            // Vertical separator line between Auto and Mask quick-actions
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 4.dp)
@@ -4706,43 +4622,43 @@ private fun OpticsPanel(
                 matchedDisplayName = matchedProfile.displayName,
                 onSelectProfile = onSelectLensProfile
             )
+
+            RampedSlider(
+                label = "Distortion",
+                value = optics.distortion,
+                minVal = -100f,
+                maxVal = 100f,
+                defaultValue = 0f,
+                isBipolar = true,
+                onValueChangeStart = onTouchStart,
+                onValueChange = onDistortionChange,
+                onValueChangeEnd = { onTouchEnd("Optics Distortion") }
+            )
+
+            RampedSlider(
+                label = "Lens Vignette",
+                value = optics.vignetteAmount,
+                minVal = -100f,
+                maxVal = 100f,
+                defaultValue = 0f,
+                isBipolar = true,
+                onValueChangeStart = onTouchStart,
+                onValueChange = onVignetteAmountChange,
+                onValueChangeEnd = { onTouchEnd("Optics Vignette") }
+            )
+
+            OpticsDefringeSection(
+                optics = optics,
+                onDefringePurpleChange = onDefringePurpleChange,
+                onPurpleHueMinChange = onPurpleHueMinChange,
+                onPurpleHueMaxChange = onPurpleHueMaxChange,
+                onDefringeGreenChange = onDefringeGreenChange,
+                onGreenHueMinChange = onGreenHueMinChange,
+                onGreenHueMaxChange = onGreenHueMaxChange,
+                onTouchStart = onTouchStart,
+                onTouchEnd = onTouchEnd
+            )
         }
-
-        RampedSlider(
-            label = "Distortion",
-            value = optics.distortion,
-            minVal = -100f,
-            maxVal = 100f,
-            defaultValue = 0f,
-            isBipolar = true,
-            onValueChangeStart = onTouchStart,
-            onValueChange = onDistortionChange,
-            onValueChangeEnd = { onTouchEnd("Optics Distortion") }
-        )
-
-        RampedSlider(
-            label = "Lens Vignette",
-            value = optics.vignetteAmount,
-            minVal = -100f,
-            maxVal = 100f,
-            defaultValue = 0f,
-            isBipolar = true,
-            onValueChangeStart = onTouchStart,
-            onValueChange = onVignetteAmountChange,
-            onValueChangeEnd = { onTouchEnd("Optics Vignette") }
-        )
-
-        OpticsDefringeSection(
-            optics = optics,
-            onDefringePurpleChange = onDefringePurpleChange,
-            onPurpleHueMinChange = onPurpleHueMinChange,
-            onPurpleHueMaxChange = onPurpleHueMaxChange,
-            onDefringeGreenChange = onDefringeGreenChange,
-            onGreenHueMinChange = onGreenHueMinChange,
-            onGreenHueMaxChange = onGreenHueMaxChange,
-            onTouchStart = onTouchStart,
-            onTouchEnd = onTouchEnd
-        )
     }
 }
 

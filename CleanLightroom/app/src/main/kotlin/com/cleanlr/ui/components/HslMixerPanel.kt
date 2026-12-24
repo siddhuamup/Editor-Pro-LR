@@ -257,35 +257,7 @@ fun HslMixerPanel(
                     )
                 }
 
-                if (onPointColorChanged != null) {
-                    Surface(
-                        color = if (isPointColorTab) SpectrumElevated else Color.Transparent,
-                        shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            isPointColorTab = true
-                        }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lr_point_color),
-                                contentDescription = "Point Color",
-                                tint = if (isPointColorTab) SpectrumBlue else SpectrumTextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Point",
-                                color = if (isPointColorTab) Color.White else SpectrumTextSecondary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
+                // Point Color tab removed from Mixer per tasklist (keeps clean Mixer / B&W Mix header)
 
                 if (onToggleBlackAndWhite != null) {
                     Surface(

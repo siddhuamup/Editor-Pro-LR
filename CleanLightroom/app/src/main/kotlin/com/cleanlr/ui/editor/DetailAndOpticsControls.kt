@@ -27,6 +27,7 @@ import com.cleanlr.ui.theme.*
 
 /**
  * Shared AI Denoise card for Detail -> Noise in both portrait and landscape panels.
+ * Uses a Lightroom-style Toggle Button (ON/OFF) to enable/restore AI Denoise directly.
  */
 @Composable
 internal fun AiDenoiseControlCard(
@@ -40,18 +41,30 @@ internal fun AiDenoiseControlCard(
 ) {
     val view = LocalView.current
     var aiAmount by remember { mutableFloatStateOf(50f) }
+    var isDenoiseEnabled by remember(canRestore) { mutableStateOf(canRestore) }
 
     Surface(
         color = Color(0xFF1E1E20),
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(0.9.dp, SpectrumInnerBorder),
+        border = BorderStroke(0.9.dp, if (isDenoiseEnabled) SpectrumBlue.copy(alpha = 0.6f) else SpectrumInnerBorder),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !isProcessing) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        if (isDenoiseEnabled) {
+                            isDenoiseEnabled = false
+                            onRestoreOriginal()
+                        } else {
+                            isDenoiseEnabled = true
+                            onApplyDenoise(aiAmount)
+                        }
+                    },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -71,13 +84,13 @@ internal fun AiDenoiseControlCard(
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "Denoise",
+                            text = if (isProcessing) "Denoising..." else "Denoise",
                             color = SpectrumTextPrimary,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Edge-preserving luminance & chroma noise removal",
+                            text = if (isDenoiseEnabled) "Applied • Tap toggle to turn off" else "Edge-preserving luminance & chroma noise removal",
                             color = SpectrumTextSecondary,
                             fontSize = 10.5.sp,
                             maxLines = 1,
@@ -85,56 +98,39 @@ internal fun AiDenoiseControlCard(
                         )
                     }
                 }
-                if (canRestore) {
-                    Text(
-                        text = "Restore",
-                        color = Color(0xFFFF7A7A),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onRestoreOriginal()
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                Spacer(Modifier.width(8.dp))
+                com.cleanlr.ui.components.SpectrumSwitch(
+                    checked = isDenoiseEnabled,
+                    onCheckedChange = { checked ->
+                        if (isProcessing) return@SpectrumSwitch
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        isDenoiseEnabled = checked
+                        if (checked) {
+                            onApplyDenoise(aiAmount)
+                        } else {
+                            onRestoreOriginal()
+                        }
+                    }
+                )
             }
 
-            RampedSlider(
-                label = "Amount",
-                value = aiAmount,
-                minVal = 0f,
-                maxVal = 100f,
-                defaultValue = 50f,
-                isBipolar = false,
-                onValueChangeStart = onTouchStart,
-                onValueChange = { aiAmount = it },
-                onValueChangeEnd = { onTouchEnd("AI Denoise Amount") }
-            )
-
-            Surface(
-                color = if (isProcessing) Color(0xFF2C2C32) else SpectrumBlue,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !isProcessing) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onApplyDenoise(aiAmount)
+            if (isDenoiseEnabled || isProcessing) {
+                RampedSlider(
+                    label = "Amount",
+                    value = aiAmount,
+                    minVal = 0f,
+                    maxVal = 100f,
+                    defaultValue = 50f,
+                    isBipolar = false,
+                    onValueChangeStart = onTouchStart,
+                    onValueChange = { aiAmount = it },
+                    onValueChangeEnd = {
+                        onTouchEnd("AI Denoise Amount")
+                        if (isDenoiseEnabled && !isProcessing) {
+                            onApplyDenoise(aiAmount)
+                        }
                     }
-            ) {
-                Box(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isProcessing) "Denoising..." else "Enhance (${aiAmount.toInt()}%)",
-                        color = Color.White,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                )
             }
         }
     }

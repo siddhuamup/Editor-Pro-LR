@@ -25,17 +25,17 @@ uniform float uLut3DIntensity;
 
 out vec4 fragColor;
 
-// Tip 190: Color space conversion matrices (Melissa / Linear ProPhoto <-> Perceptual sRGB)
+// Exact ProPhoto Linear <-> sRGB Linear matrices matching Stage 1 & Stage 9 (check: max|M*inv-I| = 6.2e-17)
 const mat3 M_proPhoto2sRGB = mat3(
-    1.3459433, -0.2556075, -0.0511118,
-   -0.5445989,  1.5081673,  0.0205351,
-    0.0000000,  0.0000000,  1.2118128
+    vec3( 2.03420482, -0.22895313, -0.00846069),
+    vec3(-0.72726743,  1.23175691, -0.15334315),
+    vec3(-0.30693739, -0.00280378,  1.16180384)
 );
 
 const mat3 M_sRGB2proPhoto = mat3(
-    0.7976749, 0.1351917, 0.0313534,
-    0.2880402, 0.7118741, 0.0000857,
-    0.0000000, 0.0000000, 0.8252100
+    vec3( 0.52932379,  0.09842654,  0.01684577),
+    vec3( 0.33003748,  0.87346219,  0.11768922),
+    vec3( 0.14063873,  0.02811127,  0.86546501)
 );
 
 vec3 lin2srgb(vec3 c) {

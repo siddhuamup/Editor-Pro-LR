@@ -49,6 +49,7 @@ import com.cleanlr.storage.LibraryAlbum
 import com.cleanlr.storage.LibraryFolder
 import com.cleanlr.storage.LocalDocumentStore
 import com.cleanlr.ui.components.*
+import com.cleanlr.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -189,24 +190,84 @@ fun LibraryDrawerDetailDialog(
                         }
                     }
                     "Premium Features" -> {
-                        val engines = listOf(
-                            "BiRefNet-Lite FP16" to "AI Subject & Portrait Matting",
-                            "DepthAnythingV2 Small" to "16-Bit Monocular Depth Blur",
-                            "LaMa FP16 Inpainter" to "Generative Object Remove",
-                            "MobileSAM INT8" to "Object-Aware Tap Selection",
-                            "Camera2 RAW_SENSOR" to "Hardware DNG Capture"
-                        )
-                        engines.forEach { (name, desc) ->
+                        var selectedPlan by remember { mutableStateOf("annual") }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(
+                                color = spectrum_400_blue.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, SpectrumBlue.copy(alpha = 0.65f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("PRO STUDIO PLAN", color = SpectrumBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Text("Unlock Full RAW, AI & Cloud Tools", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    Text("Includes BiRefNet-Lite, LDC/TEED Edge AI, Depth Blur, Remove, Presets & USB PTP.", color = Color(0xFFC0C0C6), fontSize = 11.5.sp, lineHeight = 15.sp)
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(desc, color = Color(0xFF9C9CA4), fontSize = 11.sp)
+                                listOf(
+                                    Triple("annual", "Annual • Save 33%", "₹1,999 / yr"),
+                                    Triple("monthly", "Monthly", "₹249 / mo")
+                                ).forEach { (id, title, price) ->
+                                    val isSel = selectedPlan == id
+                                    Surface(
+                                        color = if (isSel) spectrum_400_blue.copy(alpha = 0.24f) else Color(0xFF232327),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(if (isSel) 1.5.dp else 1.dp, if (isSel) SpectrumBlue else Color(0xFF3E3E44)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { selectedPlan = id }
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(title, color = if (isSel) SpectrumBlue else Color(0xFFB5B5BC), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(price, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
-                                Text("ACTIVE", color = Color(0xFF4CD964), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            val features = listOf(
+                                "AI Subject, Sky & People Masking" to "BiRefNet-Lite FP16",
+                                "16-bit Depth Lens Blur & Refine" to "DepthAnythingV2",
+                                "Generative Remove & Wire Detection" to "LaMa + LDC-B4",
+                                "Raw DNG, Display P3 & 100% Export" to "Camera2 + GLES 3.0",
+                                "Cloud Sync, Presets & Reels 9:16" to "FastAPI Sync"
+                            )
+                            features.forEach { (name, engine) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(name, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                                        Text(engine, color = Color(0xFF9C9CA4), fontSize = 10.5.sp)
+                                    }
+                                    Text("✓", color = SpectrumBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    statusNote = if (selectedPlan == "annual") {
+                                        "Pro Annual selected (demo offline billing • connect Stripe in server/.env)"
+                                    } else {
+                                        "Pro Monthly selected (demo offline billing • connect Stripe in server/.env)"
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = spectrum_400_blue),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (selectedPlan == "annual") "Buy Now — ₹1,999 / yr" else "Buy Now — ₹249 / mo",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (!statusNote.isNullOrBlank()) {
+                                Text(statusNote!!, color = Color(0xFF7FD1AE), fontSize = 11.sp)
                             }
                         }
                     }
@@ -221,6 +282,23 @@ fun LibraryDrawerDetailDialog(
                         }
                     }
                     "Preferences" -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("UI Theme", fontSize = 13.sp, color = Color(0xFFE5E5EA), modifier = Modifier.weight(0.45f))
+                            SpectrumSegmentedControl(
+                                options = listOf("teal" to "Teal", "blue" to "Blue"),
+                                selectedKey = AppThemeState.current.key,
+                                onSelect = { key ->
+                                    val chosen = AppAccentTheme.fromKey(key)
+                                    AppThemeState.select(context, chosen)
+                                    statusNote = "Theme switched to ${chosen.label}"
+                                },
+                                modifier = Modifier.weight(0.55f)
+                            )
+                        }
                         PreferenceToggleRow("Auto-Tone on Import", autoToneOnImport) {
                             autoToneOnImport = it
                             prefs.edit().putBoolean("auto_tone_import", it).apply()

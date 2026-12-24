@@ -1,41 +1,99 @@
 package com.cleanlr.ui.theme
 
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+
+// =============================================================================
+// Switchable UI Accent Theme (StudioRAW Teal default | Original Lightroom Blue)
+// =============================================================================
+enum class AppAccentTheme(
+    val key: String,
+    val label: String,
+    val primary: Color,
+    val active: Color
+) {
+    TEAL(
+        key = "teal",
+        label = "StudioRAW Teal",
+        primary = Color(0xFF0E7C7B),
+        active = Color(0xFF1DB5A6)
+    ),
+    LIGHTROOM_BLUE(
+        key = "blue",
+        label = "Lightroom Blue",
+        primary = Color(0xFF1473E6),
+        active = Color(0xFF2680EB)
+    );
+
+    companion object {
+        fun fromKey(key: String?): AppAccentTheme =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: TEAL
+    }
+}
+
+object AppThemeState {
+    private const val PREFS_NAME = "cleanlr_prefs"
+    private const val KEY_THEME = "ui_accent_theme"
+
+    var current by mutableStateOf(AppAccentTheme.TEAL)
+
+    fun load(context: Context) {
+        val key = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_THEME, AppAccentTheme.TEAL.key)
+        current = AppAccentTheme.fromKey(key)
+    }
+
+    fun select(context: Context, theme: AppAccentTheme) {
+        current = theme
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_THEME, theme.key)
+            .apply()
+    }
+}
 
 // =============================================================================
 // Adobe Spectrum Dark Theme Tokens (Normative Spec: PDF Part A Section 1)
 // =============================================================================
 
-// Canvas Background (loupe_background): #000000 (फोटोच्या मागे असणारा मुख्य कॅनव्हास - Pure Black for OLED)
+// Canvas Background (loupe_background): #000000 (Pure Black for OLED)
 val loupe_background = Color(0xFF000000)
 val SpectrumCanvas = loupe_background
 
-// Surface Panels (spectrum_darkest_gray75): #1A1A1A (बॉटम बार आणि अॅडजस्टमेंट पॅनेल्स)
+// Surface Panels (spectrum_darkest_gray75): #1A1A1A
 val spectrum_surface_dark = Color(0xFF1A1A1A)
 val SpectrumSurface = spectrum_surface_dark
 
-// Surface Elevated (spectrum_darkest_gray2): #2C2C2C (अॅक्टिव्ह टॅब, फ्लोटिंग टूल्स, कार्ड्स)
+// Surface Elevated (spectrum_darkest_gray2): #2C2C2C
 val spectrum_surface_elevated = Color(0xFF2C2C2C)
 val SpectrumElevated = spectrum_surface_elevated
 
-// Border / Divider (spectrum_darkest_gray3): #393939 (टूल्स आणि पॅनेल विभाजक रेषा)
+// Border / Divider (spectrum_darkest_gray3): #393939
 val loupe_bottombar_border = Color(0xFF393939)
 val SpectrumBorder = loupe_bottombar_border
 
-// Outlined Button Border (spectrum_darkest_gray4): #494949 (Curve, B&W, Grading, Mix borders)
+// Outlined Button Border (spectrum_darkest_gray4): #494949
 val SpectrumButtonBorder = Color(0xFF494949)
 
 // Slider Inactive Track (spectrum_darkest_gray5 / gray5): #626262
 val SpectrumSliderTrack = Color(0xFF626262)
 
-// Primary Accent (spectrum_400_blue): #0E7C7B (सेव्ह बटण, चेकबॉक्स)
-val spectrum_400_blue = Color(0xFF0E7C7B)
+// Primary Accent (reactively switches between Teal #0E7C7B and Lightroom Blue #1473E6)
+val spectrum_400_blue: Color
+    get() = AppThemeState.current.primary
 
-// Active Blue Accent (spectrum_500_blue): #1DB5A6 (अॅक्टिव्ह टूल्स, हायलाइट्स, सिलेक्टेड स्टेट्स)
-val spectrum_500_blue = Color(0xFF1DB5A6)
-val SpectrumBlue = Color(0xFF1DB5A6)
-val SpectrumBlueActive = Color(0xFF1DB5A6)
-val SpectrumBlueHover = spectrum_500_blue
+// Active Accent (reactively switches between Teal #1DB5A6 and Lightroom Blue #2680EB)
+val spectrum_500_blue: Color
+    get() = AppThemeState.current.active
+val SpectrumBlue: Color
+    get() = AppThemeState.current.active
+val SpectrumBlueActive: Color
+    get() = AppThemeState.current.active
+val SpectrumBlueHover: Color
+    get() = AppThemeState.current.active
 
 // Text Primary (spectrum_text_primary): #FFFFFF (मुख्य लेबल्स, स्लाइडर व्हॅल्यूज)
 val spectrum_text_primary = Color(0xFFFFFFFF)
