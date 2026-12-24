@@ -16,8 +16,8 @@ uniform float uHdrLimitEv;  // [+1.0 .. +4.0 EV headroom]
 
 out vec4 fragColor;
 
-// ProPhoto RGB Luminance weights from Lightroom luminance.fsh
-const vec3 PROPHOTO_LUMA = vec3(0.25, 0.50, 0.25);
+// Standard ROMM / ProPhoto RGB luminance weights (sum = 1.0)
+const vec3 PROPHOTO_LUMA = vec3(0.28804, 0.71187, 0.00009);
 
 // Flare offset in log2 space (2^-12) from Lightroom greylog2.fsh
 const float kFlareOffset = 0.000244140625;
@@ -47,11 +47,12 @@ void main() {
     // =========================================================================
     float maxChannel = max(max(col.r, col.g), col.b);
     if (maxChannel > 0.85 && (uTexelSize.x > 0.0 || uTexelSize.y > 0.0)) {
+        float expGain = (abs(uExposure) > 0.0001) ? exp2(uExposure) : 1.0;
         vec2 stepOffset = uTexelSize * 3.0;
-        vec3 n1 = texture(uImageTexture, vTexCoord + vec2(-stepOffset.x, 0.0)).rgb;
-        vec3 n2 = texture(uImageTexture, vTexCoord + vec2( stepOffset.x, 0.0)).rgb;
-        vec3 n3 = texture(uImageTexture, vTexCoord + vec2(0.0, -stepOffset.y)).rgb;
-        vec3 n4 = texture(uImageTexture, vTexCoord + vec2(0.0,  stepOffset.y)).rgb;
+        vec3 n1 = max(texture(uImageTexture, vTexCoord + vec2(-stepOffset.x, 0.0)).rgb, vec3(0.0)) * expGain;
+        vec3 n2 = max(texture(uImageTexture, vTexCoord + vec2( stepOffset.x, 0.0)).rgb, vec3(0.0)) * expGain;
+        vec3 n3 = max(texture(uImageTexture, vTexCoord + vec2(0.0, -stepOffset.y)).rgb, vec3(0.0)) * expGain;
+        vec3 n4 = max(texture(uImageTexture, vTexCoord + vec2(0.0,  stepOffset.y)).rgb, vec3(0.0)) * expGain;
 
         vec2 chromSum = vec2(0.0);
         float weightSum = 0.0;

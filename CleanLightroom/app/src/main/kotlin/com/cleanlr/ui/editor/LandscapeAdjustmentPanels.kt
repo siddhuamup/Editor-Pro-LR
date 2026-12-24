@@ -1195,124 +1195,315 @@ internal fun ProfilesLandscapeAdjustmentPanel(
     customProfiles: List<com.cleanlr.profile.ProfileItem> = emptyList(),
     onImportXmpProfile: (() -> Unit)? = null
 ) {
+    val view = LocalView.current
+    var showGroupMenu by remember { mutableStateOf(false) }
+    var showOptionsMenu by remember { mutableStateOf(false) }
+    var isBrowseOpen by remember { mutableStateOf(false) }
+    val groups = remember(customProfiles) { ProfileManager.getDisplayGroups(customProfiles) }
+    val basicGroupList = remember { ProfileManager.getProfilesByGroup("Basic") }
+    val isBasicSelected = remember(selectedProfile, basicGroupList) {
+        basicGroupList.any { it.name.equals(selectedProfile, ignoreCase = true) }
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
-        val groups = remember(customProfiles) { ProfileManager.getDisplayGroups(customProfiles) }
+        // Authentic Lightroom Profiles Header Row (matches Portrait AuthenticProfilesPanel)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            groups.forEach { group ->
-                val selected = selectedGroup == group
-                Surface(
-                    color = if (selected) Color(0xFF2C2C2E) else Color.Transparent,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
-                    modifier = Modifier.clickable { onGroupSelected(group) }
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { showGroupMenu = true }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (group == "Favorites") {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lr_star_filled),
-                                contentDescription = null,
-                                tint = Color(0xFFFFD54F),
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
-                        Text(
-                            text = group,
-                            color = if (selected) Color.White else SpectrumTextSecondary,
-                            fontSize = 12.sp
+                    Text(
+                        text = if (isBrowseOpen) "Browse Profiles" else selectedGroup,
+                        color = SpectrumTextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lr_chevron_down),
+                        contentDescription = "Choose profile group",
+                        tint = SpectrumTextPrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = showGroupMenu,
+                    onDismissRequest = { showGroupMenu = false },
+                    modifier = Modifier.spectrumMenuSurface()
+                ) {
+                    groups.forEach { group ->
+                        DropdownMenuItem(
+                            text = {
+                                val label = if (group == "Favorites") "Favorites (${favoriteProfileIds.size})" else group
+                                Text(
+                                    text = label,
+                                    color = if (group == selectedGroup) SpectrumBlue else SpectrumTextPrimary,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            leadingIcon = if (group == "Favorites") {
+                                {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lr_star_filled),
+                                        contentDescription = null,
+                                        tint = Color(0xFFFFD54F),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            } else null,
+                            onClick = {
+                                isBrowseOpen = false
+                                onGroupSelected(group)
+                                showGroupMenu = false
+                            }
+                        )
+                    }
+                    if (onImportXmpProfile != null) {
+                        HorizontalDivider(color = SpectrumBorder)
+                        DropdownMenuItem(
+                            text = { Text("Import Profiles...", color = SpectrumBlue, fontSize = 13.sp) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_import_add),
+                                    contentDescription = null,
+                                    tint = SpectrumBlue,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            onClick = {
+                                showGroupMenu = false
+                                onImportXmpProfile()
+                            }
                         )
                     }
                 }
             }
-            if (onImportXmpProfile != null) {
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Surface(
-                    color = Color(0xFF1E1E1E),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, SpectrumBlue.copy(alpha = 0.6f)),
-                    modifier = Modifier.clickable { onImportXmpProfile() }
+                    color = if (isBrowseOpen) SpectrumBlue.copy(alpha = 0.20f) else SpectrumElevated,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.8.dp, if (isBrowseOpen) SpectrumBlue else SpectrumBorder),
+                    modifier = Modifier.clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        isBrowseOpen = !isBrowseOpen
+                    }
                 ) {
                     Text(
-                        text = "+ .XMP",
-                        color = SpectrumBlue,
+                        text = if (isBrowseOpen) "Done" else "Browse",
+                        color = if (isBrowseOpen) SpectrumBlue else SpectrumTextPrimary,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
+                }
+                Box {
+                    IconButton(onClick = { showOptionsMenu = true }, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_more_vert),
+                            contentDescription = "Profile options",
+                            tint = SpectrumTextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showOptionsMenu,
+                        onDismissRequest = { showOptionsMenu = false },
+                        modifier = Modifier.spectrumMenuSurface()
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Favorites (${favoriteProfileIds.size})", color = SpectrumTextPrimary, fontSize = 13.sp) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_star_filled),
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFD54F),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
+                            onClick = {
+                                showOptionsMenu = false
+                                isBrowseOpen = false
+                                onGroupSelected("Favorites")
+                            }
+                        )
+                        if (onImportXmpProfile != null) {
+                            DropdownMenuItem(
+                                text = { Text("Import .XMP Profile", color = SpectrumBlue, fontSize = 13.sp) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lr_import_add),
+                                        contentDescription = null,
+                                        tint = SpectrumBlue,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    onImportXmpProfile()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Reset to Adobe Color", color = SpectrumTextPrimary, fontSize = 13.sp) },
+                            onClick = {
+                                showOptionsMenu = false
+                                onProfileSelected("Adobe Color")
+                            }
+                        )
+                    }
                 }
             }
         }
 
         HorizontalDivider(color = SpectrumGroupDivider)
 
-        RampedSlider(
-            label = "Amount",
-            value = profileAmount,
-            minVal = 0f,
-            maxVal = 200f,
-            defaultValue = 100f,
-            isBipolar = false,
-            unitSuffix = "",
-            formatPattern = "%.0f",
-            onValueChangeStart = onProfileAmountStart,
-            onValueChange = onProfileAmountChange,
-            onValueChangeEnd = onProfileAmountEnd
-        )
-
-        val profiles = remember(selectedGroup, customProfiles, favoriteProfileIds) {
-            ProfileManager.getProfilesByGroup(selectedGroup, customProfiles, favoriteProfileIds)
+        // Hide Amount slider on Basic profiles (matches Adobe Lightroom Mobile)
+        if (!isBasicSelected) {
+            RampedSlider(
+                label = "Amount",
+                value = profileAmount,
+                minVal = 0f,
+                maxVal = 200f,
+                defaultValue = 100f,
+                isBipolar = false,
+                unitSuffix = "",
+                formatPattern = "%.0f",
+                onValueChangeStart = onProfileAmountStart,
+                onValueChange = onProfileAmountChange,
+                onValueChangeEnd = onProfileAmountEnd
+            )
         }
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (profiles.isEmpty()) {
-                Text(
-                    text = if (selectedGroup == "Favorites") "Tap ★ on any profile to favorite" else "No profiles in $selectedGroup",
-                    color = SpectrumTextSecondary,
-                    fontSize = 12.sp
-                )
-            } else {
-                profiles.forEach { profItem ->
-                    val selected = selectedProfile == profItem.name
-                    val isFav = profItem.id in favoriteProfileIds
-                    Surface(
-                        color = if (selected) Color(0xFF1DB5A6).copy(alpha = 0.2f) else Color(0xFF1E1E1E),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
+
+        if (isBrowseOpen) {
+            val expandedGroups = remember { mutableStateMapOf<String, Boolean>().apply { put(selectedGroup, true) } }
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                groups.forEach { grp ->
+                    val grpProfiles = ProfileManager.getProfilesByGroup(grp, customProfiles, favoriteProfileIds)
+                    val isExpanded = expandedGroups[grp] ?: (grp == selectedGroup)
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onProfileSelected(profItem.name) }
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { expandedGroups[grp] = !isExpanded }
+                            .padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = profItem.name,
-                                color = if (selected) SpectrumBlue else Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lr_star_filled),
-                                contentDescription = if (isFav) "Remove favorite" else "Favorite",
-                                tint = if (isFav) Color(0xFFFFD54F) else Color(0xFF6A6A70),
+                        Text(
+                            text = "$grp (${grpProfiles.size})",
+                            color = if (grp == selectedGroup) SpectrumBlue else SpectrumTextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_chevron_down),
+                            contentDescription = null,
+                            tint = SpectrumTextSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                    if (isExpanded) {
+                        grpProfiles.forEach { profItem ->
+                            val selected = selectedProfile.equals(profItem.name, ignoreCase = true)
+                            val isFav = profItem.id in favoriteProfileIds
+                            Surface(
+                                color = if (selected) SpectrumBlue.copy(alpha = 0.18f) else SpectrumElevated,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
                                 modifier = Modifier
-                                    .size(16.dp)
-                                    .clickable { onToggleFavorite?.invoke(profItem.id) }
-                            )
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onGroupSelected(grp)
+                                        onProfileSelected(profItem.name)
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = profItem.name,
+                                        color = if (selected) SpectrumBlue else SpectrumTextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lr_star_filled),
+                                        contentDescription = if (isFav) "Remove favorite" else "Favorite",
+                                        tint = if (isFav) Color(0xFFFFD54F) else SpectrumTextSecondary.copy(alpha = 0.6f),
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable { onToggleFavorite?.invoke(profItem.id) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            val profiles = remember(selectedGroup, customProfiles, favoriteProfileIds) {
+                ProfileManager.getProfilesByGroup(selectedGroup, customProfiles, favoriteProfileIds)
+            }
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (profiles.isEmpty()) {
+                    Text(
+                        text = if (selectedGroup == "Favorites") "Tap ★ on any profile to favorite" else "No profiles in $selectedGroup",
+                        color = SpectrumTextSecondary,
+                        fontSize = 12.sp
+                    )
+                } else {
+                    profiles.forEach { profItem ->
+                        val selected = selectedProfile.equals(profItem.name, ignoreCase = true)
+                        val isFav = profItem.id in favoriteProfileIds
+                        Surface(
+                            color = if (selected) SpectrumBlue.copy(alpha = 0.18f) else SpectrumElevated,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onProfileSelected(profItem.name) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = profItem.name,
+                                    color = if (selected) SpectrumBlue else SpectrumTextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lr_star_filled),
+                                    contentDescription = if (isFav) "Remove favorite" else "Favorite",
+                                    tint = if (isFav) Color(0xFFFFD54F) else SpectrumTextSecondary.copy(alpha = 0.6f),
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable { onToggleFavorite?.invoke(profItem.id) }
+                                )
+                            }
                         }
                     }
                 }
@@ -1430,7 +1621,13 @@ internal fun PresetsLandscapeAdjustmentPanel(
 @Composable
 internal fun RemoveLandscapeAdjustmentPanel(
     brushSize: Float,
-    onBrushSizeChange: (Float) -> Unit
+    onBrushSizeChange: (Float) -> Unit,
+    onApplyRemove: () -> Unit = {},
+    detectObjects: Boolean = false,
+    onDetectObjectsChange: (Boolean) -> Unit = {},
+    generativeAi: Boolean = true,
+    onGenerativeAiChange: (Boolean) -> Unit = {},
+    isProcessing: Boolean = false
 ) {
     Column(
         modifier = Modifier
@@ -1439,8 +1636,9 @@ internal fun RemoveLandscapeAdjustmentPanel(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Button(
-            onClick = { },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E7C7B)),
+            onClick = onApplyRemove,
+            enabled = !isProcessing,
+            colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1451,7 +1649,7 @@ internal fun RemoveLandscapeAdjustmentPanel(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(8.dp))
-            Text("Remove", color = Color.White, fontWeight = FontWeight.Bold)
+            Text(if (isProcessing) "Removing…" else "Remove", color = Color.White, fontWeight = FontWeight.Bold)
         }
 
         RampedSlider(
@@ -1463,27 +1661,25 @@ internal fun RemoveLandscapeAdjustmentPanel(
             onValueChange = onBrushSizeChange
         )
 
-        var detectObjects by remember { mutableStateOf(false) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Detect objects", color = Color.White, fontSize = 13.sp)
+            Text("Detect objects", color = SpectrumTextPrimary, fontSize = 13.sp)
             SpectrumSwitch(
                 checked = detectObjects,
-                onCheckedChange = { detectObjects = it }
+                onCheckedChange = onDetectObjectsChange
             )
         }
 
-        var generativeAi by remember { mutableStateOf(true) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Generative AI", color = Color.White, fontSize = 13.sp)
+                Text("Generative AI", color = SpectrumTextPrimary, fontSize = 13.sp)
                 Spacer(Modifier.width(4.dp))
                 Icon(
                     painter = painterResource(R.drawable.ic_lr_context_help),
@@ -1494,7 +1690,7 @@ internal fun RemoveLandscapeAdjustmentPanel(
             }
             SpectrumSwitch(
                 checked = generativeAi,
-                onCheckedChange = { generativeAi = it }
+                onCheckedChange = onGenerativeAiChange
             )
         }
     }
@@ -1515,19 +1711,19 @@ internal fun ActionsLandscapeAdjustmentPanel(
             .padding(14.dp)
     ) {
         Surface(
-            color = Color(0xFF222222),
+            color = SpectrumElevated,
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(0.5.dp, Color(0xFF242424)),
+            border = BorderStroke(0.5.dp, SpectrumBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
-                Text("Auto Tone & Color", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Auto Tone & Color", color = SpectrumTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(2.dp))
-                Text("AI exposure & dynamic range adjustment", color = Color(0xFF9E9E9E), fontSize = 11.sp)
+                Text("AI exposure & dynamic range adjustment", color = SpectrumTextSecondary, fontSize = 11.sp)
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = onAutoTone,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB5A6)),
+                    colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1572,7 +1768,7 @@ internal fun ActionsLandscapeAdjustmentPanel(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(painter = painterResource(iconRes), contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(16.dp))
+                    Icon(painter = painterResource(iconRes), contentDescription = null, tint = SpectrumBlue, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(label, color = Color.White, fontSize = 12.sp)
                 }
@@ -1592,7 +1788,7 @@ internal fun ActionsLandscapeAdjustmentPanel(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(painter = painterResource(R.drawable.ic_lr_edit_replay_video), contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(16.dp))
+                Icon(painter = painterResource(R.drawable.ic_lr_edit_replay_video), contentDescription = null, tint = SpectrumBlue, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Edit Replay MP4", color = Color.White, fontSize = 12.sp)
             }

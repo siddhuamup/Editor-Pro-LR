@@ -33,7 +33,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             ndk {
                 abiFilters.clear()
                 abiFilters += listOf("arm64-v8a")
@@ -89,6 +90,9 @@ dependencies {
     
     // Exif metadata support
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+
+    // Google Play Services Identity (AuthorizationClient for optional Google Drive OAuth)
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
 
     // Media3 (ExoPlayer + Transformer + GLSL Effects for Video & Reels Editing)
     val media3Version = "1.4.1"

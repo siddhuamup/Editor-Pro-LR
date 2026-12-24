@@ -59,6 +59,13 @@ interface InferenceSessionHandle : AutoCloseable {
         longInputs: Map<String, Pair<LongArray, LongArray>> = emptyMap(),
         outputIndex: Int = 0
     ): TensorOutput?
+    fun runAllOutputsWithShapes(
+        floatInputs: Map<String, Pair<FloatArray, LongArray>>,
+        longInputs: Map<String, Pair<LongArray, LongArray>> = emptyMap()
+    ): Map<String, TensorOutput> {
+        val first = runTensorWithShape(floatInputs, longInputs, outputIndex = 0) ?: return emptyMap()
+        return mapOf(first.name to first)
+    }
 }
 
 /**
@@ -123,7 +130,6 @@ object OnnxSessionManager {
         val stale = cachedInactiveSession ?: return
         cachedInactiveSession = null
         runCatching { stale.close() }
-        System.gc()
     }
 
     /**
@@ -217,7 +223,6 @@ object OnnxSessionManager {
                 lastInferenceMs = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
                 activeLoadedModelId = null
                 currentConcurrentModels = (currentConcurrentModels - 1).coerceAtLeast(0)
-                System.gc()
             }
         }
     }
@@ -544,6 +549,73 @@ object OnnxSessionManager {
             } catch (t: Throwable) {
                 Log.w(TAG, "ORT inference skipped on $modelId: ${t.message}")
                 null
+            } finally {
+                for (tensor in tensors.values) {
+                    runCatching { tensor.close() }
+                }
+                tensors.clear()
+            }
+        }
+
+        override fun runAllOutputsWithShapes(
+            floatInputs: Map<String, Pair<FloatArray, LongArray>>,
+            longInputs: Map<String, Pair<LongArray, LongArray>>
+        ): Map<String, TensorOutput> {
+            val tensors = LinkedHashMap<String, OnnxTensor>()
+            return try {
+                for ((name, pair) in floatInputs) {
+                    val (data, shape) = pair
+                    tensors[name] = OnnxTensor.createTensor(env, FloatBuffer.wrap(data), shape)
+                }
+                for ((name, pair) in longInputs) {
+                    val (data, shape) = pair
+                    tensors[name] = OnnxTensor.createTensor(env, LongBuffer.wrap(data), shape)
+                }
+                ortSession.run(tensors).use { result ->
+                    val outMap = LinkedHashMap<String, TensorOutput>()
+                    val namesList = outputNames.toList()
+                    for (idx in 0 until result.size()) {
+                        val outName = namesList.getOrElse(idx) { "output_$idx" }
+                        val onnxVal = result.get(idx)
+                        val tensorOut: TensorOutput? = if (onnxVal is OnnxTensor) {
+                            val shape = onnxVal.info.shape
+                            when {
+                                onnxVal.floatBuffer != null -> {
+                                    val fb = onnxVal.floatBuffer
+                                    val out = FloatArray(fb.remaining())
+                                    fb.get(out)
+                                    TensorOutput(outName, out, shape)
+                                }
+                                onnxVal.shortBuffer != null -> {
+                                    val sb = onnxVal.shortBuffer
+                                    val count = sb.remaining()
+                                    val out = FloatArray(count) { halfToFloat(sb.get()) }
+                                    TensorOutput(outName, out, shape)
+                                }
+                                onnxVal.intBuffer != null -> {
+                                    val ib = onnxVal.intBuffer
+                                    val count = ib.remaining()
+                                    val out = FloatArray(count) { ib.get().toFloat() }
+                                    TensorOutput(outName, out, shape)
+                                }
+                                onnxVal.longBuffer != null -> {
+                                    val lb = onnxVal.longBuffer
+                                    val count = lb.remaining()
+                                    val out = FloatArray(count) { lb.get().toFloat() }
+                                    TensorOutput(outName, out, shape)
+                                }
+                                else -> flattenToFloatArray(onnxVal.value)?.let { TensorOutput(outName, it, shape) }
+                            }
+                        } else {
+                            flattenToFloatArray(onnxVal.value)?.let { TensorOutput(outName, it, longArrayOf(it.size.toLong())) }
+                        }
+                        if (tensorOut != null) outMap[outName] = tensorOut
+                    }
+                    outMap
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "ORT multi-output inference skipped on $modelId: ${t.message}")
+                emptyMap()
             } finally {
                 for (tensor in tensors.values) {
                     runCatching { tensor.close() }

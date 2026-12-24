@@ -211,7 +211,7 @@ class BatchExportManager {
         batchId: String,
         items: List<BatchExportItem>,
         processor: BatchItemProcessor,
-        onProgressUpdate: ((BatchExportProgress) -> Unit)? = null
+        onProgressUpdate: (suspend (BatchExportProgress) -> Unit)? = null
     ): BatchExportProgress {
         val total = items.size
         val itemStates = items.map {

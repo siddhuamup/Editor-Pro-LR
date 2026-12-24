@@ -35,25 +35,25 @@ uniform int uPreviewSdr;           // 1 = Preview for SDR display tone-mapping
 uniform float uSdrHighlights;      // -100..+100 SDR preview highlight roll-off
 uniform float uSdrContrast;        // -100..+100 SDR preview contrast
 
-// Matrix: ProPhoto RGB Linear to sRGB Linear
+// Matrix: ProPhoto RGB Linear to sRGB Linear (exact inverse of stage1_linearize.frag)
 const mat3 M_proPhoto2sRGB = mat3(
-    vec3( 2.03420482, -0.22895313, -0.00846069),
-    vec3(-0.72726743,  1.23175691, -0.15334315),
-    vec3(-0.30693739, -0.00280378,  1.16180384)
+    vec3( 2.03424359, -0.22894530, -0.00846076),
+    vec3(-0.72730151,  1.23174897, -0.15334874),
+    vec3(-0.30694208, -0.00280367,  1.16180950)
 );
 
-// Matrix: Melissa RGB (ProPhoto linear) to Display P3 Linear
+// Matrix: Melissa RGB (ProPhoto linear) to Display P3 Linear (white -> [1, 1, 1])
 const mat3 M_proPhoto2DisplayP3 = mat3(
-    vec3( 1.345943, -0.544587,  0.000000),
-    vec3(-0.255608,  1.508167, -0.020584),
-    vec3(-0.051112,  0.020536,  1.211812)
+    vec3( 1.63244160, -0.15382077,  0.01047164),
+    vec3(-0.37949564,  1.16672004, -0.06287593),
+    vec3(-0.25294596, -0.01289927,  1.05240429)
 );
 
-// Matrix: ProPhoto RGB Linear to Adobe RGB (1998) Linear
+// Matrix: ProPhoto RGB Linear to Adobe RGB (1998) Linear (white -> [1, 1, 1])
 const mat3 M_proPhoto2AdobeRGB = mat3(
-    vec3( 1.398369, -0.398369,  0.000000),
-    vec3( 0.000000,  1.000000,  0.000000),
-    vec3( 0.000000,  0.000000,  1.000000)
+    vec3( 1.38956631, -0.22894530, -0.01753723),
+    vec3(-0.16925912,  1.23174897, -0.09632981),
+    vec3(-0.22030719, -0.00280367,  1.11386704)
 );
 
 vec3 lin2srgb(vec3 cl) {

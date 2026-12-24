@@ -88,7 +88,7 @@ class HeadlessGlRenderer(private val context: Context) {
      * Automatically splits images exceeding 2048x2048 into tiles with 64px halo margins
      * via TileProcessor to prevent GPU texture limits and Android OOM.
      */
-    fun renderFullResolution(
+    suspend fun renderFullResolution(
         sourceBitmap: Bitmap,
         recipe: EditRecipe,
         targetGamut: Int = com.cleanlr.engine.stage.Stage9ColorManagement.GAMUT_SRGB
@@ -114,7 +114,7 @@ class HeadlessGlRenderer(private val context: Context) {
     /**
      * Renders a single bitmap or tile offscreen using the exact GLES 3.0 shader pipeline.
      */
-    fun renderBitmap(
+    suspend fun renderBitmap(
         sourceBitmap: Bitmap,
         recipe: EditRecipe,
         targetGamut: Int = com.cleanlr.engine.stage.Stage9ColorManagement.GAMUT_SRGB
@@ -178,34 +178,32 @@ class HeadlessGlRenderer(private val context: Context) {
             val mw = (sourceBitmap.width * scale).toInt().coerceAtLeast(48)
             val mh = (sourceBitmap.height * scale).toInt().coerceAtLeast(48)
             val modelManager by lazy { com.cleanlr.ai.ModelManager(context) }
-            val maskBitmaps = kotlinx.coroutines.runBlocking {
-                activeMasks.associate { layer ->
-                    val needsSub = layer.subMasks.any {
-                        it is com.cleanlr.model.SubMask.AISubject || it is com.cleanlr.model.SubMask.AIBackground
-                    }
-                    val needsSky = layer.subMasks.any { it is com.cleanlr.model.SubMask.AISky }
-                    val precomputedSubject = if (needsSub) {
-                        com.cleanlr.ai.AiVisionPipeline.segmentSubjectAlpha(sourceBitmap, modelManager, mw, mh)
-                    } else null
-                    val precomputedSky = if (needsSky) {
-                        com.cleanlr.ai.AiVisionPipeline.segmentSkyAlpha(sourceBitmap, modelManager, mw, mh)
-                    } else null
-                    val alphas = com.cleanlr.mask.MaskEvaluator.evaluateLayer(
-                        layer = layer,
-                        width = mw,
-                        height = mh,
-                        sourceBitmap = sourceBitmap,
-                        precomputedAiAlpha = precomputedSubject,
-                        precomputedSkyAlpha = precomputedSky
-                    )
-                    val bmp = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888)
-                    val pixels = IntArray(mw * mh) { i ->
-                        val a = (alphas[i].coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
-                        (a shl 24)
-                    }
-                    bmp.setPixels(pixels, 0, mw, 0, 0, mw, mh)
-                    layer.id to bmp
+            val maskBitmaps = activeMasks.associate { layer ->
+                val needsSub = layer.subMasks.any {
+                    it is com.cleanlr.model.SubMask.AISubject || it is com.cleanlr.model.SubMask.AIBackground
                 }
+                val needsSky = layer.subMasks.any { it is com.cleanlr.model.SubMask.AISky }
+                val precomputedSubject = if (needsSub) {
+                    com.cleanlr.ai.AiVisionPipeline.segmentSubjectAlpha(sourceBitmap, modelManager, mw, mh)
+                } else null
+                val precomputedSky = if (needsSky) {
+                    com.cleanlr.ai.AiVisionPipeline.segmentSkyAlpha(sourceBitmap, modelManager, mw, mh)
+                } else null
+                val alphas = com.cleanlr.mask.MaskEvaluator.evaluateLayer(
+                    layer = layer,
+                    width = mw,
+                    height = mh,
+                    sourceBitmap = sourceBitmap,
+                    precomputedAiAlpha = precomputedSubject,
+                    precomputedSkyAlpha = precomputedSky
+                )
+                val bmp = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888)
+                val pixels = IntArray(mw * mh) { i ->
+                    val a = (alphas[i].coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
+                    (a shl 24)
+                }
+                bmp.setPixels(pixels, 0, mw, 0, 0, mw, mh)
+                layer.id to bmp
             }
             pipeline.uploadLayerMaskBitmaps(maskBitmaps)
             maskBitmaps.values.firstOrNull()?.let { pipeline.uploadMaskBitmap(it) }

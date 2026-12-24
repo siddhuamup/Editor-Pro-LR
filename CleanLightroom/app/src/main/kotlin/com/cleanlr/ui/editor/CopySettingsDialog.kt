@@ -74,8 +74,8 @@ fun CopySettingsDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF141414)),
-            color = Color(0xFF141414)
+                .background(SpectrumSurface),
+            color = SpectrumSurface
         ) {
             Column(
                 modifier = Modifier
@@ -130,7 +130,7 @@ fun CopySettingsDialog(
                     }
                 }
 
-                HorizontalDivider(color = Color(0xFF282828), thickness = 0.8.dp)
+                HorizontalDivider(color = SpectrumBorder, thickness = 0.8.dp)
 
                 Column(
                     modifier = Modifier
@@ -150,7 +150,7 @@ fun CopySettingsDialog(
                     )
 
                     HorizontalDivider(
-                        color = Color(0xFF242426),
+                        color = SpectrumBorder.copy(alpha = 0.65f),
                         thickness = 0.8.dp,
                         modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp)
                     )

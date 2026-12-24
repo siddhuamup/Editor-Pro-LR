@@ -26,6 +26,12 @@ import com.cleanlr.ui.theme.CleanLightroomTheme
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        private const val STATE_EDITOR_VISIBLE = "nav_is_editor_visible"
+        private const val STATE_CAMERA_VISIBLE = "nav_is_camera_visible"
+        private const val STATE_PTP_VISIBLE = "nav_is_ptp_visible"
+    }
+
     private val viewModel: EditorViewModel by viewModels()
     private var isEditorVisible by mutableStateOf(false)
     private var isCameraVisible by mutableStateOf(false)
@@ -37,6 +43,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            isEditorVisible = savedInstanceState.getBoolean(STATE_EDITOR_VISIBLE, false)
+            isCameraVisible = savedInstanceState.getBoolean(STATE_CAMERA_VISIBLE, false)
+            isPtpImportVisible = savedInstanceState.getBoolean(STATE_PTP_VISIBLE, false)
+        }
         com.cleanlr.ui.theme.AppThemeState.load(applicationContext)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
@@ -130,6 +141,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_EDITOR_VISIBLE, isEditorVisible)
+        outState.putBoolean(STATE_CAMERA_VISIBLE, isCameraVisible)
+        outState.putBoolean(STATE_PTP_VISIBLE, isPtpImportVisible)
     }
 
     override fun onNewIntent(intent: Intent) {

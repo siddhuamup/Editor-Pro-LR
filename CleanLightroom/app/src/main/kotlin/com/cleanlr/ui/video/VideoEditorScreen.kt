@@ -1,5 +1,7 @@
 package com.cleanlr.ui.video
 
+import com.cleanlr.ui.theme.*
+
 import android.net.Uri
 import android.widget.Toast
 import androidx.annotation.OptIn
@@ -159,9 +161,9 @@ fun VideoEditorScreen(
                     }
                 }
             ) {
-                Icon(painter = painterResource(R.drawable.ic_lr_video_extract_frame), contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(18.dp))
+                Icon(painter = painterResource(R.drawable.ic_lr_video_extract_frame), contentDescription = null, tint = SpectrumBlue, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Frame", color = Color(0xFF1DB5A6), fontSize = 13.sp)
+                Text("Frame", color = SpectrumBlue, fontSize = 13.sp)
             }
             IconButton(
                 enabled = !isExporting,
@@ -186,7 +188,7 @@ fun VideoEditorScreen(
                 }
             ) {
                 if (isExporting) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF1DB5A6), strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = SpectrumBlue, strokeWidth = 2.dp)
                 } else {
                     Icon(painter = painterResource(R.drawable.ic_lr_share_export), contentDescription = "Export MP4", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
@@ -247,7 +249,7 @@ fun VideoEditorScreen(
                     val sel = kotlin.math.abs(speed - spd) < 0.05f
                     Text(
                         text = "${spd}x",
-                        color = if (sel) Color(0xFF1DB5A6) else Color(0xFF9E9E9E),
+                        color = if (sel) SpectrumBlue else Color(0xFF9E9E9E),
                         fontSize = 12.sp,
                         fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
@@ -287,8 +289,8 @@ fun VideoEditorScreen(
                 },
                 valueRange = 0f..durFloat,
                 colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFF1DB5A6),
-                    activeTrackColor = Color(0xFF1DB5A6),
+                    thumbColor = SpectrumBlue,
+                    activeTrackColor = SpectrumBlue,
                     inactiveTrackColor = Color(0xFF393939)
                 )
             )
@@ -312,7 +314,7 @@ fun VideoEditorScreen(
                     val active = selectedTab == tab
                     Text(
                         text = tab,
-                        color = if (active) Color(0xFF1DB5A6) else Color(0xFFA2A2A2),
+                        color = if (active) SpectrumBlue else Color(0xFFA2A2A2),
                         fontSize = 13.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier

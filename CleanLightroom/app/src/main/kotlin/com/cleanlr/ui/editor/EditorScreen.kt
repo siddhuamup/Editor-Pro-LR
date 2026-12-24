@@ -873,19 +873,6 @@ fun EditorScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(painter = painterResource(R.drawable.ic_lr_cloud_filled), contentDescription = null, tint = SpectrumBlue, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(12.dp))
-                                            Text("AI Models & Storage", color = SpectrumTextPrimary, fontSize = 14.sp)
-                                        }
-                                    },
-                                    onClick = {
-                                        showEditorOverflowMenu = false
-                                        viewModel.openModelManagerSheet()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(painter = painterResource(R.drawable.ic_lr_context_help), contentDescription = null, tint = SpectrumTextSecondary, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(12.dp))
                                             Text("Help", color = SpectrumTextSecondary, fontSize = 14.sp)
@@ -1152,7 +1139,7 @@ fun EditorScreen(
                 // Floating blue depth detection banner for Lens Blur (Reference Screenshot 083626)
                 if (activeTab == EditorToolTab.BLUR && isLensBlurDepthDetecting && !isCleanScreenMode) {
                     Surface(
-                        color = Color(0xFF0E7C7B),
+                        color = spectrum_400_blue,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -2884,30 +2871,7 @@ fun EditorScreen(
             onDismissPublishCommunity = { showPublishCommunityDialog = false },
             photoExif = photoExif
         )
-
-        if (showModelManagerSheet) {
-            ModelManagerBottomSheet(
-                modelStates = modelStates,
-                storageSummary = viewModel.modelManager.getStorageSummary(),
-                discoveredLanServers = discoveredLanServers,
-                isLanScanning = isLanScanning,
-                onDismiss = { viewModel.dismissModelManagerSheet() },
-                onDownloadModel = { modelId -> viewModel.downloadByomModel(modelId) },
-                onPauseDownload = { modelId -> viewModel.pauseByomModelDownload(modelId) },
-                onImportLocalModel = { modelId ->
-                    pendingImportModelId = modelId
-                    localModelPickerLauncher.launch("*/*")
-                },
-                onDeleteModel = { modelId -> viewModel.deleteByomModel(modelId) },
-                onStartLanScan = { viewModel.startLanBridgeScan() },
-                onConnectLanServer = { server -> viewModel.connectLanServer(server) },
-                onOpenCustomEndpointDialog = { viewModel.openGenAiSettingsDialog() },
-                initialCustomBaseUrl = viewModel.modelManager.getCustomBaseUrl(),
-                hasRemoteUrlConfigured = viewModel.modelManager.hasAnyRemoteDownloadUrlConfigured(),
-                onSaveCustomBaseUrl = { viewModel.saveCustomModelBaseUrl(it) },
-                onCopySideloadCommand = { viewModel.copyModelSideloadCommand(context) }
-            )
-        }
+        // Fixed bundled offline-first AI models: ModelManagerBottomSheet UI intentionally removed.
 
     if (showSavePresetDialog) {
         SpectrumModalDialog(
@@ -3413,7 +3377,7 @@ internal fun CurvedStraightenDial(
 
                 val tickColor = when {
                     isZeroTick -> Color.White.copy(alpha = fadeAlpha)
-                    isBetweenZeroAndCurrent -> Color(0xFF1DB5A6).copy(alpha = fadeAlpha)
+                    isBetweenZeroAndCurrent -> SpectrumBlue.copy(alpha = fadeAlpha)
                     isMajor -> Color(0xFFDDDDDD).copy(alpha = fadeAlpha)
                     else -> Color(0xFF888888).copy(alpha = fadeAlpha)
                 }
@@ -3438,7 +3402,7 @@ internal fun CurvedStraightenDial(
             // Fixed center needle indicator pointing up
             val needleTopY = arcTopY + arcDip + 5.dp.toPx()
             drawLine(
-                color = if (abs(angle) > 0.01f) Color(0xFF1DB5A6) else Color.White,
+                color = if (abs(angle) > 0.01f) SpectrumBlue else Color.White,
                 start = androidx.compose.ui.geometry.Offset(centerX, needleTopY),
                 end = androidx.compose.ui.geometry.Offset(centerX, needleTopY + 11.dp.toPx()),
                 strokeWidth = 2.dp.toPx(),
@@ -3458,7 +3422,7 @@ internal fun CurvedStraightenDial(
         ) {
             Text(
                 text = String.format(java.util.Locale.US, "%.2f°", angle),
-                color = if (abs(angle) > 0.01f) Color(0xFF1DB5A6) else Color(0xFF8E8E8E),
+                color = if (abs(angle) > 0.01f) SpectrumBlue else Color(0xFF8E8E8E),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 style = TextStyle(
@@ -3868,7 +3832,7 @@ private fun CropAndExpandPanel(
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 text = "Expand",
-                                color = if (isExpandEnabled) Color(0xFF1DB5A6) else Color(0xFFD0D0D0),
+                                color = if (isExpandEnabled) SpectrumBlue else Color(0xFFD0D0D0),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Normal
                             )
@@ -4305,7 +4269,7 @@ private fun CropAndExpandPanel(
                         if (hasGeometryEdits) {
                             Text(
                                 text = "Reset",
-                                color = Color(0xFF1DB5A6),
+                                color = SpectrumBlue,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier

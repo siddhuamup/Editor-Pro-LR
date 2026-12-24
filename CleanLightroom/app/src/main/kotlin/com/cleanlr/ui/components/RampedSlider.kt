@@ -777,7 +777,7 @@ fun SpectrumToggleSwitch(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val trackH = 18.dp.toPx()
             val trackY = (size.height - trackH) / 2f
-            val trackColor = if (checked) Color(0xFF1DB5A6) else Color(0xFF2C2C2E)
+            val trackColor = if (checked) SpectrumBlue else Color(0xFF2C2C2E)
             drawRoundRect(
                 color = trackColor,
                 topLeft = Offset(0f, trackY),
@@ -789,7 +789,7 @@ fun SpectrumToggleSwitch(
             val cx = thumbR + 1.dp.toPx() + thumbProgress * (size.width - (thumbR + 1.dp.toPx()) * 2f)
             val cy = size.height / 2f
             drawCircle(
-                color = if (checked) Color(0xFF1DB5A6) else Color(0xFF1A1A1A),
+                color = if (checked) SpectrumBlue else Color(0xFF1A1A1A),
                 radius = thumbR,
                 center = Offset(cx, cy)
             )

@@ -932,21 +932,6 @@ internal fun LandscapeCanvasWorkspace(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("AI Models & Storage", color = Color.White, fontSize = 13.sp) },
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_lr_cloud_filled),
-                                            contentDescription = null,
-                                            tint = SpectrumBlue,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        onDismissEditorOverflowMenu()
-                                        viewModel.openModelManagerSheet()
-                                    }
-                                )
-                                DropdownMenuItem(
                                     text = { Text("Help", color = Color.White, fontSize = 13.sp) },
                                     leadingIcon = {
                                         Icon(
@@ -1048,7 +1033,7 @@ internal fun LandscapeCanvasWorkspace(
 
             if (activeTab == EditorToolTab.BLUR && isLensBlurDepthDetecting) {
                 Surface(
-                    color = Color(0xFF0E7C7B),
+                    color = spectrum_400_blue,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1147,7 +1132,7 @@ internal fun LandscapeCanvasWorkspace(
                                     Icon(
                                         painter = painterResource(if (isAspectLocked) R.drawable.ic_lr_crop_lock_closed else R.drawable.ic_lr_crop_lock_open),
                                         contentDescription = "Aspect lock",
-                                        tint = if (isAspectLocked) Color(0xFF1DB5A6) else Color.White,
+                                        tint = if (isAspectLocked) SpectrumBlue else Color.White,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -1929,30 +1914,7 @@ internal fun LandscapeDialogsAndSheets(
         onDismissPublishCommunity = onDismissPublishCommunity,
         photoExif = photoExif
     )
-
-    if (showModelManagerSheet) {
-        ModelManagerBottomSheet(
-            modelStates = modelStates,
-            storageSummary = viewModel.modelManager.getStorageSummary(),
-            discoveredLanServers = discoveredLanServers,
-            isLanScanning = isLanScanning,
-            onDismiss = { viewModel.dismissModelManagerSheet() },
-            onDownloadModel = { modelId -> viewModel.downloadByomModel(modelId) },
-            onPauseDownload = { modelId -> viewModel.pauseByomModelDownload(modelId) },
-            onImportLocalModel = { modelId ->
-                pendingImportModelId = modelId
-                localModelPickerLauncher.launch("*/*")
-            },
-            onDeleteModel = { modelId -> viewModel.deleteByomModel(modelId) },
-            onStartLanScan = { viewModel.startLanBridgeScan() },
-            onConnectLanServer = { server -> viewModel.connectLanServer(server) },
-            onOpenCustomEndpointDialog = { viewModel.openGenAiSettingsDialog() },
-            initialCustomBaseUrl = viewModel.modelManager.getCustomBaseUrl(),
-            hasRemoteUrlConfigured = viewModel.modelManager.hasAnyRemoteDownloadUrlConfigured(),
-            onSaveCustomBaseUrl = { viewModel.saveCustomModelBaseUrl(it) },
-            onCopySideloadCommand = { viewModel.copyModelSideloadCommand(context) }
-        )
-    }
+    // Fixed bundled offline-first AI models: ModelManagerBottomSheet UI intentionally removed.
 
     if (showCopySettingsDialog) {
         CopySettingsDialog(
@@ -2069,7 +2031,7 @@ private fun PrimaryDockRailItem(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF1DB5A6)),
+                    .background(SpectrumBlue),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -2095,7 +2057,7 @@ private fun PrimaryDockRailItem(
         Spacer(Modifier.height(3.dp))
         Text(
             text = label,
-            color = if (isActive) Color(0xFF1DB5A6) else Color(0xFF9E9E9E),
+            color = if (isActive) SpectrumBlue else Color(0xFF9E9E9E),
             fontSize = 9.sp,
             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,

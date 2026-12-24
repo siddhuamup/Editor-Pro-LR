@@ -608,13 +608,13 @@ fun ToneCurveWidget(
                     val crossPx = inset + (activePt.x / 255f) * innerW
                     val crossPy = inset + (1f - activePt.y / 255f) * innerH
                     drawLine(
-                        color = Color(0x661473E6),
+                        color = spectrum_400_blue.copy(alpha = 0.40f),
                         start = Offset(crossPx, inset),
                         end = Offset(crossPx, inset + innerH),
                         strokeWidth = 0.8.dp.toPx()
                     )
                     drawLine(
-                        color = Color(0x661473E6),
+                        color = spectrum_400_blue.copy(alpha = 0.40f),
                         start = Offset(inset, crossPy),
                         end = Offset(inset + innerW, crossPy),
                         strokeWidth = 0.8.dp.toPx()
@@ -691,7 +691,7 @@ fun ToneCurveWidget(
                             lineTo(sx + 5.dp.toPx(), inset + innerH + 8.dp.toPx())
                             close()
                         }
-                        drawPath(triPath, color = Color(0xFF0E7C7B))
+                        drawPath(triPath, color = spectrum_400_blue)
                     }
                 }
             }

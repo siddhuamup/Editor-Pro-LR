@@ -147,6 +147,7 @@ object ModelRegistry {
 
     const val ID_BIREFNET_LITE = "birefnet_lite_fp16"
     const val ID_MOBILESAM = "mobilesam_int8"
+    const val ID_MOBILESAM_DECODER = "mobilesam_decoder_fp16"
     const val ID_SEGFORMER_SKY = "segformer_b0_ade20k_int8"
     const val ID_DEPTH_ANYTHING_V2 = "depth_anything_v2_small_fp16"
     const val ID_LAMA = "lama_fp16"
@@ -168,6 +169,7 @@ object ModelRegistry {
     const val DEFAULT_MODEL_BASE_URL = "http://10.0.2.2:8000/v1/models"
     const val URL_BIREFNET_LITE = "$DEFAULT_MODEL_BASE_URL/birefnet_lite_fp16.onnx"
     const val URL_MOBILESAM = "$DEFAULT_MODEL_BASE_URL/mobilesam_int8.onnx"
+    const val URL_MOBILESAM_DECODER = "$DEFAULT_MODEL_BASE_URL/mobilesam_decoder_fp16.onnx"
     const val URL_SEGFORMER_SKY = "$DEFAULT_MODEL_BASE_URL/segformer_b0_ade20k_int8.onnx"
     const val URL_DEPTH_ANYTHING_V2 = "$DEFAULT_MODEL_BASE_URL/depth_anything_v2_small_fp16.onnx"
     const val URL_LAMA = "$DEFAULT_MODEL_BASE_URL/lama_fp16.onnx"
@@ -214,8 +216,8 @@ object ModelRegistry {
             downloadUrl = URL_BIREFNET_LITE,
             expectedSha256 = "d39b897ceb16ae654c1731f3dba0cf9b368d9cae74b5a57459b455cc8bfec402",
             runsOnMobile = true,
-            bundledInApk = false,
-            description = "Continuous 0.0–1.0 hair-strand alpha matte with fine edge preservation for Select Subject & Optical Blur."
+            bundledInApk = true,
+            description = "Fixed built-in FP16 continuous 0.0–1.0 hair-strand alpha matte with fine edge preservation for Select Subject & Optical Blur."
         ),
         ModelSpec(
             id = ID_MOBILESAM,
@@ -229,7 +231,21 @@ object ModelRegistry {
             expectedSha256 = "bb93629d897c07493b3df46b1e40b2a27c9211f0ae623c748c6e801910bd730c",
             runsOnMobile = true,
             bundledInApk = true,
-            description = "Fixed built-in INT8 tap/box & offline subject segmentation (SAM 2.1 Tiny)."
+            description = "Fixed built-in INT8 tap/box & offline subject segmentation (SAM 2.1 Tiny Encoder)."
+        ),
+        ModelSpec(
+            id = ID_MOBILESAM_DECODER,
+            displayName = "SAM 2.1 Tiny Mask Decoder",
+            category = ModelCategory.INTERACTIVE_SEGMENTATION,
+            format = ModelFormat.ONNX,
+            quantization = "FP16",
+            approxSizeMb = 11,
+            fileName = "mobilesam_decoder_fp16.onnx",
+            downloadUrl = URL_MOBILESAM_DECODER,
+            expectedSha256 = null,
+            runsOnMobile = true,
+            bundledInApk = true,
+            description = "Fixed built-in FP16 prompt encoder & mask decoder (~11 MB) paired with SAM 2.1 Tiny for hairline Select Objects."
         ),
         ModelSpec(
             id = ID_SEGFORMER_SKY,
@@ -437,7 +453,9 @@ object ModelRegistry {
         ID_SD_VAE_DECODER
     )
     val FIXED_BUNDLED_IDS: Set<String> = setOf(
+        ID_BIREFNET_LITE,
         ID_MOBILESAM,
+        ID_MOBILESAM_DECODER,
         ID_DEPTH_ANYTHING_V2,
         ID_LAMA,
         ID_TEED_EDGE,

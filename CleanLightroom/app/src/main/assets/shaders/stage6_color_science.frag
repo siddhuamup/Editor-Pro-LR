@@ -40,20 +40,21 @@ uniform int uProfileMono;         // 1 if active creative profile is Monochrome/
 
 out vec4 fragColor;
 
-const vec3 PROPHOTO_LUMA = vec3(0.25, 0.50, 0.25);
+// Exact ROMM / ProPhoto RGB luminance weights (matches stage3_exposure_tone.frag)
+const vec3 PROPHOTO_LUMA = vec3(0.28804, 0.71187, 0.00009);
 const float PI = 3.14159265359;
 
-// Tip 225: ProPhoto <-> sRGB transformation matrices for accurate HSL hue angles
+// Exact D65-adapted Melissa/ProPhoto <-> Linear sRGB matrices (matches stage1_linearize.frag)
 const mat3 M_proPhoto2sRGB = mat3(
-    1.3459433, -0.2556075, -0.0511118,
-   -0.5445989,  1.5081673,  0.0205351,
-    0.0000000,  0.0000000,  1.2118128
+     2.03424359, -0.22894530, -0.00846076,
+    -0.72730151,  1.23174897, -0.15334874,
+    -0.30694208, -0.00280367,  1.16180950
 );
 
 const mat3 M_sRGB2proPhoto = mat3(
-    0.7976749,  0.1351917,  0.0313534,
-    0.2880402,  0.7118741,  0.0000857,
-    0.0000000,  0.0000000,  0.8252100
+     0.52931371,  0.09842193,  0.01684551,
+     0.33004878,  0.87346782,  0.11769370,
+     0.14063751,  0.02811024,  0.86546079
 );
 
 vec3 lin2srgb(vec3 c) {
@@ -146,8 +147,10 @@ void main() {
     vec3 col = max(src.rgb, vec3(0.0));
     float lum = dot(col, PROPHOTO_LUMA);
 
-    // Tip 225: Convert Linear ProPhoto to Display sRGB gamma space before HSL evaluation
-    vec3 srgbCol = lin2srgb(clamp(M_proPhoto2sRGB * col, 0.0, 1.0));
+    // Preserve HDR (>1.0) headroom across sRGB HSL/Profile evaluation instead of hard-clipping
+    vec3 linSrgbRaw = max(M_proPhoto2sRGB * col, vec3(0.0));
+    float hdrScale = max(1.0, max(linSrgbRaw.r, max(linSrgbRaw.g, linSrgbRaw.b)));
+    vec3 srgbCol = lin2srgb(clamp(linSrgbRaw / hdrScale, 0.0, 1.0));
     vec3 hsl = rgbToHsl(srgbCol);
     float h = hsl.x;
     float s = hsl.y;
@@ -258,7 +261,8 @@ void main() {
             editedSrgb = clamp(mix(editedSrgb, profiledSrgb, clamp(uProfileAmount, 0.0, 2.0)), 0.0, 1.0);
         }
     }
-    col = max(M_sRGB2proPhoto * srgb2lin(editedSrgb), vec3(0.0));
+    col = max(M_sRGB2proPhoto * (srgb2lin(editedSrgb) * hdrScale), vec3(0.0));
+    lum = dot(col, PROPHOTO_LUMA);
 
     // 4. Color Grading (4-Way Wheels: Shadows, Midtones, Highlights, Global)
     float balShift = uGradeBalance * 0.20; // [-1.0..1.0] -> [-0.20..+0.20]
@@ -285,12 +289,11 @@ void main() {
     vec3 tintHigh   = wheelToRgb(uGradeHighlights.x, uGradeHighlights.y) * wHigh;
     vec3 tintGlobal = wheelToRgb(uGradeGlobal.x, uGradeGlobal.y);
 
-    // Apply luminance offsets from the 4 wheels
-    float lumOffset = (uGradeShadows.z * wShadow + uGradeMidtones.z * wMid + uGradeHighlights.z * wHigh + uGradeGlobal.z) * 0.25;
-
-    // Tip 274: gradeTint * smoothstep(0.0, 0.08, lum) to preserve deep pure black values
-    vec3 gradeTint = (tintShadow + tintMid + tintHigh + tintGlobal) * smoothstep(0.0, 0.08, lum);
-    col = max(col + gradeTint + vec3(lumOffset * smoothstep(0.0, 0.08, lum)), vec3(0.0));
+    // Apply luminance offsets from the 4 wheels in perceptual tone scale (prevents milky linear shadow washout)
+    float perceptualWeight = pow(clamp(lum, 0.0, 1.0), 0.72) * smoothstep(0.0, 0.04, lum);
+    float lumOffset = (uGradeShadows.z * wShadow + uGradeMidtones.z * wMid + uGradeHighlights.z * wHigh + uGradeGlobal.z) * 0.22;
+    vec3 gradeTint = (tintShadow + tintMid + tintHigh + tintGlobal) * perceptualWeight * 0.45;
+    col = max(col + gradeTint + vec3(lumOffset * perceptualWeight), vec3(0.0));
 
     fragColor = vec4(col, src.a);
 }

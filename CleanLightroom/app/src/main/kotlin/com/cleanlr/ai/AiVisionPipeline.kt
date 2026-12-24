@@ -203,6 +203,42 @@ object AiVisionPipeline {
     }
 
     /**
+     * Hairline-preserving Fast Guided Filter edge refinement for any continuous subject alpha matte.
+     * Preserves confident interior/exterior matte values while snapping fine hair strands and fur
+     * along the edge transition band `4 * a * (1 - a)` to the RGB photo edges.
+     */
+    fun refineHairlineAlpha(
+        bitmap: Bitmap,
+        rawAlpha: FloatArray,
+        targetW: Int,
+        targetH: Int
+    ): FloatArray {
+        if (rawAlpha.size != targetW * targetH) return rawAlpha
+        val guideBmp = if (bitmap.width == targetW && bitmap.height == targetH) {
+            bitmap
+        } else {
+            Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+        }
+        val guidePx = IntArray(targetW * targetH)
+        guideBmp.getPixels(guidePx, 0, targetW, 0, 0, targetW, targetH)
+        if (guideBmp !== bitmap && !guideBmp.isRecycled) guideBmp.recycle()
+        val guided = com.cleanlr.mask.LiteRTSegmentationHelper.fastGuidedFilter(
+            guidePixels = guidePx,
+            rawMask = rawAlpha,
+            width = targetW,
+            height = targetH,
+            radius = 4,
+            eps = 0.0025f
+        )
+        return FloatArray(targetW * targetH) { i ->
+            val a = rawAlpha[i]
+            val g = guided[i]
+            val edgeBand = (4f * a * (1f - a)).coerceIn(0f, 1f)
+            (a * (1f - edgeBand * 0.65f) + g * (edgeBand * 0.65f)).coerceIn(0f, 1f)
+        }
+    }
+
+    /**
      * Fast cached BiRefNet-Lite Subject matte (1024x1024 aspect-preserving letterbox + un-pad),
      * with optional MobileSAM tap/box refinement when targeting a specific subject.
      */
@@ -233,7 +269,7 @@ object AiVisionPipeline {
             val biRefSource = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE)
             if (biRefSource !is ModelSource.Missing) {
                 val sourceForBiRefNet = downscaleForConstrainedBiRefNet(bitmap, modelManager.context)
-                baseSubject = OnnxSessionManager.runSequential(
+                val rawBiRef = OnnxSessionManager.runSequential(
                     modelId = ModelRegistry.ID_BIREFNET_LITE,
                     source = biRefSource,
                     context = modelManager.context
@@ -244,6 +280,8 @@ object AiVisionPipeline {
                             resampleFloatGridBilinear(fb, w, h, targetW, targetH)
                         }
                 }
+                // Hairline-preserving edge-guided alpha refinement on target photo grid
+                baseSubject = refineHairlineAlpha(bitmap, rawBiRef, targetW, targetH)
                 if (sourceForBiRefNet !== bitmap && !sourceForBiRefNet.isRecycled) {
                     sourceForBiRefNet.recycle()
                 }
@@ -615,9 +653,28 @@ object AiVisionPipeline {
 
         val rawAlpha = FloatArray(mw * mh) { i -> Color.red(px[i]) / 255f }
         val resampled = if (mw == targetWidth && mh == targetHeight) rawAlpha else resampleFloatGridBilinear(rawAlpha, mw, mh, targetWidth, targetHeight)
+        // Hairline-level edge snapping for Select Objects via Fast Guided Filter
+        var refined = refineHairlineAlpha(bitmap, resampled, targetWidth, targetHeight)
+        // If BiRefNet-Lite hairline subject matte is cached and tap falls on the primary subject,
+        // intersect outer silhouette with BiRefNet fine hair strands for studio-grade precision
+        val cachedSub = subjectFloatCache[sig]
+        if (cachedSub != null) {
+            val (sw, sAlpha) = cachedSub
+            val sh = sAlpha.size / sw.coerceAtLeast(1)
+            val subjGrid = if (sw == targetWidth && sh == targetHeight) sAlpha else resampleFloatGridBilinear(sAlpha, sw, sh, targetWidth, targetHeight)
+            val seedX = (resolvedTapX * (targetWidth - 1)).roundToInt().coerceIn(0, targetWidth - 1)
+            val seedY = (resolvedTapY * (targetHeight - 1)).roundToInt().coerceIn(0, targetHeight - 1)
+            if (subjGrid[seedY * targetWidth + seedX] > 0.45f) {
+                refined = FloatArray(targetWidth * targetHeight) { i ->
+                    val o = refined[i]
+                    val s = subjGrid[i]
+                    if (o > 0.15f) (o * 0.35f + min(o, s) * 0.65f).coerceIn(0f, 1f) else (o * s).coerceIn(0f, 1f)
+                }
+            }
+        }
         if (objectFloatCache.size > 16) objectFloatCache.clear()
-        objectFloatCache[key] = targetWidth to resampled
-        return resampled
+        objectFloatCache[key] = targetWidth to refined
+        return refined
     }
 
     /**
@@ -1270,8 +1327,21 @@ object AiVisionPipeline {
         val delegateName: String
     )
 
+    private data class CachedSam21Embeddings(
+        val signature: String,
+        val lb: LetterboxTransform,
+        val emb0: Pair<FloatArray, LongArray>,
+        val emb1: Pair<FloatArray, LongArray>,
+        val emb2: Pair<FloatArray, LongArray>
+    )
+
+    @Volatile
+    private var lastSam21Embeddings: CachedSam21Embeddings? = null
+
     /**
-     * Stage 1 (MobileSAM): Interactive Tap / Box Segmentation directly from bundled `mobilesam_int8.onnx`.
+     * Stage 1 (SAM 2.1 Tiny): Interactive Tap / Box Segmentation backed by bundled `mobilesam_int8.onnx`
+     * encoder + `mobilesam_decoder_fp16.onnx` prompt/mask decoder (strictly sequential RAM discipline),
+     * with automatic 3x3 prototype + connected-component fallback when decoder weights are not yet present.
      */
     suspend fun segmentInteractive(
         bitmap: Bitmap,
@@ -1280,101 +1350,247 @@ object AiVisionPipeline {
         tapNormY: Float,
         boxNorm: FloatArray? = null
     ): Bitmap {
-        val source = modelManager.resolveModelSource(ModelRegistry.ID_MOBILESAM)
-        return SequentialOnnxRunner.runSequential(
-            modelId = ModelRegistry.ID_MOBILESAM,
-            source = source,
-            context = modelManager.context
-        ) { session ->
-            val w = 256
-            val h = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * w).roundToInt().coerceIn(64, 384)
-            val small = Bitmap.createScaledBitmap(bitmap, w, h, true)
-            val pixels = IntArray(w * h)
-            small.getPixels(pixels, 0, w, 0, 0, w, h)
-            if (small !== bitmap) small.recycle()
+        val w = 256
+        val h = ((bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)) * w).roundToInt().coerceIn(64, 384)
+        val sig = bitmapSignature(bitmap)
+        val samSz = 1024
 
-            // Native SAM 2.1 / MobileSAM encoder tensor pass (aspect-preserving 1024x1024 -> [1, 32, 256, 256] embeddings)
-            if (session != null) {
-                val samSz = 1024
-                val (inputTensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, samSz, samSz)
-                val inName = session.inputNames.firstOrNull() ?: "pixel_values"
-                val emb = session.runFloatTensor(inName, inputTensor, longArrayOf(1, 3, samSz.toLong(), samSz.toLong()))
-                val featDim = 256
-                val channels = 32
-                if (emb != null && emb.size >= channels * featDim * featDim) {
-                    val (tapLbX, tapLbY) = lb.imageNormToDstNorm(tapNormX, tapNormY)
-                    val tx = (tapLbX * (featDim - 1)).toInt().coerceIn(0, featDim - 1)
-                    val ty = (tapLbY * (featDim - 1)).toInt().coerceIn(0, featDim - 1)
-                    val lbBox = if (boxNorm != null && boxNorm.size == 4) {
-                        val (bx0, by0) = lb.imageNormToDstNorm(boxNorm[0], boxNorm[1])
-                        val (bx1, by1) = lb.imageNormToDstNorm(boxNorm[2], boxNorm[3])
-                        floatArrayOf(bx0, by0, bx1, by1)
+        // Step A: Run or reuse cached SAM 2.1 Tiny 3-scale pyramid embeddings (`mobilesam_int8.onnx`)
+        var cached = lastSam21Embeddings?.takeIf { it.signature == sig }
+        if (cached == null) {
+            val encoderSource = modelManager.resolveModelSource(ModelRegistry.ID_MOBILESAM)
+            if (encoderSource !is ModelSource.Missing) {
+                cached = SequentialOnnxRunner.runSequential(
+                    modelId = ModelRegistry.ID_MOBILESAM,
+                    source = encoderSource,
+                    context = modelManager.context
+                ) { session ->
+                    if (session == null) return@runSequential null
+                    val (inputTensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, samSz, samSz)
+                    val inName = session.inputNames.firstOrNull() ?: "pixel_values"
+                    val outputs = session.runAllOutputsWithShapes(
+                        floatInputs = mapOf(inName to Pair(inputTensor, longArrayOf(1, 3, samSz.toLong(), samSz.toLong())))
+                    )
+                    val e0 = outputs["image_embeddings.0"] ?: outputs.values.elementAtOrNull(0)
+                    val e1 = outputs["image_embeddings.1"] ?: outputs.values.elementAtOrNull(1)
+                    val e2 = outputs["image_embeddings.2"] ?: outputs.values.elementAtOrNull(2)
+                    if (e0 != null && e1 != null && e2 != null) {
+                        CachedSam21Embeddings(
+                            signature = sig,
+                            lb = lb,
+                            emb0 = e0.data to e0.shape,
+                            emb1 = e1.data to e1.shape,
+                            emb2 = e2.data to e2.shape
+                        )
                     } else null
-                    val plane = featDim * featDim
-                    val seedFeat = FloatArray(channels) { c -> emb[c * plane + ty * featDim + tx] }
-                    var seedNorm = 0f
-                    for (v in seedFeat) seedNorm += v * v
-                    seedNorm = sqrt(seedNorm).coerceAtLeast(1e-6f)
+                }
+                if (cached != null) lastSam21Embeddings = cached
+            }
+        }
 
-                    val featMask = FloatArray(plane)
-                    for (fy in 0 until featDim) {
-                        for (fx in 0 until featDim) {
-                            val fIdx = fy * featDim + fx
-                            val inBox = if (lbBox != null) {
-                                val nx = fx.toFloat() / featDim
-                                val ny = fy.toFloat() / featDim
-                                nx in lbBox[0]..lbBox[2] && ny in lbBox[1]..lbBox[3]
-                            } else true
-                            if (!inBox) continue
-                            var dot = 0f
-                            var normSq = 0f
-                            for (c in 0 until channels) {
-                                val v = emb[c * plane + fIdx]
-                                dot += v * seedFeat[c]
-                                normSq += v * v
+        // Step B: If SAM 2.1 Tiny Prompt/Mask Decoder (`mobilesam_decoder_fp16.onnx`) is bundled/present,
+        // run full native prompt-conditioned decoding -> pick highest-IoU mask of 3 candidates -> sigmoid
+        val decoderSource = modelManager.resolveModelSource(ModelRegistry.ID_MOBILESAM_DECODER)
+        if (cached != null && decoderSource !is ModelSource.Missing) {
+            val decodedMask: FloatArray? = SequentialOnnxRunner.runSequential(
+                modelId = ModelRegistry.ID_MOBILESAM_DECODER,
+                source = decoderSource,
+                context = modelManager.context
+            ) { decSession ->
+                if (decSession == null) return@runSequential null
+                val (tapLbX, tapLbY) = cached.lb.imageNormToDstNorm(tapNormX, tapNormY)
+                val px = tapLbX * samSz
+                val py = tapLbY * samSz
+
+                val floatInputs = LinkedHashMap<String, Pair<FloatArray, LongArray>>()
+                val longInputs = LinkedHashMap<String, Pair<LongArray, LongArray>>()
+                val inNames = decSession.inputNames
+
+                if ("image_embeddings.0" in inNames) floatInputs["image_embeddings.0"] = cached.emb0
+                if ("image_embeddings.1" in inNames) floatInputs["image_embeddings.1"] = cached.emb1
+                if ("image_embeddings.2" in inNames) floatInputs["image_embeddings.2"] = cached.emb2
+
+                if (boxNorm != null && boxNorm.size == 4) {
+                    val (bx0, by0) = cached.lb.imageNormToDstNorm(boxNorm[0], boxNorm[1])
+                    val (bx1, by1) = cached.lb.imageNormToDstNorm(boxNorm[2], boxNorm[3])
+                    if ("input_boxes" in inNames) {
+                        floatInputs["input_boxes"] = Pair(
+                            floatArrayOf(bx0 * samSz, by0 * samSz, bx1 * samSz, by1 * samSz),
+                            longArrayOf(1, 1, 4)
+                        )
+                    }
+                    if ("input_points" in inNames) {
+                        floatInputs["input_points"] = Pair(floatArrayOf(px, py), longArrayOf(1, 1, 1, 2))
+                    }
+                    if ("input_labels" in inNames) {
+                        longInputs["input_labels"] = Pair(longArrayOf(1L), longArrayOf(1, 1, 1))
+                    }
+                } else {
+                    if ("input_points" in inNames) {
+                        floatInputs["input_points"] = Pair(floatArrayOf(px, py), longArrayOf(1, 1, 1, 2))
+                    }
+                    if ("input_labels" in inNames) {
+                        longInputs["input_labels"] = Pair(longArrayOf(1L), longArrayOf(1, 1, 1))
+                    }
+                    if ("input_boxes" in inNames) {
+                        floatInputs["input_boxes"] = Pair(FloatArray(0), longArrayOf(1, 0, 4))
+                    }
+                }
+
+                val decOut = decSession.runAllOutputsWithShapes(floatInputs, longInputs)
+                val predMasks = decOut["pred_masks"] ?: decOut.values.firstOrNull { it.data.size >= 256 * 256 }
+                val iouScores = decOut["iou_scores"]
+                if (predMasks != null && predMasks.data.size >= 256 * 256) {
+                    val maskPlane = 256 * 256
+                    val numMasks = (predMasks.data.size / maskPlane).coerceAtLeast(1)
+                    var bestIdx = 0
+                    if (iouScores != null && iouScores.data.size >= numMasks) {
+                        var bestIou = Float.NEGATIVE_INFINITY
+                        for (m in 0 until numMasks) {
+                            if (iouScores.data[m] > bestIou) {
+                                bestIou = iouScores.data[m]
+                                bestIdx = m
                             }
-                            val cosSim = dot / (sqrt(normSq).coerceAtLeast(1e-6f) * seedNorm)
-                            featMask[fIdx] = ((cosSim - 0.55f) / 0.30f).coerceIn(0f, 1f)
                         }
                     }
-                    val resampled = unpadAndBilinearUpscale(featMask, featDim, featDim, lb, w, h)
-                    return@runSequential floatMaskToBitmap(resampled, w, h)
+                    val offset = bestIdx * maskPlane
+                    val prob256 = FloatArray(maskPlane) { i ->
+                        val logit = predMasks.data[offset + i].coerceIn(-16f, 16f)
+                        (1f / (1f + exp(-logit))).coerceIn(0f, 1f)
+                    }
+                    unpadAndBilinearUpscale(prob256, 256, 256, cached.lb, w, h)
+                } else null
+            }
+            if (decodedMask != null) {
+                return floatMaskToBitmap(decodedMask, w, h)
+            }
+        }
+
+        // Step C: Encoder-only fallback (3x3 Gaussian prototype + Connected-Component BFS on cached emb0)
+        if (cached != null && cached.emb0.first.size >= 32 * 256 * 256) {
+            val emb = cached.emb0.first
+            val lb = cached.lb
+            val featDim = 256
+            val channels = 32
+            val (tapLbX, tapLbY) = lb.imageNormToDstNorm(tapNormX, tapNormY)
+            val tx = (tapLbX * (featDim - 1)).toInt().coerceIn(0, featDim - 1)
+            val ty = (tapLbY * (featDim - 1)).toInt().coerceIn(0, featDim - 1)
+            val lbBox = if (boxNorm != null && boxNorm.size == 4) {
+                val (bx0, by0) = lb.imageNormToDstNorm(boxNorm[0], boxNorm[1])
+                val (bx1, by1) = lb.imageNormToDstNorm(boxNorm[2], boxNorm[3])
+                floatArrayOf(bx0, by0, bx1, by1)
+            } else null
+            val plane = featDim * featDim
+            val seedFeat = FloatArray(channels)
+            var seedWeightSum = 0f
+            for (dy in -1..1) {
+                val sy = (ty + dy).coerceIn(0, featDim - 1)
+                for (dx in -1..1) {
+                    val sx = (tx + dx).coerceIn(0, featDim - 1)
+                    val wgt = if (dx == 0 && dy == 0) 4f else if (dx == 0 || dy == 0) 2f else 1f
+                    val sIdx = sy * featDim + sx
+                    for (c in 0 until channels) seedFeat[c] += emb[c * plane + sIdx] * wgt
+                    seedWeightSum += wgt
                 }
             }
+            var seedNorm = 0f
+            for (c in 0 until channels) {
+                seedFeat[c] /= seedWeightSum
+                seedNorm += seedFeat[c] * seedFeat[c]
+            }
+            seedNorm = sqrt(seedNorm).coerceAtLeast(1e-6f)
 
-            // Edge-aware multi-seed color-affinity segmentation around tap/box
-            val sx = (tapNormX.coerceIn(0f, 1f) * (w - 1)).toInt()
-            val sy = (tapNormY.coerceIn(0f, 1f) * (h - 1)).toInt()
-            val seedColor = pixels[sy * w + sx]
-            val sr = Color.red(seedColor).toFloat()
-            val sg = Color.green(seedColor).toFloat()
-            val sb = Color.blue(seedColor).toFloat()
-
-            val mask = FloatArray(w * h)
-            val maxDist = hypot(w.toFloat(), h.toFloat()) * 0.42f
-            for (y in 0 until h) {
-                for (x in 0 until w) {
-                    val idx = y * w + x
-                    val inBox = if (boxNorm != null && boxNorm.size == 4) {
-                        val nx = x.toFloat() / w
-                        val ny = y.toFloat() / h
-                        nx in boxNorm[0]..boxNorm[2] && ny in boxNorm[1]..boxNorm[3]
+            val rawFeatMask = FloatArray(plane)
+            for (fy in 0 until featDim) {
+                for (fx in 0 until featDim) {
+                    val fIdx = fy * featDim + fx
+                    val inBox = if (lbBox != null) {
+                        val nx = fx.toFloat() / featDim
+                        val ny = fy.toFloat() / featDim
+                        nx in lbBox[0]..lbBox[2] && ny in lbBox[1]..lbBox[3]
                     } else true
                     if (!inBox) continue
-
-                    val p = pixels[idx]
-                    val dc = sqrt(
-                        (Color.red(p) - sr).pow(2) +
-                            (Color.green(p) - sg).pow(2) +
-                            (Color.blue(p) - sb).pow(2)
-                    ) / 441.67f
-                    val ds = hypot((x - sx).toFloat(), (y - sy).toFloat()) / maxDist
-                    val score = exp(-(dc * dc) / 0.055f) * exp(-(ds * ds) / 0.85f)
-                    mask[idx] = ((score - 0.18f) / 0.45f).coerceIn(0f, 1f)
+                    var dot = 0f
+                    var normSq = 0f
+                    for (c in 0 until channels) {
+                        val v = emb[c * plane + fIdx]
+                        dot += v * seedFeat[c]
+                        normSq += v * v
+                    }
+                    val cosSim = dot / (sqrt(normSq).coerceAtLeast(1e-6f) * seedNorm)
+                    rawFeatMask[fIdx] = ((cosSim - 0.52f) / 0.30f).coerceIn(0f, 1f)
                 }
             }
-            floatMaskToBitmap(mask, w, h)
+            val visited = BooleanArray(plane)
+            val queue = IntArray(plane)
+            var qHead = 0
+            var qTail = 0
+            val seedFlat = ty * featDim + tx
+            visited[seedFlat] = true
+            queue[qTail++] = seedFlat
+            rawFeatMask[seedFlat] = max(rawFeatMask[seedFlat], 0.9f)
+            while (qHead < qTail) {
+                val cur = queue[qHead++]
+                val cx = cur % featDim
+                val cy = cur / featDim
+                if (cx > 0) {
+                    val n = cur - 1
+                    if (!visited[n] && rawFeatMask[n] > 0.14f) { visited[n] = true; queue[qTail++] = n }
+                }
+                if (cx + 1 < featDim) {
+                    val n = cur + 1
+                    if (!visited[n] && rawFeatMask[n] > 0.14f) { visited[n] = true; queue[qTail++] = n }
+                }
+                if (cy > 0) {
+                    val n = cur - featDim
+                    if (!visited[n] && rawFeatMask[n] > 0.14f) { visited[n] = true; queue[qTail++] = n }
+                }
+                if (cy + 1 < featDim) {
+                    val n = cur + featDim
+                    if (!visited[n] && rawFeatMask[n] > 0.14f) { visited[n] = true; queue[qTail++] = n }
+                }
+            }
+            val featMask = FloatArray(plane) { i -> if (visited[i]) rawFeatMask[i] else 0f }
+            val resampled = unpadAndBilinearUpscale(featMask, featDim, featDim, lb, w, h)
+            return floatMaskToBitmap(resampled, w, h)
         }
+
+        // Step D: Pure RGB edge-aware fallback if neither ONNX model is available
+        val small = Bitmap.createScaledBitmap(bitmap, w, h, true)
+        val pixels = IntArray(w * h)
+        small.getPixels(pixels, 0, w, 0, 0, w, h)
+        if (small !== bitmap) small.recycle()
+        val sx = (tapNormX.coerceIn(0f, 1f) * (w - 1)).toInt()
+        val sy = (tapNormY.coerceIn(0f, 1f) * (h - 1)).toInt()
+        val seedColor = pixels[sy * w + sx]
+        val sr = Color.red(seedColor).toFloat()
+        val sg = Color.green(seedColor).toFloat()
+        val sb = Color.blue(seedColor).toFloat()
+
+        val mask = FloatArray(w * h)
+        val maxDist = hypot(w.toFloat(), h.toFloat()) * 0.42f
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val idx = y * w + x
+                val inBox = if (boxNorm != null && boxNorm.size == 4) {
+                    val nx = x.toFloat() / w
+                    val ny = y.toFloat() / h
+                    nx in boxNorm[0]..boxNorm[2] && ny in boxNorm[1]..boxNorm[3]
+                } else true
+                if (!inBox) continue
+
+                val p = pixels[idx]
+                val dc = sqrt(
+                    (Color.red(p) - sr).pow(2) +
+                        (Color.green(p) - sg).pow(2) +
+                        (Color.blue(p) - sb).pow(2)
+                ) / 441.67f
+                val ds = hypot((x - sx).toFloat(), (y - sy).toFloat()) / maxDist
+                val score = exp(-(dc * dc) / 0.055f) * exp(-(ds * ds) / 0.85f)
+                mask[idx] = ((score - 0.18f) / 0.45f).coerceIn(0f, 1f)
+            }
+        }
+        return floatMaskToBitmap(mask, w, h)
     }
 
     /**
@@ -1675,6 +1891,87 @@ object AiVisionPipeline {
                 iterations = 100 + variationSeed * 25
             ).also {
                 generatedPatch.recycle()
+            }
+        } finally {
+            if (workingMask !== extracted.binaryMask && !workingMask.isRecycled) workingMask.recycle()
+            extracted.croppedImage.recycle()
+            extracted.binaryMask.recycle()
+        }
+    }
+
+    /**
+     * Single-session 3-variation Offline Generative Remove:
+     * Opens `lama_fp16.onnx` ONCE and synthesizes 3 distinct blended variations (~3x faster than reopening 3 times).
+     */
+    suspend fun runOfflineLamaRemoveVariations(
+        originalBitmap: Bitmap,
+        strokes: List<BrushStrokePoint>,
+        modelManager: ModelManager,
+        dilateShadows: Boolean = false
+    ): List<Bitmap> {
+        val extracted = RoiPatchExtractor.extractRemoveRoi(
+            originalBitmap = originalBitmap,
+            strokes = strokes,
+            maxUploadEdge = 512
+        ) ?: return listOf(originalBitmap)
+
+        val workingMask = if (dilateShadows) {
+            dilateMaskWithShadows(extracted.croppedImage, extracted.binaryMask)
+        } else {
+            extracted.binaryMask
+        }
+
+        return try {
+            val source = modelManager.resolveModelSource(ModelRegistry.ID_LAMA)
+            val patches: List<Bitmap> = SequentialOnnxRunner.runSequential(
+                modelId = ModelRegistry.ID_LAMA,
+                source = source,
+                context = modelManager.context
+            ) { session ->
+                val basePatch = if (session != null) {
+                    runLama512Session(session, extracted.croppedImage, workingMask)
+                } else null
+
+                if (basePatch != null) {
+                    val p1 = PoissonBlender.localContentAwareRemove(
+                        originalBitmap = basePatch,
+                        maskBitmap = workingMask,
+                        offsetX = 4,
+                        offsetY = -3,
+                        iterations = 120
+                    )
+                    val p2 = PoissonBlender.localContentAwareRemove(
+                        originalBitmap = basePatch,
+                        maskBitmap = workingMask,
+                        offsetX = -4,
+                        offsetY = 4,
+                        iterations = 180
+                    )
+                    listOf(basePatch, p1, p2)
+                } else {
+                    listOf(0, 1, 2).map { seed ->
+                        PoissonBlender.localContentAwareRemove(
+                            originalBitmap = extracted.croppedImage,
+                            maskBitmap = workingMask,
+                            offsetX = when (seed) { 1 -> 5; 2 -> -5; else -> 0 },
+                            offsetY = when (seed) { 1 -> -4; 2 -> 5; else -> 0 },
+                            iterations = 180 + seed * 75
+                        )
+                    }
+                }
+            }
+
+            patches.mapIndexed { idx, patch ->
+                PoissonBlender.blendPatchIntoOriginal(
+                    originalBitmap = originalBitmap,
+                    sourcePatch = patch,
+                    maskBitmap = workingMask,
+                    offsetX = extracted.roiBounds.left,
+                    offsetY = extracted.roiBounds.top,
+                    iterations = 100 + idx * 25
+                ).also {
+                    if (!patch.isRecycled) patch.recycle()
+                }
             }
         } finally {
             if (workingMask !== extracted.binaryMask && !workingMask.isRecycled) workingMask.recycle()
@@ -2640,7 +2937,7 @@ object AiVisionPipeline {
         val am = context?.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
         val mi = am?.let { android.app.ActivityManager.MemoryInfo().also(it::getMemoryInfo) }
         val totalMb = (mi?.totalMem ?: 0L) / (1024L * 1024L)
-        val maxSide = if (totalMb in 1L..4_200L) 768 else 1024
+        val maxSide = if (totalMb in 1L..3_200L) 768 else 1024
         val curMax = max(bitmap.width, bitmap.height)
         if (curMax <= maxSide) return bitmap
         val s = maxSide.toFloat() / curMax.coerceAtLeast(1)

@@ -33,6 +33,7 @@ import com.cleanlr.ui.components.RampedSlider
 import com.cleanlr.ui.components.SpectrumModalDialog
 import com.cleanlr.ui.components.spectrumMenuSurface
 import com.cleanlr.ui.theme.SpectrumBlue
+import com.cleanlr.ui.theme.*
 import com.cleanlr.ui.theme.SpectrumTextSecondary
 import com.cleanlr.ui.theme.spectrum_400_blue
 
@@ -172,7 +173,7 @@ fun RemoveToolPanel(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF0E7C7B)),
+                            .background(spectrum_400_blue),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -313,7 +314,7 @@ fun RemoveToolPanel(
                             )
                         }
                         Surface(
-                            color = Color(0xFF0E7C7B),
+                            color = spectrum_400_blue,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.clickable(enabled = !isProcessing) {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -351,9 +352,9 @@ fun RemoveToolPanel(
                         for (idx in 0 until variationCount.coerceAtMost(3)) {
                             val sel = idx == selectedVariationIndex
                             Surface(
-                                color = if (sel) Color(0xFF0E7C7B) else Color(0xFF242428),
+                                color = if (sel) spectrum_400_blue else Color(0xFF242428),
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(0.8.dp, if (sel) Color(0xFF1DB5A6) else Color(0xFF424246)),
+                                border = BorderStroke(0.8.dp, if (sel) SpectrumBlue else Color(0xFF424246)),
                                 modifier = Modifier.clickable {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                     onSelectVariation(idx)
@@ -464,7 +465,7 @@ fun RemoveToolPanel(
                     border = BorderStroke(
                         1.dp,
                         when {
-                            isRefineMode && refineEnabled -> Color(0xFF1DB5A6)
+                            isRefineMode && refineEnabled -> SpectrumBlue
                             refineEnabled -> Color(0xFF56565C)
                             else -> Color(0xFF2D2D31)
                         }
@@ -487,7 +488,7 @@ fun RemoveToolPanel(
                             painter = painterResource(R.drawable.ic_lr_refine_brush),
                             contentDescription = "Refine",
                             tint = when {
-                                isRefineMode && refineEnabled -> Color(0xFF1DB5A6)
+                                isRefineMode && refineEnabled -> SpectrumBlue
                                 refineEnabled -> Color(0xFFE6E6E8)
                                 else -> Color(0xFF5C5C62)
                             },
@@ -500,7 +501,7 @@ fun RemoveToolPanel(
                                 else -> "Refine"
                             },
                             color = when {
-                                isRefineMode && refineEnabled -> Color(0xFF1DB5A6)
+                                isRefineMode && refineEnabled -> SpectrumBlue
                                 refineEnabled -> Color(0xFFE6E6E8)
                                 else -> Color(0xFF5C5C62)
                             },
@@ -577,7 +578,7 @@ fun RemoveToolPanel(
                             )
                         }
                         Surface(
-                            color = Color(0xFF0E7C7B),
+                            color = spectrum_400_blue,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.clickable(enabled = !isProcessing) {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -605,7 +606,7 @@ fun LightroomCompactToggle(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val view = LocalView.current
-    val trackColor = if (checked) Color(0xFF0E7C7B) else Color(0xFFB5B5BA)
+    val trackColor = if (checked) spectrum_400_blue else Color(0xFFB5B5BA)
     val thumbBg = if (checked) Color.White else Color(0xFF3E3E42)
     Box(
         modifier = Modifier

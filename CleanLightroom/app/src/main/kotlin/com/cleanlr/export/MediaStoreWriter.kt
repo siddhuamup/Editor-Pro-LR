@@ -507,7 +507,7 @@ object MediaStoreWriter {
      * Saves a rendered [bitmap] to Android MediaStore in Pictures/CleanLightroom
      * using atomic [MediaStore.Images.Media.IS_PENDING] protection.
      */
-    fun saveImage(
+    suspend fun saveImage(
         context: Context,
         bitmap: Bitmap,
         config: ExportConfig,
@@ -521,9 +521,7 @@ object MediaStoreWriter {
         val filename = resolveFilename(config, customFilename)
         val srBitmap = if (config.superResolution2x) {
             runCatching {
-                kotlinx.coroutines.runBlocking {
-                    com.cleanlr.ai.AiExtendedPipelines.upscaleSuperRes(context, bitmap, 2)
-                }
+                com.cleanlr.ai.AiExtendedPipelines.upscaleSuperRes(context, bitmap, 2)
             }.getOrDefault(bitmap)
         } else {
             bitmap

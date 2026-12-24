@@ -165,8 +165,13 @@ val SpectrumTopHighlight = Color(0xFF3E3E3E)
 // Tip 17: SDR Nit Lock white (100-200 nits equivalent) during HDR editing
 val SdrNitLockedWhite = Color(0xFFB0B0B0)
 
-// Tip 23: Active modification indicator dot
-val SpectrumActiveDot = Color(0xFF1DB5A6)
+// Tip 23: Active modification indicator dot (reactively matches Teal or Lightroom Blue theme)
+val SpectrumActiveDot: Color
+    get() = AppThemeState.current.active
+
+// Reactive tinted surface container for selected pills/banners in both Teal & Lightroom Blue themes
+val SpectrumAccentContainer: Color
+    get() = AppThemeState.current.primary.copy(alpha = 0.24f)
 
 // Tip 29 & 30: Typography & Value states (Adobe Spectrum Darkest Gray8 #E3E3E3)
 val SpectrumSliderLabel = Color(0xFFE3E3E3)

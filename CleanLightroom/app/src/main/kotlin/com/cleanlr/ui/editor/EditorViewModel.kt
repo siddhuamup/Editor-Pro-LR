@@ -101,25 +101,22 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     private val documentStore = LocalDocumentStore(application.applicationContext)
     private val autoSaver = DebouncedAutoSaver(documentStore, viewModelScope, 300L)
-    private val editorPrefs by lazy {
+    private val editorPrefs =
         application.applicationContext.getSharedPreferences("cleanlr_library_prefs", Context.MODE_PRIVATE)
-    }
     private val prefsJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
         isLenient = true
     }
 
-    private companion object {
-        const val KEY_USER_PRESET_GROUPS = "vm_user_preset_groups"
-        const val KEY_HIDDEN_PRESET_GROUPS = "vm_hidden_preset_groups"
-        const val KEY_CUSTOM_PRESETS = "vm_custom_presets"
-        const val KEY_FAVORITE_PROFILES = "vm_favorite_profile_ids"
-        const val KEY_CUSTOM_PROFILES = "vm_custom_profiles"
-    }
+    // Modular State Holders (delegated below for 100% UI & unit-test API compatibility)
+    val viewportChromeState = com.cleanlr.ui.editor.state.EditorViewportChromeStateHolder(editorPrefs)
+    val presetProfileState = com.cleanlr.ui.editor.state.EditorPresetProfileStateHolder(editorPrefs, prefsJson)
+    val removeAiState = com.cleanlr.ui.editor.state.EditorRemoveAiStateHolder(application.applicationContext)
+    val exportState = com.cleanlr.ui.editor.state.EditorExportStateHolder()
 
-    private val _transientToast = MutableStateFlow<String?>(null)
-    val transientToast: StateFlow<String?> = _transientToast.asStateFlow()
+    private val _transientToast get() = viewportChromeState._transientToast
+    val transientToast: StateFlow<String?> get() = viewportChromeState.transientToast
 
     fun showTransientToast(msg: String) {
         _transientToast.value = msg
@@ -135,35 +132,30 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _transientToast.value = null
     }
 
-    private val _userPresetGroups = MutableStateFlow<List<String>>(emptyList())
-    val userPresetGroups: StateFlow<List<String>> = _userPresetGroups.asStateFlow()
-
-    private val _hiddenPresetGroups = MutableStateFlow<Set<String>>(emptySet())
-    val hiddenPresetGroups: StateFlow<Set<String>> = _hiddenPresetGroups.asStateFlow()
-
-    val presetGroups: List<String>
-        get() = (listOf("All") + PresetManager.getGroups() + listOf("User Presets") + _userPresetGroups.value).distinct()
-
-    private val _selectedPresetGroup = MutableStateFlow("All")
-    val selectedPresetGroup: StateFlow<String> = _selectedPresetGroup.asStateFlow()
-
-    private val _customPresets = MutableStateFlow<List<Preset>>(emptyList())
-    val customPresets: StateFlow<List<Preset>> = _customPresets.asStateFlow()
-
-    private val _allPresets = MutableStateFlow<List<Preset>>(PresetManager.ALL_PRESETS)
-    val allPresets: StateFlow<List<Preset>> = _allPresets.asStateFlow()
-
-    private val _favoriteProfileIds = MutableStateFlow<Set<String>>(emptySet())
-    val favoriteProfileIds: StateFlow<Set<String>> = _favoriteProfileIds.asStateFlow()
-
-    private val _customProfiles = MutableStateFlow<List<com.cleanlr.profile.ProfileItem>>(emptyList())
-    val customProfiles: StateFlow<List<com.cleanlr.profile.ProfileItem>> = _customProfiles.asStateFlow()
-
-    private val _activePreset = MutableStateFlow<Preset?>(null)
-    val activePreset: StateFlow<Preset?> = _activePreset.asStateFlow()
-
-    private val _presetAmount = MutableStateFlow(100.0f)
-    val presetAmount: StateFlow<Float> = _presetAmount.asStateFlow()
+    // Delegated Preset, Profile & Film 3D LUT State
+    private val _userPresetGroups get() = presetProfileState._userPresetGroups
+    val userPresetGroups: StateFlow<List<String>> get() = presetProfileState.userPresetGroups
+    private val _hiddenPresetGroups get() = presetProfileState._hiddenPresetGroups
+    val hiddenPresetGroups: StateFlow<Set<String>> get() = presetProfileState.hiddenPresetGroups
+    val presetGroups: List<String> get() = presetProfileState.presetGroups
+    private val _selectedPresetGroup get() = presetProfileState._selectedPresetGroup
+    val selectedPresetGroup: StateFlow<String> get() = presetProfileState.selectedPresetGroup
+    private val _customPresets get() = presetProfileState._customPresets
+    val customPresets: StateFlow<List<Preset>> get() = presetProfileState.customPresets
+    private val _allPresets get() = presetProfileState._allPresets
+    val allPresets: StateFlow<List<Preset>> get() = presetProfileState.allPresets
+    private val _favoriteProfileIds get() = presetProfileState._favoriteProfileIds
+    val favoriteProfileIds: StateFlow<Set<String>> get() = presetProfileState.favoriteProfileIds
+    private val _customProfiles get() = presetProfileState._customProfiles
+    val customProfiles: StateFlow<List<com.cleanlr.profile.ProfileItem>> get() = presetProfileState.customProfiles
+    private val _activePreset get() = presetProfileState._activePreset
+    val activePreset: StateFlow<Preset?> get() = presetProfileState.activePreset
+    private val _presetAmount get() = presetProfileState._presetAmount
+    val presetAmount: StateFlow<Float> get() = presetProfileState.presetAmount
+    private val _activeFilm3dLut get() = presetProfileState._activeFilm3dLut
+    val activeFilm3dLut: StateFlow<com.cleanlr.engine.stage.Film3dLut> get() = presetProfileState.activeFilm3dLut
+    private val _film3dLutIntensity get() = presetProfileState._film3dLutIntensity
+    val film3dLutIntensity: StateFlow<Float> get() = presetProfileState.film3dLutIntensity
 
     private var recipeBeforePreset: EditRecipe? = null
 
@@ -192,7 +184,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     init {
         com.cleanlr.preset.MinedPresetLibrary.init(application.applicationContext)
-        loadPersistedLibraryMetadata()
+        presetProfileState.loadPersistedMetadata()
         val initialKey = currentPhotoKey()
         val saved = documentStore.loadRecipe(initialKey) ?: documentStore.loadRecipe("current_photo")
         if (saved != null) {
@@ -200,290 +192,159 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
-    private fun loadPersistedLibraryMetadata() {
-        runCatching {
-            editorPrefs.getString(KEY_USER_PRESET_GROUPS, null)?.let { raw ->
-                _userPresetGroups.value = prefsJson.decodeFromString<List<String>>(raw)
-            }
-        }
-        runCatching {
-            editorPrefs.getString(KEY_HIDDEN_PRESET_GROUPS, null)?.let { raw ->
-                _hiddenPresetGroups.value = prefsJson.decodeFromString<Set<String>>(raw)
-            }
-        }
-        runCatching {
-            editorPrefs.getString(KEY_CUSTOM_PRESETS, null)?.let { raw ->
-                _customPresets.value = prefsJson.decodeFromString<List<Preset>>(raw)
-            }
-        }
-        runCatching {
-            editorPrefs.getString(KEY_FAVORITE_PROFILES, null)?.let { raw ->
-                _favoriteProfileIds.value = prefsJson.decodeFromString<Set<String>>(raw)
-            }
-        }
-        runCatching {
-            editorPrefs.getString(KEY_CUSTOM_PROFILES, null)?.let { raw ->
-                _customProfiles.value = prefsJson.decodeFromString<List<com.cleanlr.profile.ProfileItem>>(raw)
-            }
-        }
-        _allPresets.value = PresetManager.ALL_PRESETS + _customPresets.value
-    }
+    private fun persistUserPresetGroups() = presetProfileState.persistUserPresetGroups()
+    private fun persistHiddenPresetGroups() = presetProfileState.persistHiddenPresetGroups()
+    private fun persistCustomPresets() = presetProfileState.persistCustomPresets()
+    private fun persistFavoriteProfiles() = presetProfileState.persistFavoriteProfiles()
+    private fun persistCustomProfiles() = presetProfileState.persistCustomProfiles()
 
-    private fun persistUserPresetGroups() {
-        editorPrefs.edit().putString(KEY_USER_PRESET_GROUPS, prefsJson.encodeToString(_userPresetGroups.value)).apply()
-    }
-
-    private fun persistHiddenPresetGroups() {
-        editorPrefs.edit().putString(KEY_HIDDEN_PRESET_GROUPS, prefsJson.encodeToString(_hiddenPresetGroups.value)).apply()
-    }
-
-    private fun persistCustomPresets() {
-        editorPrefs.edit().putString(KEY_CUSTOM_PRESETS, prefsJson.encodeToString(_customPresets.value)).apply()
-    }
-
-    private fun persistFavoriteProfiles() {
-        editorPrefs.edit().putString(KEY_FAVORITE_PROFILES, prefsJson.encodeToString(_favoriteProfileIds.value)).apply()
-    }
-
-    private fun persistCustomProfiles() {
-        editorPrefs.edit().putString(KEY_CUSTOM_PROFILES, prefsJson.encodeToString(_customProfiles.value)).apply()
-    }
-
-    // Tips 83, 98: Photo EXIF Metadata
-    private val _photoExif = MutableStateFlow<PhotoExifInfo?>(null)
-    val photoExif: StateFlow<PhotoExifInfo?> = _photoExif.asStateFlow()
-
-    // Tips 92–95: Split View Position & Orientation
-    private val _splitPosition = MutableStateFlow(0.5f)
-    val splitPosition: StateFlow<Float> = _splitPosition.asStateFlow()
-
-    private val _isSplitHorizontal = MutableStateFlow(false)
-    val isSplitHorizontal: StateFlow<Boolean> = _isSplitHorizontal.asStateFlow()
-
-    // Tip 100: Grid Overlay State
-    private val _showGrid = MutableStateFlow(false)
-    val showGrid: StateFlow<Boolean> = _showGrid.asStateFlow()
-
-    private val _gridOverlayType = MutableStateFlow(GridOverlayType.RULE_OF_THIRDS)
-    val gridOverlayType: StateFlow<GridOverlayType> = _gridOverlayType.asStateFlow()
-
-    private val _isHistogramVisible = MutableStateFlow(false)
-    val isHistogramVisible: StateFlow<Boolean> = _isHistogramVisible.asStateFlow()
-
-    private val _showOnlyUsedTools = MutableStateFlow(false)
-    val showOnlyUsedTools: StateFlow<Boolean> = _showOnlyUsedTools.asStateFlow()
-
-    private val _doubleTapZoomMode = MutableStateFlow(
-        editorPrefs.getString("double_tap_zoom_mode", "100%") ?: "100%"
-    )
-    val doubleTapZoomMode: StateFlow<String> = _doubleTapZoomMode.asStateFlow()
-
-    fun refreshLibraryPrefs() {
-        _doubleTapZoomMode.value = editorPrefs.getString("double_tap_zoom_mode", "100%") ?: "100%"
-    }
-
-    // Tip 119: Aspect Ratio Guide
-    private val _aspectRatioGuide = MutableStateFlow<String?>(null)
-    val aspectRatioGuide: StateFlow<String?> = _aspectRatioGuide.asStateFlow()
-
-    // Tip 118: Zoom Lock
-    private val _isZoomLocked = MutableStateFlow(false)
-    val isZoomLocked: StateFlow<Boolean> = _isZoomLocked.asStateFlow()
-
-    // Tips 201 & 202: 3D Film Emulation LUTs
-    private val _activeFilm3dLut = MutableStateFlow(com.cleanlr.engine.stage.Film3dLut.NONE)
-    val activeFilm3dLut: StateFlow<com.cleanlr.engine.stage.Film3dLut> = _activeFilm3dLut.asStateFlow()
-
-    private val _film3dLutIntensity = MutableStateFlow(1.0f)
-    val film3dLutIntensity: StateFlow<Float> = _film3dLutIntensity.asStateFlow()
-
-    private val _histogramData = MutableStateFlow(HistogramData())
-    val histogramData: StateFlow<HistogramData> = _histogramData.asStateFlow()
-
-    private val _altClippingMode = MutableStateFlow(0)
-    val altClippingMode: StateFlow<Int> = _altClippingMode.asStateFlow()
-
-    private val _isComparingOriginal = MutableStateFlow(false)
-    val isComparingOriginal: StateFlow<Boolean> = _isComparingOriginal.asStateFlow()
-
-    private val _activeTab = MutableStateFlow(EditorToolTab.LIGHT)
-    val activeTab: StateFlow<EditorToolTab> = _activeTab.asStateFlow()
-
-    private val _exportStatus = MutableStateFlow<String?>(null)
-    val exportStatus: StateFlow<String?> = _exportStatus.asStateFlow()
-
-    private val _lastExportedUri = MutableStateFlow<android.net.Uri?>(null)
-    val lastExportedUri: StateFlow<android.net.Uri?> = _lastExportedUri.asStateFlow()
-
-    private val _lastExportedFormat = MutableStateFlow<com.cleanlr.export.ExportFormat>(com.cleanlr.export.ExportFormat.JPEG)
-    val lastExportedFormat: StateFlow<com.cleanlr.export.ExportFormat> = _lastExportedFormat.asStateFlow()
-
-    private val _activeBatchProgress = MutableStateFlow<BatchExportProgress?>(null)
-    val activeBatchProgress: StateFlow<BatchExportProgress?> = _activeBatchProgress.asStateFlow()
-
-    private val _isBatchExportDialogVisible = MutableStateFlow(false)
-    val isBatchExportDialogVisible: StateFlow<Boolean> = _isBatchExportDialogVisible.asStateFlow()
-
-    private var currentBatchId: String? = null
-
-    // Targeted Adjustment Tool (TAT) State
-    private val _isTatActive = MutableStateFlow(false)
-    val isTatActive: StateFlow<Boolean> = _isTatActive.asStateFlow()
-
-    private val _tatMode = MutableStateFlow(com.cleanlr.engine.TatTargetMode.SATURATION)
-    val tatMode: StateFlow<com.cleanlr.engine.TatTargetMode> = _tatMode.asStateFlow()
-
-    private val _activeTatWeights = MutableStateFlow<com.cleanlr.engine.TatChannelWeights?>(null)
-    val activeTatWeights: StateFlow<com.cleanlr.engine.TatChannelWeights?> = _activeTatWeights.asStateFlow()
-
-    private val _activeTatTargetName = MutableStateFlow<String?>(null)
-    val activeTatTargetName: StateFlow<String?> = _activeTatTargetName.asStateFlow()
-
-    // View & Navigation States (PDF Part A Section 3 & Tips 1-35)
-    private val _isSplitView = MutableStateFlow(false)
-    val isSplitView: StateFlow<Boolean> = _isSplitView.asStateFlow()
-
-    private val _isCleanScreenMode = MutableStateFlow(false)
-    val isCleanScreenMode: StateFlow<Boolean> = _isCleanScreenMode.asStateFlow()
-
-    private val _canvasBackground = MutableStateFlow(com.cleanlr.ui.theme.CanvasBackground.PURE_BLACK)
-    val canvasBackground: StateFlow<com.cleanlr.ui.theme.CanvasBackground> = _canvasBackground.asStateFlow()
-
-    private val _isCanvasMattingActive = MutableStateFlow(false)
-    val isCanvasMattingActive: StateFlow<Boolean> = _isCanvasMattingActive.asStateFlow()
-
-    private val _canvasMattingWidthDp = MutableStateFlow(16)
-    val canvasMattingWidthDp: StateFlow<Int> = _canvasMattingWidthDp.asStateFlow()
-
-    private val _panelSnapState = MutableStateFlow(com.cleanlr.ui.theme.PanelSnapState.COMPACT)
-    val panelSnapState: StateFlow<com.cleanlr.ui.theme.PanelSnapState> = _panelSnapState.asStateFlow()
-
-    private val _isSliderDragging = MutableStateFlow(false)
-    val isSliderDragging: StateFlow<Boolean> = _isSliderDragging.asStateFlow()
-
-    private val _bypassedTabs = MutableStateFlow<Set<EditorToolTab>>(emptySet())
-    val bypassedTabs: StateFlow<Set<EditorToolTab>> = _bypassedTabs.asStateFlow()
-
-    private val _isColorWbExpanded = MutableStateFlow(true)
-    val isColorWbExpanded: StateFlow<Boolean> = _isColorWbExpanded.asStateFlow()
-
-    private val _isColorVibranceExpanded = MutableStateFlow(true)
-    val isColorVibranceExpanded: StateFlow<Boolean> = _isColorVibranceExpanded.asStateFlow()
-
-    private val _isColorMixerExpanded = MutableStateFlow(false)
-    val isColorMixerExpanded: StateFlow<Boolean> = _isColorMixerExpanded.asStateFlow()
-
-    private val _isColorGradingExpanded = MutableStateFlow(false)
-    val isColorGradingExpanded: StateFlow<Boolean> = _isColorGradingExpanded.asStateFlow()
-
-    private val _isFullScreen = MutableStateFlow(false)
-    val isFullScreen: StateFlow<Boolean> = _isFullScreen.asStateFlow()
-
-    private val _isZoom100Percent = MutableStateFlow(false)
-    val isZoom100Percent: StateFlow<Boolean> = _isZoom100Percent.asStateFlow()
-
-    private val _isInfoOverlayVisible = MutableStateFlow(false)
-    val isInfoOverlayVisible: StateFlow<Boolean> = _isInfoOverlayVisible.asStateFlow()
-
-    private val _infoOverlayMode = MutableStateFlow(InfoOverlayMode.NONE)
-    val infoOverlayMode: StateFlow<InfoOverlayMode> = _infoOverlayMode.asStateFlow()
-
+    // Delegated Viewport, Overlay, Filmstrip & Chrome State
+    private val _photoExif get() = viewportChromeState._photoExif
+    val photoExif: StateFlow<PhotoExifInfo?> get() = viewportChromeState.photoExif
+    private val _splitPosition get() = viewportChromeState._splitPosition
+    val splitPosition: StateFlow<Float> get() = viewportChromeState.splitPosition
+    private val _isSplitHorizontal get() = viewportChromeState._isSplitHorizontal
+    val isSplitHorizontal: StateFlow<Boolean> get() = viewportChromeState.isSplitHorizontal
+    private val _showGrid get() = viewportChromeState._showGrid
+    val showGrid: StateFlow<Boolean> get() = viewportChromeState.showGrid
+    private val _gridOverlayType get() = viewportChromeState._gridOverlayType
+    val gridOverlayType: StateFlow<GridOverlayType> get() = viewportChromeState.gridOverlayType
+    private val _isHistogramVisible get() = viewportChromeState._isHistogramVisible
+    val isHistogramVisible: StateFlow<Boolean> get() = viewportChromeState.isHistogramVisible
+    private val _showOnlyUsedTools get() = viewportChromeState._showOnlyUsedTools
+    val showOnlyUsedTools: StateFlow<Boolean> get() = viewportChromeState.showOnlyUsedTools
+    private val _doubleTapZoomMode get() = viewportChromeState._doubleTapZoomMode
+    val doubleTapZoomMode: StateFlow<String> get() = viewportChromeState.doubleTapZoomMode
+    fun refreshLibraryPrefs() = viewportChromeState.refreshLibraryPrefs()
+    private val _aspectRatioGuide get() = viewportChromeState._aspectRatioGuide
+    val aspectRatioGuide: StateFlow<String?> get() = viewportChromeState.aspectRatioGuide
+    private val _isZoomLocked get() = viewportChromeState._isZoomLocked
+    val isZoomLocked: StateFlow<Boolean> get() = viewportChromeState.isZoomLocked
+    private val _histogramData get() = viewportChromeState._histogramData
+    val histogramData: StateFlow<HistogramData> get() = viewportChromeState.histogramData
+    private val _altClippingMode get() = viewportChromeState._altClippingMode
+    val altClippingMode: StateFlow<Int> get() = viewportChromeState.altClippingMode
+    private val _isComparingOriginal get() = viewportChromeState._isComparingOriginal
+    val isComparingOriginal: StateFlow<Boolean> get() = viewportChromeState.isComparingOriginal
+    private val _activeTab get() = viewportChromeState._activeTab
+    val activeTab: StateFlow<EditorToolTab> get() = viewportChromeState.activeTab
+    private val _isSplitView get() = viewportChromeState._isSplitView
+    val isSplitView: StateFlow<Boolean> get() = viewportChromeState.isSplitView
+    private val _isCleanScreenMode get() = viewportChromeState._isCleanScreenMode
+    val isCleanScreenMode: StateFlow<Boolean> get() = viewportChromeState.isCleanScreenMode
+    private val _canvasBackground get() = viewportChromeState._canvasBackground
+    val canvasBackground: StateFlow<com.cleanlr.ui.theme.CanvasBackground> get() = viewportChromeState.canvasBackground
+    private val _isCanvasMattingActive get() = viewportChromeState._isCanvasMattingActive
+    val isCanvasMattingActive: StateFlow<Boolean> get() = viewportChromeState.isCanvasMattingActive
+    private val _canvasMattingWidthDp get() = viewportChromeState._canvasMattingWidthDp
+    val canvasMattingWidthDp: StateFlow<Int> get() = viewportChromeState.canvasMattingWidthDp
+    private val _panelSnapState get() = viewportChromeState._panelSnapState
+    val panelSnapState: StateFlow<com.cleanlr.ui.theme.PanelSnapState> get() = viewportChromeState.panelSnapState
+    private val _isSliderDragging get() = viewportChromeState._isSliderDragging
+    val isSliderDragging: StateFlow<Boolean> get() = viewportChromeState.isSliderDragging
+    private val _bypassedTabs get() = viewportChromeState._bypassedTabs
+    val bypassedTabs: StateFlow<Set<EditorToolTab>> get() = viewportChromeState.bypassedTabs
+    private val _isColorWbExpanded get() = viewportChromeState._isColorWbExpanded
+    val isColorWbExpanded: StateFlow<Boolean> get() = viewportChromeState.isColorWbExpanded
+    private val _isColorVibranceExpanded get() = viewportChromeState._isColorVibranceExpanded
+    val isColorVibranceExpanded: StateFlow<Boolean> get() = viewportChromeState.isColorVibranceExpanded
+    private val _isColorMixerExpanded get() = viewportChromeState._isColorMixerExpanded
+    val isColorMixerExpanded: StateFlow<Boolean> get() = viewportChromeState.isColorMixerExpanded
+    private val _isColorGradingExpanded get() = viewportChromeState._isColorGradingExpanded
+    val isColorGradingExpanded: StateFlow<Boolean> get() = viewportChromeState.isColorGradingExpanded
+    private val _isFullScreen get() = viewportChromeState._isFullScreen
+    val isFullScreen: StateFlow<Boolean> get() = viewportChromeState.isFullScreen
+    private val _isZoom100Percent get() = viewportChromeState._isZoom100Percent
+    val isZoom100Percent: StateFlow<Boolean> get() = viewportChromeState.isZoom100Percent
+    private val _isInfoOverlayVisible get() = viewportChromeState._isInfoOverlayVisible
+    val isInfoOverlayVisible: StateFlow<Boolean> get() = viewportChromeState.isInfoOverlayVisible
+    private val _infoOverlayMode get() = viewportChromeState._infoOverlayMode
+    val infoOverlayMode: StateFlow<InfoOverlayMode> get() = viewportChromeState.infoOverlayMode
     private var lastActiveInfoMode: InfoOverlayMode = InfoOverlayMode.INFO_1
+    private val _starRating get() = viewportChromeState._starRating
+    val starRating: StateFlow<Int> get() = viewportChromeState.starRating
+    private val _flagState get() = viewportChromeState._flagState
+    val flagState: StateFlow<FlagState> get() = viewportChromeState.flagState
+    private val _colorLabel get() = viewportChromeState._colorLabel
+    val colorLabel: StateFlow<ColorLabel> get() = viewportChromeState.colorLabel
+    private val _showFilmstrip get() = viewportChromeState._showFilmstrip
+    val showFilmstrip: StateFlow<Boolean> get() = viewportChromeState.showFilmstrip
+    private val _filmstripAssets get() = viewportChromeState._filmstripAssets
+    val filmstripAssets: StateFlow<List<com.cleanlr.catalog.MediaAsset>> get() = viewportChromeState.filmstripAssets
+    private val _isFilmstripLoading get() = viewportChromeState._isFilmstripLoading
+    val isFilmstripLoading: StateFlow<Boolean> get() = viewportChromeState.isFilmstripLoading
+    private val _showReviewBar get() = viewportChromeState._showReviewBar
+    val showReviewBar: StateFlow<Boolean> get() = viewportChromeState.showReviewBar
+    private val _viewMode get() = viewportChromeState._viewMode
+    val viewMode: StateFlow<ViewMode> get() = viewportChromeState.viewMode
+    private val _isCropActive get() = viewportChromeState._isCropActive
+    val isCropActive: StateFlow<Boolean> get() = viewportChromeState.isCropActive
+    private val _activeTool get() = viewportChromeState._activeTool
+    val activeTool: StateFlow<ActiveTool?> get() = viewportChromeState.activeTool
+    private val _isMaskOverlayVisible get() = viewportChromeState._isMaskOverlayVisible
+    val isMaskOverlayVisible: StateFlow<Boolean> get() = viewportChromeState.isMaskOverlayVisible
+    private val _maskOverlayColor get() = viewportChromeState._maskOverlayColor
+    val maskOverlayColor: StateFlow<MaskOverlayColor> get() = viewportChromeState.maskOverlayColor
+    private val _brushSize get() = viewportChromeState._brushSize
+    val brushSize: StateFlow<Float> get() = viewportChromeState.brushSize
+    private val _brushFeather get() = viewportChromeState._brushFeather
+    val brushFeather: StateFlow<Float> get() = viewportChromeState.brushFeather
 
-    // Rating, Flags & Color Labels + In-Editor Filmstrip / Review Bar States
-    private val _starRating = MutableStateFlow(0)
-    val starRating: StateFlow<Int> = _starRating.asStateFlow()
+    // Delegated Export, Batch & TAT State
+    private val _exportStatus get() = exportState._exportStatus
+    val exportStatus: StateFlow<String?> get() = exportState.exportStatus
+    private val _lastExportedUri get() = exportState._lastExportedUri
+    val lastExportedUri: StateFlow<android.net.Uri?> get() = exportState.lastExportedUri
+    private val _lastExportedFormat get() = exportState._lastExportedFormat
+    val lastExportedFormat: StateFlow<com.cleanlr.export.ExportFormat> get() = exportState.lastExportedFormat
+    private val _activeBatchProgress get() = exportState._activeBatchProgress
+    val activeBatchProgress: StateFlow<BatchExportProgress?> get() = exportState.activeBatchProgress
+    private val _isBatchExportDialogVisible get() = exportState._isBatchExportDialogVisible
+    val isBatchExportDialogVisible: StateFlow<Boolean> get() = exportState.isBatchExportDialogVisible
+    private var currentBatchId: String? = null
+    private val _isTatActive get() = exportState._isTatActive
+    val isTatActive: StateFlow<Boolean> get() = exportState.isTatActive
+    private val _tatMode get() = exportState._tatMode
+    val tatMode: StateFlow<com.cleanlr.engine.TatTargetMode> get() = exportState.tatMode
+    private val _activeTatWeights get() = exportState._activeTatWeights
+    val activeTatWeights: StateFlow<com.cleanlr.engine.TatChannelWeights?> get() = exportState.activeTatWeights
+    private val _activeTatTargetName get() = exportState._activeTatTargetName
+    val activeTatTargetName: StateFlow<String?> get() = exportState.activeTatTargetName
+    private val _clipboardRecipe get() = exportState._clipboardRecipe
+    val clipboardRecipe: StateFlow<EditRecipe?> get() = exportState.clipboardRecipe
 
-    private val _flagState = MutableStateFlow(FlagState.NONE)
-    val flagState: StateFlow<FlagState> = _flagState.asStateFlow()
-
-    private val _colorLabel = MutableStateFlow(ColorLabel.NONE)
-    val colorLabel: StateFlow<ColorLabel> = _colorLabel.asStateFlow()
-
-    private val _showFilmstrip = MutableStateFlow(editorPrefs.getBoolean("editor_show_filmstrip", false))
-    val showFilmstrip: StateFlow<Boolean> = _showFilmstrip.asStateFlow()
-
-    private val _filmstripAssets = MutableStateFlow<List<com.cleanlr.catalog.MediaAsset>>(emptyList())
-    val filmstripAssets: StateFlow<List<com.cleanlr.catalog.MediaAsset>> = _filmstripAssets.asStateFlow()
-
-    private val _isFilmstripLoading = MutableStateFlow(false)
-    val isFilmstripLoading: StateFlow<Boolean> = _isFilmstripLoading.asStateFlow()
-
-    private val _showReviewBar = MutableStateFlow(editorPrefs.getBoolean("editor_show_review_bar", false))
-    val showReviewBar: StateFlow<Boolean> = _showReviewBar.asStateFlow()
-
-    // Tools & Modes States
-    private val _viewMode = MutableStateFlow(ViewMode.LOUPE)
-    val viewMode: StateFlow<ViewMode> = _viewMode.asStateFlow()
-
-    private val _isCropActive = MutableStateFlow(false)
-    val isCropActive: StateFlow<Boolean> = _isCropActive.asStateFlow()
-
-    private val _activeTool = MutableStateFlow<ActiveTool?>(null)
-    val activeTool: StateFlow<ActiveTool?> = _activeTool.asStateFlow()
-
-    // Mask Overlay & Color Cycling States
-    private val _isMaskOverlayVisible = MutableStateFlow(true)
-    val isMaskOverlayVisible: StateFlow<Boolean> = _isMaskOverlayVisible.asStateFlow()
-
-    private val _maskOverlayColor = MutableStateFlow(MaskOverlayColor.RED)
-    val maskOverlayColor: StateFlow<MaskOverlayColor> = _maskOverlayColor.asStateFlow()
-
-    // Brush Parameter States (Default 10.0f matching Screenshot 083752)
-    private val _brushSize = MutableStateFlow(10.0f)
-    val brushSize: StateFlow<Float> = _brushSize.asStateFlow()
-
-    private val _brushFeather = MutableStateFlow(50.0f)
-    val brushFeather: StateFlow<Float> = _brushFeather.asStateFlow()
-
-    // SOTA FLUX.1 Fill + Poisson Blending Generative Remove & Expand States (Zero APK Bloat)
-    private val _genAiConfig = MutableStateFlow(
-        com.cleanlr.engine.GenerativeAiConfigStore.load(application.applicationContext)
-    )
-    val genAiConfig: StateFlow<com.cleanlr.engine.GenerativeAiConfig> = _genAiConfig.asStateFlow()
-
-    private val _isGenAiProcessing = MutableStateFlow(false)
-    val isGenAiProcessing: StateFlow<Boolean> = _isGenAiProcessing.asStateFlow()
-
-    private val _isLensBlurDetecting = MutableStateFlow(false)
-    val isLensBlurDetecting: StateFlow<Boolean> = _isLensBlurDetecting.asStateFlow()
+    // Delegated Generative Remove, Optical Blur & Sampler State
+    private val _genAiConfig get() = removeAiState._genAiConfig
+    val genAiConfig: StateFlow<com.cleanlr.engine.GenerativeAiConfig> get() = removeAiState.genAiConfig
+    private val _isGenAiProcessing get() = removeAiState._isGenAiProcessing
+    val isGenAiProcessing: StateFlow<Boolean> get() = removeAiState.isGenAiProcessing
+    private val _isLensBlurDetecting get() = removeAiState._isLensBlurDetecting
+    val isLensBlurDetecting: StateFlow<Boolean> get() = removeAiState.isLensBlurDetecting
     private var lensBlurDepthJob: kotlinx.coroutines.Job? = null
+    private val _showGenAiSettingsDialog get() = removeAiState._showGenAiSettingsDialog
+    val showGenAiSettingsDialog: StateFlow<Boolean> get() = removeAiState.showGenAiSettingsDialog
+    private val _removeBrushPoints get() = removeAiState._removeBrushPoints
+    val removeBrushPoints: StateFlow<List<BrushStrokePoint>> get() = removeAiState.removeBrushPoints
+    private val _removeStrokeBreakIndices get() = removeAiState._removeStrokeBreakIndices
+    val removeStrokeBreakIndices: StateFlow<Set<Int>> get() = removeAiState.removeStrokeBreakIndices
+    private val _useGenerativeAiRemove get() = removeAiState._useGenerativeAiRemove
+    val useGenerativeAiRemove: StateFlow<Boolean> get() = removeAiState.useGenerativeAiRemove
+    private val _removeToolMode get() = removeAiState._removeToolMode
+    val removeToolMode: StateFlow<com.cleanlr.engine.RemoveToolMode> get() = removeAiState.removeToolMode
+    private val _healFeather get() = removeAiState._healFeather
+    val healFeather: StateFlow<Float> get() = removeAiState.healFeather
+    private val _healOpacity get() = removeAiState._healOpacity
+    val healOpacity: StateFlow<Float> get() = removeAiState.healOpacity
+    private val _detectObjectsRemove get() = removeAiState._detectObjectsRemove
+    val detectObjectsRemove: StateFlow<Boolean> get() = removeAiState.detectObjectsRemove
+    private val _removeShadows get() = removeAiState._removeShadows
+    val removeShadows: StateFlow<Boolean> get() = removeAiState.removeShadows
+    private val _isRefineEraseMode get() = removeAiState._isRefineEraseMode
+    val isRefineEraseMode: StateFlow<Boolean> get() = removeAiState.isRefineEraseMode
+    private val _healCloneSourceNorm get() = removeAiState._healCloneSourceNorm
+    val healCloneSourceNorm: StateFlow<Pair<Float, Float>?> get() = removeAiState.healCloneSourceNorm
 
-    private val _showGenAiSettingsDialog = MutableStateFlow(false)
-    val showGenAiSettingsDialog: StateFlow<Boolean> = _showGenAiSettingsDialog.asStateFlow()
-
-    private val _removeBrushPoints = MutableStateFlow<List<BrushStrokePoint>>(emptyList())
-    val removeBrushPoints: StateFlow<List<BrushStrokePoint>> = _removeBrushPoints.asStateFlow()
-
-    private val _removeStrokeBreakIndices = MutableStateFlow<Set<Int>>(emptySet())
-    val removeStrokeBreakIndices: StateFlow<Set<Int>> = _removeStrokeBreakIndices.asStateFlow()
-
-    private val _useGenerativeAiRemove = MutableStateFlow(true)
-    val useGenerativeAiRemove: StateFlow<Boolean> = _useGenerativeAiRemove.asStateFlow()
-
-    // Authentic Lightroom Remove Tool Modes (Remove, Heal, Clone) + Feather / Opacity / Refine / Source Pin
-    private val _removeToolMode = MutableStateFlow(com.cleanlr.engine.RemoveToolMode.REMOVE)
-    val removeToolMode: StateFlow<com.cleanlr.engine.RemoveToolMode> = _removeToolMode.asStateFlow()
-
-    private val _healFeather = MutableStateFlow(50f)
-    val healFeather: StateFlow<Float> = _healFeather.asStateFlow()
-
-    private val _healOpacity = MutableStateFlow(100f)
-    val healOpacity: StateFlow<Float> = _healOpacity.asStateFlow()
-
-    private val _detectObjectsRemove = MutableStateFlow(false)
-    val detectObjectsRemove: StateFlow<Boolean> = _detectObjectsRemove.asStateFlow()
-
-    private val _removeShadows = MutableStateFlow(true)
-    val removeShadows: StateFlow<Boolean> = _removeShadows.asStateFlow()
-
-    private val _isRefineEraseMode = MutableStateFlow(false)
-    val isRefineEraseMode: StateFlow<Boolean> = _isRefineEraseMode.asStateFlow()
-
-    private val _healCloneSourceNorm = MutableStateFlow<Pair<Float, Float>?>(null)
-    val healCloneSourceNorm: StateFlow<Pair<Float, Float>?> = _healCloneSourceNorm.asStateFlow()
-
-    // Phase 1-4: On-Demand ModelManager, LAN Wi-Fi Bridge & 5-Stage Optical Blur Pack
+    // Phase 1-4: Bundled ModelManager, LAN Wi-Fi Bridge & 5-Stage Optical Blur Pack
     val modelManager = com.cleanlr.ai.ModelManager(application.applicationContext)
     val modelStates: StateFlow<Map<String, com.cleanlr.ai.ModelRuntimeState>> = modelManager.states
     val modelDownloadProgress: StateFlow<com.cleanlr.ai.DownloadProgressState> = modelManager.downloadProgress
@@ -492,49 +353,36 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     val discoveredLanServers: StateFlow<List<com.cleanlr.ai.DiscoveredLanServer>> = lanBridge.discoveredServers
     val isLanScanning: StateFlow<Boolean> = lanBridge.isScanning
 
-    private val _showModelManagerSheet = MutableStateFlow(false)
-    val showModelManagerSheet: StateFlow<Boolean> = _showModelManagerSheet.asStateFlow()
-
-    private val _opticalBlurPack = MutableStateFlow<com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack?>(null)
-    val opticalBlurPack: StateFlow<com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack?> = _opticalBlurPack.asStateFlow()
-
-    private val _depthHistogramBins = MutableStateFlow<FloatArray?>(null)
-    val depthHistogramBins: StateFlow<FloatArray?> = _depthHistogramBins.asStateFlow()
-
-    private val _pointColorVisualize = MutableStateFlow(false)
-    val pointColorVisualize: StateFlow<Boolean> = _pointColorVisualize.asStateFlow()
-
-    private val _isPointColorSampling = MutableStateFlow(false)
-    val isPointColorSampling: StateFlow<Boolean> = _isPointColorSampling.asStateFlow()
-
-    private val _isWbSampling = MutableStateFlow(false)
-    val isWbSampling: StateFlow<Boolean> = _isWbSampling.asStateFlow()
-
-    private val _isAiDenoiseProcessing = MutableStateFlow(false)
-    val isAiDenoiseProcessing: StateFlow<Boolean> = _isAiDenoiseProcessing.asStateFlow()
-
-    private val _removeVariations = MutableStateFlow<List<Bitmap>>(emptyList())
-    val removeVariations: StateFlow<List<Bitmap>> = _removeVariations.asStateFlow()
-
-    private val _selectedVariationIndex = MutableStateFlow(0)
-    val selectedVariationIndex: StateFlow<Int> = _selectedVariationIndex.asStateFlow()
+    private val _showModelManagerSheet get() = removeAiState._showModelManagerSheet
+    val showModelManagerSheet: StateFlow<Boolean> get() = removeAiState.showModelManagerSheet
+    private val _opticalBlurPack get() = removeAiState._opticalBlurPack
+    val opticalBlurPack: StateFlow<com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack?> get() = removeAiState.opticalBlurPack
+    private val _depthHistogramBins get() = removeAiState._depthHistogramBins
+    val depthHistogramBins: StateFlow<FloatArray?> get() = removeAiState.depthHistogramBins
+    private val _pointColorVisualize get() = removeAiState._pointColorVisualize
+    val pointColorVisualize: StateFlow<Boolean> get() = removeAiState.pointColorVisualize
+    private val _isPointColorSampling get() = removeAiState._isPointColorSampling
+    val isPointColorSampling: StateFlow<Boolean> get() = removeAiState.isPointColorSampling
+    private val _isWbSampling get() = removeAiState._isWbSampling
+    val isWbSampling: StateFlow<Boolean> get() = removeAiState.isWbSampling
+    private val _isAiDenoiseProcessing get() = removeAiState._isAiDenoiseProcessing
+    val isAiDenoiseProcessing: StateFlow<Boolean> get() = removeAiState.isAiDenoiseProcessing
+    private val _removeVariations get() = removeAiState._removeVariations
+    val removeVariations: StateFlow<List<Bitmap>> get() = removeAiState.removeVariations
+    private val _selectedVariationIndex get() = removeAiState._selectedVariationIndex
+    val selectedVariationIndex: StateFlow<Int> get() = removeAiState.selectedVariationIndex
 
     private val _lastEditedRecipe = MutableStateFlow<EditRecipe?>(documentStore.loadLastEditedRecipe(""))
     val lastEditedRecipe: StateFlow<EditRecipe?> = _lastEditedRecipe.asStateFlow()
 
-    private val _isGeneratingReplay = MutableStateFlow(false)
-    val isGeneratingReplay: StateFlow<Boolean> = _isGeneratingReplay.asStateFlow()
-
-    private val _opticalStageStatus = MutableStateFlow<String?>(null)
-    val opticalStageStatus: StateFlow<String?> = _opticalStageStatus.asStateFlow()
+    private val _isGeneratingReplay get() = removeAiState._isGeneratingReplay
+    val isGeneratingReplay: StateFlow<Boolean> get() = removeAiState.isGeneratingReplay
+    private val _opticalStageStatus get() = removeAiState._opticalStageStatus
+    val opticalStageStatus: StateFlow<String?> get() = removeAiState.opticalStageStatus
 
     private val bitmapUndoStack = ArrayDeque<Bitmap>()
     private var imageLoadJob: kotlinx.coroutines.Job? = null
     private var filmstripLoadJob: kotlinx.coroutines.Job? = null
-
-    // Clipboard for Edit Settings (Ctrl+C / Ctrl+V)
-    private val _clipboardRecipe = MutableStateFlow<EditRecipe?>(null)
-    val clipboardRecipe: StateFlow<EditRecipe?> = _clipboardRecipe.asStateFlow()
 
     val canUndo = historyManager.canUndo
     val canRedo = historyManager.canRedo
@@ -2724,6 +2572,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 }
 
                 var usedRemote = false
+                var precomputedGenAiVariations: List<Bitmap>? = null
                 val updatedBitmap: Bitmap = when {
                     useRemoteFlux -> {
                         val client = com.cleanlr.engine.FluxFillClient(cfg)
@@ -2751,21 +2600,25 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                             patch.recycle()
                             blended
                         } else {
-                            com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(
+                            val vars = com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemoveVariations(
                                 originalBitmap = bmp,
                                 strokes = strokes,
                                 modelManager = modelManager,
                                 dilateShadows = includeShadows
                             )
+                            precomputedGenAiVariations = vars
+                            vars.firstOrNull() ?: bmp
                         }
                     }
                     useGenAi -> {
-                        com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(
+                        val vars = com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemoveVariations(
                             originalBitmap = bmp,
                             strokes = strokes,
                             modelManager = modelManager,
                             dilateShadows = includeShadows
                         )
+                        precomputedGenAiVariations = vars
+                        vars.firstOrNull() ?: bmp
                     }
                     else -> {
                         val localPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(
@@ -2790,16 +2643,18 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 extracted.croppedImage.recycle()
                 extracted.binaryMask.recycle()
 
+                val readyVars = precomputedGenAiVariations
                 withContext(Dispatchers.Main) {
                     pushBitmapUndoSnapshot(bmp)
                     _bitmap.value = updatedBitmap
-                    _removeVariations.value = listOf(updatedBitmap)
+                    _removeVariations.value = readyVars ?: listOf(updatedBitmap)
                     _selectedVariationIndex.value = 0
                     _removeBrushPoints.value = emptyList()
                     _isRefineEraseMode.value = false
                     _isGenAiProcessing.value = false
                     _exportStatus.value = when {
                         usedRemote -> "FLUX LAN + Poisson Blend complete!"
+                        readyVars != null -> "Generative AI Remove • ${readyVars.size} variations ready in Refine"
                         useGenAi -> "Generative AI Remove: preparing 3 variations..."
                         else -> "Content-Aware Remove applied!"
                     }
@@ -2808,38 +2663,39 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 withContext(Dispatchers.IO) {
                     documentStore.saveRetouchedBitmap(key, updatedBitmap)
                 }
-                // Generate Variation 2 & 3 for both Generative AI (including remote FLUX) and Content-Aware Remove
-                val v1 = if (useGenAi) {
-                    com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(bmp, strokes, modelManager, variationSeed = 1, dilateShadows = includeShadows)
-                } else {
-                    val altEx = com.cleanlr.engine.RoiPatchExtractor.extractRemoveRoi(bmp, strokes)
-                    if (altEx != null) {
-                        val altMask = if (includeShadows) com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(altEx.croppedImage, altEx.binaryMask) else altEx.binaryMask
-                        val altPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(altEx.croppedImage, altMask, 4, -3, iterations = 260)
-                        val altRes = com.cleanlr.engine.PoissonBlender.blendPatchIntoOriginal(bmp, altPatch, altMask, altEx.roiBounds.left, altEx.roiBounds.top, iterations = 140)
-                        altPatch.recycle(); if (altMask !== altEx.binaryMask && !altMask.isRecycled) altMask.recycle()
-                        altEx.croppedImage.recycle(); altEx.binaryMask.recycle()
-                        altRes
-                    } else updatedBitmap
-                }
-                val v2 = if (useGenAi) {
-                    com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(bmp, strokes, modelManager, variationSeed = 2, dilateShadows = includeShadows)
-                } else {
-                    val altEx = com.cleanlr.engine.RoiPatchExtractor.extractRemoveRoi(bmp, strokes)
-                    if (altEx != null) {
-                        val altMask = if (includeShadows) com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(altEx.croppedImage, altEx.binaryMask) else altEx.binaryMask
-                        val altPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(altEx.croppedImage, altMask, -4, 4, iterations = 140)
-                        val altRes = com.cleanlr.engine.PoissonBlender.blendPatchIntoOriginal(bmp, altPatch, altMask, altEx.roiBounds.left, altEx.roiBounds.top, iterations = 80)
-                        altPatch.recycle(); if (altMask !== altEx.binaryMask && !altMask.isRecycled) altMask.recycle()
-                        altEx.croppedImage.recycle(); altEx.binaryMask.recycle()
-                        altRes
-                    } else updatedBitmap
-                }
-                withContext(Dispatchers.Main) {
-                    if (_bitmap.value === updatedBitmap) {
-                        _removeVariations.value = listOf(updatedBitmap, v1, v2)
-                        if (useGenAi) {
-                            _exportStatus.value = "Generative AI Remove • 3 variations ready in Refine"
+                if (readyVars == null) {
+                    val v1 = if (useGenAi) {
+                        com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(bmp, strokes, modelManager, variationSeed = 1, dilateShadows = includeShadows)
+                    } else {
+                        val altEx = com.cleanlr.engine.RoiPatchExtractor.extractRemoveRoi(bmp, strokes)
+                        if (altEx != null) {
+                            val altMask = if (includeShadows) com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(altEx.croppedImage, altEx.binaryMask) else altEx.binaryMask
+                            val altPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(altEx.croppedImage, altMask, 4, -3, iterations = 260)
+                            val altRes = com.cleanlr.engine.PoissonBlender.blendPatchIntoOriginal(bmp, altPatch, altMask, altEx.roiBounds.left, altEx.roiBounds.top, iterations = 140)
+                            altPatch.recycle(); if (altMask !== altEx.binaryMask && !altMask.isRecycled) altMask.recycle()
+                            altEx.croppedImage.recycle(); altEx.binaryMask.recycle()
+                            altRes
+                        } else updatedBitmap
+                    }
+                    val v2 = if (useGenAi) {
+                        com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(bmp, strokes, modelManager, variationSeed = 2, dilateShadows = includeShadows)
+                    } else {
+                        val altEx = com.cleanlr.engine.RoiPatchExtractor.extractRemoveRoi(bmp, strokes)
+                        if (altEx != null) {
+                            val altMask = if (includeShadows) com.cleanlr.ai.AiVisionPipeline.dilateMaskWithShadows(altEx.croppedImage, altEx.binaryMask) else altEx.binaryMask
+                            val altPatch = com.cleanlr.engine.PoissonBlender.localContentAwareRemove(altEx.croppedImage, altMask, -4, 4, iterations = 140)
+                            val altRes = com.cleanlr.engine.PoissonBlender.blendPatchIntoOriginal(bmp, altPatch, altMask, altEx.roiBounds.left, altEx.roiBounds.top, iterations = 80)
+                            altPatch.recycle(); if (altMask !== altEx.binaryMask && !altMask.isRecycled) altMask.recycle()
+                            altEx.croppedImage.recycle(); altEx.binaryMask.recycle()
+                            altRes
+                        } else updatedBitmap
+                    }
+                    withContext(Dispatchers.Main) {
+                        if (_bitmap.value === updatedBitmap) {
+                            _removeVariations.value = listOf(updatedBitmap, v1, v2)
+                            if (useGenAi) {
+                                _exportStatus.value = "Generative AI Remove • 3 variations ready in Refine"
+                            }
                         }
                     }
                 }
@@ -4382,7 +4238,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         val px = IntArray(w * h)
                         scaledA.getPixels(px, 0, w, 0, 0, w, h)
                         if (scaledA !== existingPack.alphaMatte) scaledA.recycle()
-                        FloatArray(w * h) { i -> android.graphics.Color.red(px[i]) / 255f }
+                        val rawAlpha = FloatArray(w * h) { i -> android.graphics.Color.red(px[i]) / 255f }
+                        com.cleanlr.ai.AiVisionPipeline.refineHairlineAlpha(src, rawAlpha, w, h)
                     } else {
                         com.cleanlr.ai.AiVisionPipeline.segmentSubjectAlpha(src, modelManager, w, h)
                     }

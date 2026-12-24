@@ -29,7 +29,7 @@ import kotlin.math.roundToInt
 object EditReplayExporter {
     private const val TAG = "EditReplayExporter"
 
-    fun exportEditReplayMp4(
+    suspend fun exportEditReplayMp4(
         context: Context,
         sourceBitmap: Bitmap,
         historyItems: List<HistoryItem>,

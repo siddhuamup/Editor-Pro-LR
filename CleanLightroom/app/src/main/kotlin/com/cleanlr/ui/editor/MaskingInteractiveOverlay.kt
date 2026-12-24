@@ -233,7 +233,7 @@ fun EditorMaskingOverlayHost(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (isInverted) Color(0xFF0E7C7B) else Color.Transparent)
+                                    .background(if (isInverted) spectrum_400_blue else Color.Transparent)
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         viewModel.invertMaskLayer(activeMaskIndex)
@@ -300,7 +300,7 @@ fun EditorMaskingOverlayHost(
                             .width(3.dp)
                             .height(42.dp)
                             .clip(RoundedCornerShape(1.5.dp))
-                            .background(if (isLeftPillCollapsed) Color(0xFF1DB5A6) else Color.White.copy(alpha = 0.85f))
+                            .background(if (isLeftPillCollapsed) SpectrumBlue else Color.White.copy(alpha = 0.85f))
                     )
                 }
             }
@@ -511,7 +511,7 @@ private fun InteractiveMaskOverlayCanvas(
         "White" -> Color.White.copy(alpha = a)
         "WhiteOnBlack" -> Color.White
         "ImageOnBlack" -> Color(0xFFFF0033).copy(alpha = (a * 0.85f).coerceIn(0.10f, 1.0f))
-        "ImageOnWhite" -> Color(0xFF0E7C7B).copy(alpha = (a * 0.85f).coerceIn(0.10f, 1.0f))
+        "ImageOnWhite" -> spectrum_400_blue.copy(alpha = (a * 0.85f).coerceIn(0.10f, 1.0f))
         else -> Color(0xFFFF0033).copy(alpha = a) // Authentic Lightroom Ruby Red (#FF0033)
     }
 
@@ -824,7 +824,7 @@ private fun InteractiveMaskOverlayCanvas(
                     }
                     // Glowing Blue/White Center Pin
                     drawCircle(Color.White, radius = 11.dp.toPx(), center = pMid)
-                    drawCircle(Color(0xFF0E7C7B), radius = 8.5.dp.toPx(), center = pMid)
+                    drawCircle(spectrum_400_blue, radius = 8.5.dp.toPx(), center = pMid)
                     drawCircle(Color.White, radius = 3.dp.toPx(), center = pMid)
                 }
 
@@ -877,7 +877,7 @@ private fun InteractiveMaskOverlayCanvas(
 
                     // Center Blue/White Pin
                     drawCircle(Color.White, radius = 11.dp.toPx(), center = Offset(cx, cy))
-                    drawCircle(Color(0xFF0E7C7B), radius = 8.5.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(spectrum_400_blue, radius = 8.5.dp.toPx(), center = Offset(cx, cy))
                     drawCircle(Color.White, radius = 3.dp.toPx(), center = Offset(cx, cy))
                 }
 
@@ -885,7 +885,7 @@ private fun InteractiveMaskOverlayCanvas(
                     activeBrushCursor?.let { cur ->
                         val outerR = ((brushSize.coerceIn(4f, 100f) / 400f) * minDisp).coerceAtLeast(10f)
                         val innerR = outerR * (1f - (brushFeather / 100f) * 0.8f).coerceIn(0.15f, 0.95f)
-                        val ringColor = if (isBrushErasing) Color(0xFF1DB5A6) else Color.White
+                        val ringColor = if (isBrushErasing) SpectrumBlue else Color.White
                         drawCircle(Color.Black.copy(alpha = 0.4f), radius = outerR + 1.dp.toPx(), center = cur, style = Stroke(3.dp.toPx()))
                         drawCircle(ringColor, radius = outerR, center = cur, style = Stroke(1.6.dp.toPx()))
                         drawCircle(ringColor.copy(alpha = 0.65f), radius = innerR, center = cur, style = Stroke(1.dp.toPx(), pathEffect = dashEffect))
@@ -943,7 +943,7 @@ private fun InteractiveMaskOverlayCanvas(
                     val cx = disp.left + sub.tapX.coerceIn(0f, 1f) * disp.width
                     val cy = disp.top + sub.tapY.coerceIn(0f, 1f) * disp.height
                     drawCircle(Color.White, radius = 11.dp.toPx(), center = Offset(cx, cy))
-                    drawCircle(Color(0xFF0E7C7B), radius = 8.5.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(spectrum_400_blue, radius = 8.5.dp.toPx(), center = Offset(cx, cy))
                     drawCircle(Color.White, radius = 2.8.dp.toPx(), center = Offset(cx, cy))
                 }
 
@@ -978,17 +978,17 @@ private fun InteractiveMaskOverlayCanvas(
             Box(
                 modifier = Modifier
                     .offset { IntOffset(px.roundToInt(), py.roundToInt()) }
-                    .shadow(8.dp, CircleShape, ambientColor = Color(0xFF0E7C7B), spotColor = Color(0xFF0E7C7B))
+                    .shadow(8.dp, CircleShape, ambientColor = spectrum_400_blue, spotColor = spectrum_400_blue)
                     .size(34.dp)
                     .clip(CircleShape)
                     .background(Color.White)
-                    .border(2.dp, Color(0xFF0E7C7B), CircleShape),
+                    .border(2.dp, spectrum_400_blue, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(activePinIconRes),
                     contentDescription = "Active Mask Pin",
-                    tint = Color(0xFF0E7C7B),
+                    tint = spectrum_400_blue,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -1528,7 +1528,7 @@ fun AuthenticFloatingMaskDock(
                         modifier = Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF0E7C7B)),
+                            .background(spectrum_400_blue),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1598,7 +1598,7 @@ fun AuthenticFloatingMaskDock(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF0E7C7B))
+                            .background(spectrum_400_blue)
                             .clickable { onAddNewMaskClick() },
                         contentAlignment = Alignment.Center
                     ) {

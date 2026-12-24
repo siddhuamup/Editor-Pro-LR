@@ -40,9 +40,9 @@ uniform float uGrainSize;         // 1.0 to 4.0
 uniform float uGrainRoughness;    // 0.0 to 1.0 (Tip 307)
 uniform float uTimeSeed;          // Seed for noise variability
 
-// ProPhoto luminance calculation
+// Standard ROMM / ProPhoto RGB luminance calculation (sum = 1.0)
 float getProPhotoLuma(vec3 c) {
-    return 0.25 * c.r + 0.50 * c.g + 0.25 * c.b;
+    return dot(c, vec3(0.28804, 0.71187, 0.00009));
 }
 
 // Pseudo-random high-quality 2D hash for film grain
@@ -102,7 +102,8 @@ void main() {
         // Restore luma detail & contrast
         denoisedLuma += (centerLuma - denoisedLuma) * uLuminanceDetail * 0.45;
         if (uLuminanceContrast > 0.001) {
-            float contrastCurve = (denoisedLuma - 0.5) * (1.0 + uLuminanceContrast * 0.35 * uLuminanceNoise) + 0.5;
+            // Pivot around Linear ProPhoto mid-gray (0.18) instead of gamma-encoded 0.5
+            float contrastCurve = (denoisedLuma - 0.18) * (1.0 + uLuminanceContrast * 0.35 * uLuminanceNoise) + 0.18;
             denoisedLuma = max(contrastCurve, 0.0);
         }
         vec3 denoisedChroma = chromaAccum / chromaWeightSum;

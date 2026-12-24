@@ -278,18 +278,18 @@ fun ActiveMaskCentroidPin(
                 x = (centroidFraction.x * 200 - 100).dp,
                 y = (centroidFraction.y * 200 - 100).dp
             )
-            .shadow(elevation = 8.dp, shape = CircleShape, ambientColor = Color(0xFF0E7C7B), spotColor = Color(0xFF0E7C7B))
+            .shadow(elevation = 8.dp, shape = CircleShape, ambientColor = spectrum_400_blue, spotColor = spectrum_400_blue)
             .size(34.dp)
             .clip(CircleShape)
             .background(Color.White)
-            .border(2.dp, Color(0xFF0E7C7B), CircleShape)
+            .border(2.dp, spectrum_400_blue, CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = "Active Mask Centroid",
-            tint = Color(0xFF0E7C7B),
+            tint = spectrum_400_blue,
             modifier = Modifier.size(18.dp)
         )
     }
@@ -390,7 +390,7 @@ fun FloatingMaskDock(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF0E7C7B)),
+                        .background(spectrum_400_blue),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -452,7 +452,7 @@ fun FloatingMaskDock(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF0E7C7B))
+                        .background(spectrum_400_blue)
                         .clickable { onAddNewMaskClick() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -513,7 +513,7 @@ fun FloatingMaskDock(
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(
                                     if (isSelected) 1.5.dp else 1.dp,
-                                    if (isSelected) Color(0xFF0E7C7B) else Color(0xFF383838)
+                                    if (isSelected) spectrum_400_blue else Color(0xFF383838)
                                 ),
                                 modifier = Modifier
                                     .width(76.dp)
@@ -688,7 +688,7 @@ fun FloatingMaskDock(
                                                     .padding(2.dp)
                                                     .size(10.dp)
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFF0E7C7B))
+                                                    .background(spectrum_400_blue)
                                             )
                                         }
                                     }
@@ -713,7 +713,7 @@ fun FloatingMaskDock(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF0E7C7B))
+                            .background(spectrum_400_blue)
                             .clickable { onAddNewMaskClick() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -798,11 +798,11 @@ fun SelectPeoplePersonPickerRow(
     ) {
         val isAllSelected = selectedPersonIndex == null
         Surface(
-            color = if (isAllSelected) Color(0xFF0E7C7B).copy(alpha = 0.22f) else Color(0xFF252529),
+            color = if (isAllSelected) spectrum_400_blue.copy(alpha = 0.22f) else Color(0xFF252529),
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(
                 width = if (isAllSelected) 1.5.dp else 1.dp,
-                color = if (isAllSelected) Color(0xFF1DB5A6) else Color(0xFF3A3A40)
+                color = if (isAllSelected) SpectrumBlue else Color(0xFF3A3A40)
             ),
             modifier = Modifier.clickable { onSelectPersonIndex(null) }
         ) {
@@ -821,7 +821,7 @@ fun SelectPeoplePersonPickerRow(
                     Icon(
                         painter = painterResource(R.drawable.ic_lr_mask_people),
                         contentDescription = "All People",
-                        tint = if (isAllSelected) Color(0xFF1DB5A6) else Color(0xFFD0D0D5),
+                        tint = if (isAllSelected) SpectrumBlue else Color(0xFFD0D0D5),
                         modifier = Modifier.size(if (compact) 18.dp else 22.dp)
                     )
                 }
@@ -854,11 +854,11 @@ fun SelectPeoplePersonPickerRow(
                 }.getOrNull()
             }
             Surface(
-                color = if (isPersonSelected) Color(0xFF0E7C7B).copy(alpha = 0.22f) else Color(0xFF252529),
+                color = if (isPersonSelected) spectrum_400_blue.copy(alpha = 0.22f) else Color(0xFF252529),
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(
                     width = if (isPersonSelected) 1.5.dp else 1.dp,
-                    color = if (isPersonSelected) Color(0xFF1DB5A6) else Color(0xFF3A3A40)
+                    color = if (isPersonSelected) SpectrumBlue else Color(0xFF3A3A40)
                 ),
                 modifier = Modifier.clickable { onSelectPersonIndex(person.index) }
             ) {
@@ -885,7 +885,7 @@ fun SelectPeoplePersonPickerRow(
                             Icon(
                                 painter = painterResource(R.drawable.ic_lr_mask_people),
                                 contentDescription = "Person ${person.index + 1}",
-                                tint = Color(0xFF1DB5A6),
+                                tint = SpectrumBlue,
                                 modifier = Modifier.size(if (compact) 18.dp else 22.dp)
                             )
                         }
@@ -1021,7 +1021,7 @@ fun MaskingSlidersPanel(
                         ) {
                             Text(
                                 text = "SELECT PEOPLE",
-                                color = Color(0xFF1DB5A6),
+                                color = SpectrumBlue,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1059,11 +1059,11 @@ fun MaskingSlidersPanel(
                             SELECT_PEOPLE_PARTS.forEach { part ->
                                 val isPartSelected = primarySub.personPart == part
                                 Surface(
-                                    color = if (isPartSelected) Color(0xFF0E7C7B) else Color(0xFF252529),
+                                    color = if (isPartSelected) spectrum_400_blue else Color(0xFF252529),
                                     shape = RoundedCornerShape(14.dp),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isPartSelected) Color(0xFF1DB5A6) else Color(0xFF3A3A40)
+                                        if (isPartSelected) SpectrumBlue else Color(0xFF3A3A40)
                                     ),
                                     modifier = Modifier.clickable {
                                         val updatedSub = primarySub.copy(personPart = part)
@@ -1098,7 +1098,7 @@ fun MaskingSlidersPanel(
                         ) {
                             Text(
                                 text = "OBJECTS",
-                                color = Color(0xFF1DB5A6),
+                                color = SpectrumBlue,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1136,7 +1136,7 @@ fun MaskingSlidersPanel(
                             if (primarySub.boxRect != null) {
                                 Text(
                                     text = "Clear Box",
-                                    color = Color(0xFF1DB5A6),
+                                    color = SpectrumBlue,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier
@@ -1166,7 +1166,7 @@ fun MaskingSlidersPanel(
                         ) {
                             Text(
                                 text = "DEPTH RANGE",
-                                color = Color(0xFF1DB5A6),
+                                color = SpectrumBlue,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1259,7 +1259,7 @@ fun MaskingSlidersPanel(
                         ) {
                             Text(
                                 text = "LUMINANCE RANGE",
-                                color = Color(0xFF1DB5A6),
+                                color = SpectrumBlue,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1350,7 +1350,7 @@ fun MaskingSlidersPanel(
                         ) {
                             Text(
                                 text = "COLOR RANGE",
-                                color = Color(0xFF1DB5A6),
+                                color = SpectrumBlue,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1533,7 +1533,7 @@ fun MaskingSlidersPanel(
                 val isCatSelected = cat == currentCategory
                 Text(
                     text = cat.title.uppercase(),
-                    color = if (isCatSelected) Color(0xFF1DB5A6) else Color(0xFF8E8E8E),
+                    color = if (isCatSelected) SpectrumBlue else Color(0xFF8E8E8E),
                     fontSize = 11.sp,
                     fontWeight = if (isCatSelected) FontWeight.Bold else FontWeight.Medium,
                     modifier = Modifier

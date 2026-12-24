@@ -55,6 +55,7 @@ import com.cleanlr.model.GridOverlayType
 import com.cleanlr.model.InfoOverlayMode
 import com.cleanlr.model.ToneCurves
 import com.cleanlr.ui.theme.SpectrumBlue
+import com.cleanlr.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.microedition.khronos.egl.EGLConfig
@@ -1475,7 +1476,7 @@ fun LoupeCanvas(
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Surface(
-                    color = Color(0xFF0E7C7B),
+                    color = spectrum_400_blue,
                     shape = RoundedCornerShape(12.dp),
                     shadowElevation = 8.dp,
                     modifier = Modifier
@@ -1651,7 +1652,7 @@ private fun CropOverlayBrackets(
             if (isExpandEnabled) {
                 val dashEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
                 drawRect(
-                    color = Color(0xFF1DB5A6).copy(alpha = 0.65f),
+                    color = SpectrumBlue.copy(alpha = 0.65f),
                     topLeft = Offset(disp.left, disp.top),
                     size = Size(disp.width, disp.height),
                     style = Stroke(width = 1.dp.toPx(), pathEffect = dashEffect)
@@ -1660,7 +1661,7 @@ private fun CropOverlayBrackets(
 
             // Thin outer crop boundary line
             drawRect(
-                if (isExpandEnabled) Color(0xFF1DB5A6).copy(alpha = 0.9f) else Color.White.copy(alpha = 0.55f),
+                if (isExpandEnabled) SpectrumBlue.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.55f),
                 Offset(cropLeft, cropTop),
                 Size(cropW, cropH),
                 style = Stroke(1.dp.toPx())
@@ -1714,7 +1715,7 @@ private fun CropOverlayBrackets(
             Surface(
                 color = Color(0xE61A1A1D),
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, if (expandRegion.hasExpansion) Color(0xFF1DB5A6) else Color(0xFF48484D)),
+                border = BorderStroke(1.dp, if (expandRegion.hasExpansion) SpectrumBlue else Color(0xFF48484D)),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp)
@@ -1741,7 +1742,7 @@ private fun CropOverlayBrackets(
                     )
                     if (expandRegion.hasExpansion) {
                         Surface(
-                            color = Color(0xFF1DB5A6),
+                            color = SpectrumBlue,
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
@@ -1872,14 +1873,14 @@ private fun GuidedUprightOverlay(
 
                 // Shadow under line for contrast
                 drawLine(Color.Black.copy(alpha = 0.65f), p1, p2, strokeWidth = 4.dp.toPx())
-                drawLine(if (isLineActive) Color(0xFF1DB5A6) else Color.White, p1, p2, strokeWidth = 2.dp.toPx())
+                drawLine(if (isLineActive) SpectrumBlue else Color.White, p1, p2, strokeWidth = 2.dp.toPx())
 
                 // Circular endpoint handles with crosshairs
                 listOf(p1 to 1, p2 to 2).forEach { (pt, epIdx) ->
                     val isEpActive = draggingEndpoint == (line.id to epIdx)
                     val radius = if (isEpActive) 13.dp.toPx() else 10.dp.toPx()
                     drawCircle(Color.Black.copy(alpha = 0.55f), radius = radius + 2.dp.toPx(), center = pt)
-                    drawCircle(if (isEpActive) Color(0xFF1DB5A6) else Color.White, radius = radius, center = pt, style = Stroke(2.dp.toPx()))
+                    drawCircle(if (isEpActive) SpectrumBlue else Color.White, radius = radius, center = pt, style = Stroke(2.dp.toPx()))
                     drawCircle(Color.White, radius = 3.dp.toPx(), center = pt)
                 }
             }
@@ -2017,7 +2018,7 @@ private fun RemoveBrushCanvasOverlay(
         val strokeBaseColor = when (removeToolMode) {
             com.cleanlr.engine.RemoveToolMode.REMOVE -> Color(0xFFF5F5FA)
             com.cleanlr.engine.RemoveToolMode.HEAL -> Color(0xFFFF3868)
-            com.cleanlr.engine.RemoveToolMode.CLONE -> Color(0xFF1DB5A6)
+            com.cleanlr.engine.RemoveToolMode.CLONE -> SpectrumBlue
         }
         Canvas(
             modifier = Modifier
@@ -2098,7 +2099,7 @@ private fun RemoveBrushCanvasOverlay(
                 isCropActive = false
             )
             val minDispDim = min(disp.width, disp.height).coerceAtLeast(1f)
-            val maskOutline = if (isRefineEraseMode) Color(0xFF1DB5A6) else Color(0xE6FFFFFF)
+            val maskOutline = if (isRefineEraseMode) SpectrumBlue else Color(0xE6FFFFFF)
 
             if (removeToolMode != com.cleanlr.engine.RemoveToolMode.REMOVE && healCloneSourceNorm != null && points.isNotEmpty()) {
                 val avgX = points.map { it.x }.average().toFloat()
@@ -2129,7 +2130,7 @@ private fun RemoveBrushCanvasOverlay(
                     style = Stroke(1.8.dp.toPx())
                 )
                 drawCircle(
-                    color = Color(0xFF0E7C7B),
+                    color = spectrum_400_blue,
                     radius = 4.dp.toPx(),
                     center = sourceCenter
                 )

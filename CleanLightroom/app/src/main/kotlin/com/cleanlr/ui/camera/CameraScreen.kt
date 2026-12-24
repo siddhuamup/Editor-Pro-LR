@@ -1095,7 +1095,7 @@ fun CameraScreen(
 
             captureStatusText?.let { statusMsg ->
                 Surface(
-                    color = Color(0xCC1473E6),
+                    color = spectrum_400_blue.copy(alpha = 0.80f),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -1146,9 +1146,9 @@ fun CameraScreen(
             }
 
             Surface(
-                color = if (isDngFormat && sensorSupportsRaw) SpectrumBlue else Color(0xFF262628),
+                color = if (isDngFormat && sensorSupportsRaw) SpectrumBlue else SpectrumElevated,
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, if (isDngFormat && sensorSupportsRaw) SpectrumBlue else Color(0xFF404040)),
+                border = BorderStroke(1.dp, if (isDngFormat && sensorSupportsRaw) SpectrumBlue else SpectrumBorder),
                 modifier = Modifier.clickable {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     if (sensorSupportsRaw) {
@@ -1208,9 +1208,9 @@ fun CameraScreen(
             }
 
             Surface(
-                color = if (aspectRatio != CameraAspectRatio.RATIO_4_3) SpectrumBlue else Color(0xFF262628),
+                color = if (aspectRatio != CameraAspectRatio.RATIO_4_3) SpectrumBlue else SpectrumElevated,
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, if (aspectRatio != CameraAspectRatio.RATIO_4_3) SpectrumBlue else Color(0xFF404040)),
+                border = BorderStroke(1.dp, if (aspectRatio != CameraAspectRatio.RATIO_4_3) SpectrumBlue else SpectrumBorder),
                 modifier = Modifier.clickable {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     aspectRatio = when (aspectRatio) {
@@ -1230,9 +1230,9 @@ fun CameraScreen(
             }
 
             Surface(
-                color = if (capturePreset != CameraCapturePreset.STD) SpectrumBlue else Color(0xFF262628),
+                color = if (capturePreset != CameraCapturePreset.STD) SpectrumBlue else SpectrumElevated,
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, if (capturePreset != CameraCapturePreset.STD) SpectrumBlue else Color(0xFF404040)),
+                border = BorderStroke(1.dp, if (capturePreset != CameraCapturePreset.STD) SpectrumBlue else SpectrumBorder),
                 modifier = Modifier.clickable {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     capturePreset = when (capturePreset) {
@@ -1323,11 +1323,11 @@ fun CameraScreen(
                         val isSel = profile == selectedFilmProfile
                         val cm = remember(profile) { filmProfileColorMatrix(profile) }
                         Surface(
-                            color = if (isSel) Color(0xFF172C46) else Color(0xFF202024),
+                            color = if (isSel) SpectrumBlue.copy(alpha = 0.22f) else SpectrumElevated,
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(
                                 width = if (isSel) 1.5.dp else 0.8.dp,
-                                color = if (isSel) SpectrumBlue else Color(0xFF3A3A40)
+                                color = if (isSel) SpectrumBlue else SpectrumBorder
                             ),
                             modifier = Modifier.clickable {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1375,9 +1375,9 @@ fun CameraScreen(
             // PRO MODE INTERACTIVE WHEEL RULERS & SLIDERS (Appears above pro buttons when selected)
             if (shootMode == CameraShootMode.PRO && activeProTarget != CameraProTarget.NONE) {
                 Surface(
-                    color = Color(0xFF1E1E22),
+                    color = SpectrumSurface,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(0.5.dp, Color(0xFF383838)),
+                    border = BorderStroke(0.5.dp, SpectrumBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -2109,7 +2109,7 @@ private fun CameraSettingsModalDialog(
                     listOf("LR_CAP_YYYYMMDD", "IMG_YYYYMMDD", "Custom Prefix").forEach { tpl ->
                         val isSel = fileNamingTemplate == tpl
                         Surface(
-                            color = if (isSel) Color(0xFF172C46) else Color(0xFF26262C),
+                            color = if (isSel) SpectrumAccentContainer else Color(0xFF26262C),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, if (isSel) SpectrumBlue else SpectrumBorder),
                             modifier = Modifier

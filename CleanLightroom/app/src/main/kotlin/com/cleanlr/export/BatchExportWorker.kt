@@ -70,27 +70,22 @@ class BatchExportWorker(
                 try {
                     // Update notification
                     val notification = createForegroundInfo(progress.statusText, progress.overallProgressPercent)
-                    // Note: setForeground can only be called from worker
-                    kotlinx.coroutines.runBlocking {
-                        runCatching { setForeground(notification) }
-                    }
+                    runCatching { setForeground(notification) }
                 } catch (ignored: Exception) {
                 }
 
                 // Update WorkManager progress data
-                kotlinx.coroutines.runBlocking {
-                    runCatching {
-                        setProgress(
-                            workDataOf(
-                                "batchId" to progress.batchId,
-                                "statusText" to progress.statusText,
-                                "overallProgress" to progress.overallProgressPercent,
-                                "currentItemIndex" to progress.currentItemIndex,
-                                "totalCount" to progress.totalCount,
-                                "isCancelled" to progress.isCancelled
-                            )
+                runCatching {
+                    setProgress(
+                        workDataOf(
+                            "batchId" to progress.batchId,
+                            "statusText" to progress.statusText,
+                            "overallProgress" to progress.overallProgressPercent,
+                            "currentItemIndex" to progress.currentItemIndex,
+                            "totalCount" to progress.totalCount,
+                            "isCancelled" to progress.isCancelled
                         )
-                    }
+                    )
                 }
             }
         )

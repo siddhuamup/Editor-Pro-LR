@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer precision aperture ring -->
+    <path
+        android:pathData="M54,26 A28,28 0 1,1 53.99,26 Z"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FF1DB5A6"
+        android:fillColor="#00000000" />
+    <!-- 6-blade geometric shutter iris accents -->
+    <path
+        android:pathData="M54,26 L67,44 M78,40 L63,58 M78,68 L54,68 M54,82 L41,64 M30,68 L45,50 M30,40 L54,40"
+        android:strokeWidth="2.4"
+        android:strokeColor="#FF2680EB"
+        android:strokeLineCap="round" />
+    <!-- Inner lens core -->
+    <path
+        android:pathData="M54,43 A11,11 0 1,1 53.99,43 Z"
+        android:fillColor="#FF101820"
+        android:strokeWidth="2.6"
+        android:strokeColor="#FFFFFFFF" />
+    <!-- Specular glint -->
+    <path
+        android:pathData="M57.5,48.5 A2.5,2.5 0 1,1 57.49,48.5 Z"
+        android:fillColor="#FF1DB5A6" />
+</vector>

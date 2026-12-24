@@ -17,9 +17,17 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 @Serializable
 data class CloudSessionState(
@@ -38,14 +46,68 @@ data class CloudSessionState(
  */
 class CloudSyncClient(private val context: Context) {
 
+    companion object {
+        private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+        private const val TOKEN_KEY_ALIAS = "cleanlr_cloud_jwt_aes_key"
+        private const val ENC_PREFIX = "enc_v1:"
+    }
+
     private val prefs by lazy {
         context.getSharedPreferences("cleanlr_cloud_session", Context.MODE_PRIVATE)
     }
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+    private fun getOrCreateTokenKey(): SecretKey? = runCatching {
+        val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        (ks.getKey(TOKEN_KEY_ALIAS, null) as? SecretKey) ?: run {
+            val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+            kg.init(
+                KeyGenParameterSpec.Builder(
+                    TOKEN_KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+            )
+            kg.generateKey()
+        }
+    }.getOrNull()
+
+    private fun encryptToken(plain: String): String {
+        if (plain.isEmpty()) return ""
+        return runCatching {
+            val key = getOrCreateTokenKey() ?: return plain
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val iv = cipher.iv
+            val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+            val combined = ByteArray(iv.size + ct.size)
+            System.arraycopy(iv, 0, combined, 0, iv.size)
+            System.arraycopy(ct, 0, combined, iv.size, ct.size)
+            ENC_PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP)
+        }.getOrDefault(plain)
+    }
+
+    private fun decryptToken(stored: String): String {
+        if (stored.isEmpty()) return ""
+        if (!stored.startsWith(ENC_PREFIX)) return stored
+        return runCatching {
+            val key = getOrCreateTokenKey() ?: return ""
+            val raw = Base64.decode(stored.removePrefix(ENC_PREFIX), Base64.NO_WRAP)
+            if (raw.size <= 12) return ""
+            val iv = raw.copyOfRange(0, 12)
+            val ct = raw.copyOfRange(12, raw.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ct), Charsets.UTF_8)
+        }.getOrDefault("")
+    }
+
     fun loadSession(): CloudSessionState = CloudSessionState(
         serverBaseUrl = prefs.getString("server_url", "http://10.0.2.2:8000").orEmpty().ifBlank { "http://10.0.2.2:8000" },
-        accessToken = prefs.getString("access_token", "").orEmpty(),
+        accessToken = decryptToken(prefs.getString("access_token", "").orEmpty()),
         email = prefs.getString("email", "").orEmpty(),
         planTier = prefs.getString("plan_tier", "free").orEmpty(),
         aiCredits = prefs.getInt("ai_credits", 25)
@@ -54,7 +116,7 @@ class CloudSyncClient(private val context: Context) {
     fun saveSession(state: CloudSessionState) {
         prefs.edit()
             .putString("server_url", state.serverBaseUrl.trimEnd('/'))
-            .putString("access_token", state.accessToken)
+            .putString("access_token", encryptToken(state.accessToken))
             .putString("email", state.email)
             .putString("plan_tier", state.planTier)
             .putInt("ai_credits", state.aiCredits)
@@ -62,7 +124,36 @@ class CloudSyncClient(private val context: Context) {
     }
 
     fun signOut() {
-        prefs.edit().remove("access_token").remove("email").apply()
+        prefs.edit().remove("access_token").remove("email").remove("last_sync_rev").apply()
+    }
+
+    fun getLastSyncRevision(): Int = prefs.getInt("last_sync_rev", 0)
+
+    private fun setLastSyncRevision(rev: Int) {
+        prefs.edit().putInt("last_sync_rev", rev.coerceAtLeast(0)).apply()
+    }
+
+    /**
+     * Refreshes the JWT access token via `POST /v1/auth/refresh` and updates Keystore-encrypted session.
+     */
+    suspend fun refreshSession(): Result<CloudSessionState> = withContext(Dispatchers.IO) {
+        val session = loadSession()
+        if (!session.isSignedIn) return@withContext Result.failure(IllegalStateException("Not signed in"))
+        runCatching {
+            val (code, respText) = request("POST", "${session.serverBaseUrl}/v1/auth/refresh", "{}", session.accessToken)
+            if (code !in 200..299) throw IllegalStateException("Token refresh failed HTTP $code: $respText")
+            val obj = json.parseToJsonElement(respText).jsonObject
+            val token = obj["access_token"]?.jsonPrimitive?.content.orEmpty()
+            val userObj = obj["user"]?.jsonObject
+            val updated = session.copy(
+                accessToken = token.ifBlank { session.accessToken },
+                email = userObj?.get("email")?.jsonPrimitive?.content ?: session.email,
+                planTier = userObj?.get("plan_tier")?.jsonPrimitive?.content ?: session.planTier,
+                aiCredits = userObj?.get("ai_credits")?.jsonPrimitive?.content?.toIntOrNull() ?: session.aiCredits
+            )
+            saveSession(updated)
+            updated
+        }
     }
 
     suspend fun login(baseUrl: String, email: String, password: String): Result<CloudSessionState> =
@@ -111,10 +202,11 @@ class CloudSyncClient(private val context: Context) {
      * Flushes all queued [SyncOutboxRecord] rows to `/v1/sync/push` and marks applied ops completed.
      */
     suspend fun pushPendingOutbox(store: LocalDocumentStore): Result<Int> = withContext(Dispatchers.IO) {
-        val session = loadSession()
+        var session = loadSession()
         if (!session.isSignedIn) return@withContext Result.failure(IllegalStateException("Not signed in"))
         val ops = store.getPendingSyncOperations(limit = 50)
         if (ops.isEmpty()) return@withContext Result.success(0)
+        val baseRev = getLastSyncRevision()
 
         runCatching {
             val opsJson = ops.joinToString(",") { op ->
@@ -133,15 +225,81 @@ class CloudSyncClient(private val context: Context) {
                     put("entity_type", op.entityType)
                     put("entity_id", op.entityId)
                     put("operation", op.operation)
-                    put("base_rev", 0)
+                    put("base_rev", baseRev)
                     put("payload", payloadObj)
                 }.toString()
             }
-            val (code, respText) = request("POST", "${session.serverBaseUrl}/v1/sync/push", """{"ops":[$opsJson]}""", session.accessToken)
+            val body = """{"ops":[$opsJson]}"""
+            var (code, respText) = request("POST", "${session.serverBaseUrl}/v1/sync/push", body, session.accessToken)
+            if (code == 401) {
+                session = refreshSession().getOrThrow()
+                val retry = request("POST", "${session.serverBaseUrl}/v1/sync/push", body, session.accessToken)
+                code = retry.first
+                respText = retry.second
+            }
             if (code !in 200..299) throw IllegalStateException("Sync push failed HTTP $code: $respText")
             val appliedIds = ops.map { it.opId }
             store.markSyncOperationsCompleted(appliedIds)
             appliedIds.size
+        }
+    }
+
+    /**
+     * Pulls remote delta revisions from `GET /v1/sync/pull?since_rev=...`, applies updated recipes
+     * and asset ratings/flags into [LocalDocumentStore], and advances `last_sync_rev`.
+     */
+    suspend fun pullDelta(store: LocalDocumentStore): Result<Int> = withContext(Dispatchers.IO) {
+        var session = loadSession()
+        if (!session.isSignedIn) return@withContext Result.failure(IllegalStateException("Not signed in"))
+        val sinceRev = getLastSyncRevision()
+        runCatching {
+            val url = "${session.serverBaseUrl}/v1/sync/pull?since_rev=$sinceRev"
+            var (code, respText) = request("GET", url, null, session.accessToken)
+            if (code == 401) {
+                session = refreshSession().getOrThrow()
+                val retry = request("GET", url, null, session.accessToken)
+                code = retry.first
+                respText = retry.second
+            }
+            if (code !in 200..299) throw IllegalStateException("Sync pull failed HTTP $code: $respText")
+            val root = json.parseToJsonElement(respText).jsonObject
+            var appliedCount = 0
+
+            root["recipes"]?.jsonArray?.forEach { el ->
+                val o = el as? JsonObject ?: return@forEach
+                val assetId = o["asset_id"]?.jsonPrimitive?.content.orEmpty()
+                val deletedAt = o["deleted_at"]?.jsonPrimitive?.content
+                if (assetId.isNotBlank()) {
+                    if (!deletedAt.isNullOrBlank() && deletedAt != "null") {
+                        store.deleteRecipe(assetId)
+                        appliedCount++
+                    } else {
+                        val recipeObj = o["recipe"]
+                        if (recipeObj != null) {
+                            runCatching {
+                                val parsed = json.decodeFromString<com.cleanlr.model.EditRecipe>(recipeObj.toString())
+                                store.saveRecipeDirect(assetId, parsed)
+                                appliedCount++
+                            }
+                        }
+                    }
+                }
+            }
+
+            root["assets"]?.jsonArray?.forEach { el ->
+                val o = el as? JsonObject ?: return@forEach
+                val assetId = o["id"]?.jsonPrimitive?.content.orEmpty()
+                if (assetId.isNotBlank()) {
+                    val rating = o["rating"]?.jsonPrimitive?.intOrNull ?: 0
+                    val flag = o["flag"]?.jsonPrimitive?.content ?: "UNFLAGGED"
+                    store.saveAssetMeta(assetId, rating, flag)
+                    appliedCount++
+                }
+            }
+
+            val nextRev = root["next_rev"]?.jsonPrimitive?.intOrNull ?: sinceRev
+            if (nextRev > sinceRev) setLastSyncRevision(nextRev)
+            appliedCount
         }
     }
 

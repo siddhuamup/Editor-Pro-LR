@@ -772,7 +772,7 @@ fun LightroomLibraryScreen(
                                     unfocusedContainerColor = Color.Transparent,
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
-                                    focusedIndicatorColor = Color(0xFF1DB5A6),
+                                    focusedIndicatorColor = SpectrumBlue,
                                     unfocusedIndicatorColor = Color.DarkGray
                                 )
                             )
@@ -853,19 +853,26 @@ fun LightroomLibraryScreen(
                                         HorizontalDivider()
                                     }
                                     folders.forEach { folder ->
+                                        val folderAlbums = albums.filter { it.folderId == folder.id }
                                         DropdownMenuItem(
+                                            enabled = folderAlbums.isNotEmpty(),
                                             leadingIcon = {
                                                 Icon(
                                                     painter = painterResource(R.drawable.ic_lr_folder),
                                                     contentDescription = null,
-                                                    tint = Color(0xFFB0B0B8),
+                                                    tint = SpectrumTextSecondary,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             },
-                                            text = { Text(folder.name, fontWeight = FontWeight.SemiBold, color = Color(0xFFCCCCCC)) },
-                                            onClick = { }
+                                            text = { Text(folder.name, fontWeight = FontWeight.SemiBold, color = SpectrumTextPrimary) },
+                                            onClick = {
+                                                folderAlbums.firstOrNull()?.let { firstAlbum ->
+                                                    selectedAlbumId = firstAlbum.id
+                                                    showCollectionMenu = false
+                                                }
+                                            }
                                         )
-                                        albums.filter { it.folderId == folder.id }.forEach { album ->
+                                        folderAlbums.forEach { album ->
                                             DropdownMenuItem(
                                                 text = {
                                                     Text(
@@ -1040,7 +1047,7 @@ fun LightroomLibraryScreen(
 
                     libraryStatusBanner?.let { banner ->
                         Surface(
-                            color = Color(0xFF172C46),
+                            color = SpectrumAccentContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -1104,7 +1111,7 @@ fun LightroomLibraryScreen(
                                         }
                                     }
                                     Surface(
-                                        color = if (selected) Color(0xFF172D4B) else Color(0xFF222228),
+                                        color = if (selected) SpectrumAccentContainer else Color(0xFF222228),
                                         shape = RoundedCornerShape(14.dp),
                                         border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) SpectrumBlue else Color(0xFF34343C)),
                                         modifier = Modifier.clickable {
@@ -1195,7 +1202,7 @@ fun LightroomLibraryScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFF162436))
+                                .background(SpectrumAccentContainer)
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1554,11 +1561,11 @@ fun LightroomLibraryScreen(
                     }
                 }
 
-                HorizontalDivider(color = Color(0xFF333333), modifier = Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(color = SpectrumBorder, modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
                     text = "VIEW OPTIONS",
-                    color = Color(0xFF888888),
+                    color = SpectrumTextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
@@ -1636,7 +1643,7 @@ fun LightroomLibraryScreen(
                     Text("Slideshow", color = Color.White, fontSize = 15.sp)
                 }
 
-                HorizontalDivider(color = Color(0xFF333333), modifier = Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(color = SpectrumBorder, modifier = Modifier.padding(vertical = 4.dp))
 
                 Row(
                     modifier = Modifier

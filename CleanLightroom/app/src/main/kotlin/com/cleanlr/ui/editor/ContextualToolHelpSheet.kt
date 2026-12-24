@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cleanlr.R
+import com.cleanlr.ui.components.SpectrumSheetDragHandle
+import com.cleanlr.ui.theme.*
 
 data class ContextualHelpTopic(
     val id: String,
@@ -133,14 +135,15 @@ fun ContextualToolHelpSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF1A1A1D),
-        contentColor = Color.White,
-        dragHandle = null
+        containerColor = SpectrumSurface,
+        contentColor = SpectrumTextPrimary,
+        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+        dragHandle = { SpectrumSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
@@ -148,9 +151,9 @@ fun ContextualToolHelpSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Contextual Tool Guide", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("Contextual Tool Guide", color = SpectrumTextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                    Icon(painter = painterResource(R.drawable.ic_lr_close), contentDescription = "Close", tint = Color(0xFFB4B4B8), modifier = Modifier.size(16.dp))
+                    Icon(painter = painterResource(R.drawable.ic_lr_close), contentDescription = "Close", tint = SpectrumTextSecondary, modifier = Modifier.size(16.dp))
                 }
             }
 
@@ -161,14 +164,14 @@ fun ContextualToolHelpSheet(
                 items(DEFAULT_HELP_TOPICS) { topic ->
                     val isSel = topic.id == selectedTopic.id
                     Surface(
-                        color = if (isSel) Color(0xFF0E7C7B) else Color(0xFF28282C),
+                        color = if (isSel) spectrum_400_blue else SpectrumElevated,
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, if (isSel) Color(0xFF1DB5A6) else Color(0xFF3E3E44)),
+                        border = BorderStroke(1.dp, if (isSel) SpectrumBlue else SpectrumBorder),
                         modifier = Modifier.clickable { selectedTopic = topic }
                     ) {
                         Text(
                             text = topic.title,
-                            color = Color.White,
+                            color = SpectrumTextPrimary,
                             fontSize = 12.sp,
                             fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
@@ -177,37 +180,35 @@ fun ContextualToolHelpSheet(
                 }
             }
 
-            // Animated visual preview box
+            // Animated visual preview box matching main darkroom surface tokens
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(124.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF202530), Color(0xFF14171E))
-                        )
-                    ),
+                    .height(116.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SpectrumElevated),
                 contentAlignment = Alignment.Center
             ) {
+                val accentActive = SpectrumBlue
+                val accentPrimary = spectrum_400_blue
                 Canvas(modifier = Modifier.matchParentSize()) {
                     val c = Offset(size.width * 0.5f, size.height * 0.5f)
                     drawCircle(
-                        color = Color(0xFF1DB5A6).copy(alpha = 0.25f + 0.35f * pulse),
-                        radius = 36.dp.toPx() * (0.85f + 0.2f * pulse),
+                        color = accentActive.copy(alpha = 0.25f + 0.35f * pulse),
+                        radius = 34.dp.toPx() * (0.85f + 0.2f * pulse),
                         center = c,
                         style = Stroke(width = 2.dp.toPx())
                     )
                     drawCircle(
-                        color = Color(0xFF0E7C7B).copy(alpha = 0.35f),
-                        radius = 20.dp.toPx(),
+                        color = accentPrimary.copy(alpha = 0.35f),
+                        radius = 18.dp.toPx(),
                         center = c
                     )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(selectedTopic.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text(selectedTopic.title, color = SpectrumTextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
-                    Text(selectedTopic.subtitle, color = Color(0xFFA8B4C4), fontSize = 12.sp)
+                    Text(selectedTopic.subtitle, color = SpectrumTextSecondary, fontSize = 12.sp)
                 }
             }
 
@@ -219,10 +220,10 @@ fun ContextualToolHelpSheet(
                                 .padding(top = 6.dp)
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF1DB5A6))
+                                .background(SpectrumBlue)
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text(step, color = Color(0xFFE0E0E4), fontSize = 13.sp, lineHeight = 18.sp)
+                        Text(step, color = SpectrumTextPrimary.copy(alpha = 0.88f), fontSize = 13.sp, lineHeight = 18.sp)
                     }
                 }
             }

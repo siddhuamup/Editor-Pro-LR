@@ -12,6 +12,9 @@ import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
 import android.util.Size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -216,7 +219,7 @@ fun LibraryDrawerDetailDialog(
                                     Surface(
                                         color = if (isSel) spectrum_400_blue.copy(alpha = 0.24f) else Color(0xFF232327),
                                         shape = RoundedCornerShape(8.dp),
-                                        border = BorderStroke(if (isSel) 1.5.dp else 1.dp, if (isSel) SpectrumBlue else Color(0xFF3E3E44)),
+                                        border = BorderStroke(if (isSel) 1.5.dp else 1.dp, if (isSel) SpectrumBlue else SpectrumBorder),
                                         modifier = Modifier
                                             .weight(1f)
                                             .clickable { selectedPlan = id }
@@ -299,6 +302,252 @@ fun LibraryDrawerDetailDialog(
                                 modifier = Modifier.weight(0.55f)
                             )
                         }
+
+                        // Optional Google Drive Personal Sync (User Choice + Dedicated Storage Cap + OAuth Consent)
+                        val driveClient = remember { com.cleanlr.storage.GoogleDriveSyncClient(context) }
+                        var driveCfg by remember { mutableStateOf(driveClient.loadConfig()) }
+                        var driveAuthBusy by remember { mutableStateOf(false) }
+                        val driveScope = rememberCoroutineScope()
+
+                        val driveConsentLauncher = rememberLauncherForActivityResult(
+                            contract = ActivityResultContracts.StartIntentSenderForResult()
+                        ) { activityResult ->
+                            driveScope.launch {
+                                driveAuthBusy = true
+                                when (val auth = com.cleanlr.storage.GoogleDriveAuthHelper.handleConsentResult(
+                                    context = context,
+                                    resultCode = activityResult.resultCode,
+                                    data = activityResult.data
+                                )) {
+                                    is com.cleanlr.storage.GoogleDriveAuthHelper.DriveAuthState.Authorized -> {
+                                        val enabledCfg = driveClient.loadConfig().copy(
+                                            syncEnabled = true,
+                                            accountEmail = auth.accountEmail,
+                                            lastStatus = "Connected: ${auth.accountEmail}"
+                                        )
+                                        driveClient.saveConfig(enabledCfg)
+                                        driveCfg = enabledCfg
+                                        com.cleanlr.storage.DriveSyncWorker.scheduleOrCancel(context, enabledCfg)
+                                        statusNote = "Google Drive connected (${auth.accountEmail})"
+                                        val syncRes = driveClient.syncRecipesDelta(store)
+                                        driveCfg = driveClient.loadConfig()
+                                        if (syncRes is com.cleanlr.storage.DriveSyncOutcome.Success) {
+                                            statusNote = "Connected & synced (↑${syncRes.pushedCount} ↓${syncRes.pulledCount})"
+                                        }
+                                    }
+                                    is com.cleanlr.storage.GoogleDriveAuthHelper.DriveAuthState.Failed -> {
+                                        driveCfg = driveClient.loadConfig()
+                                        statusNote = auth.message
+                                    }
+                                    is com.cleanlr.storage.GoogleDriveAuthHelper.DriveAuthState.NeedsConsent -> {
+                                        statusNote = "Additional Google consent required."
+                                    }
+                                }
+                                driveAuthBusy = false
+                            }
+                        }
+
+                        fun launchGoogleDriveConnect() {
+                            driveScope.launch {
+                                driveAuthBusy = true
+                                when (val auth = com.cleanlr.storage.GoogleDriveAuthHelper.requestAuthorization(context)) {
+                                    is com.cleanlr.storage.GoogleDriveAuthHelper.DriveAuthState.NeedsConsent -> {
+                                        driveAuthBusy = false
+                                        driveConsentLauncher.launch(
+                                            IntentSenderRequest.Builder(auth.intentSender).build()
+                                        )
+                                    }
+                                    is com.cleanlr.storage.GoogleDriveAuthHelper.DriveAuthState.Authorized -> {
+                                        val enabledCfg = driveClient.loadConfig().copy(
+                                            syncEnabled = true,
+                                            accountEmail = auth.accountEmail,
+                                            lastStatus = "Connected: ${auth.accountEmail}"
+                                        )
+                                        driveClient.saveConfig(enabledCfg)
+                                        driveCfg = enabledCfg
+                                        com.cleanlr.storage.DriveSyncWorker.scheduleOrCancel(context, enabledCfg)
+                                        statusNote = "Google Drive connected (${auth.accountEmail})"
+                                        driveAuthBusy = false
+                                    }
+                                    is com.cleanlr.storage.GoogleDriveAuthHelper.DriveAuthState.Failed -> {
+                                        statusNote = auth.message
+                                        driveAuthBusy = false
+                                    }
+                                }
+                            }
+                        }
+
+                        Surface(
+                            color = SpectrumElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.8.dp, SpectrumBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Google Drive Backup (Optional)",
+                                    color = SpectrumTextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Uses only drive.file (StudioRAW_Photos) & drive.appdata (hidden JSON edits/presets).",
+                                    color = SpectrumTextSecondary,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp
+                                )
+                                PreferenceToggleRow("Enable Google Drive Sync", driveCfg.syncEnabled) { enabled ->
+                                    val updated = driveCfg.copy(syncEnabled = enabled)
+                                    driveCfg = updated
+                                    driveClient.saveConfig(updated)
+                                    com.cleanlr.storage.DriveSyncWorker.scheduleOrCancel(context, updated)
+                                    if (enabled && !updated.isConnected) {
+                                        launchGoogleDriveConnect()
+                                    } else {
+                                        statusNote = if (enabled) {
+                                            "Google Drive Sync enabled (Cap: ${updated.storageCap.label})"
+                                        } else {
+                                            "Google Drive Sync turned off (100% local offline)"
+                                        }
+                                    }
+                                }
+                                if (driveCfg.syncEnabled) {
+                                    Text(
+                                        text = if (driveCfg.isConnected) "Account: ${driveCfg.accountEmail}" else "Not signed in — tap Connect to authorize Google Drive",
+                                        color = if (driveCfg.isConnected) SpectrumBlue else SpectrumTextSecondary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (driveCfg.isConnected) FontWeight.Medium else FontWeight.Normal
+                                    )
+                                    Text(
+                                        text = "Dedicated Drive Storage Limit",
+                                        color = SpectrumTextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        com.cleanlr.storage.DriveStorageCap.entries.forEach { cap ->
+                                            val sel = driveCfg.storageCap == cap
+                                            Surface(
+                                                color = if (sel) SpectrumAccentContainer else SpectrumSurface,
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(
+                                                    width = if (sel) 1.2.dp else 0.8.dp,
+                                                    color = if (sel) SpectrumBlue else SpectrumBorder
+                                                ),
+                                                modifier = Modifier.clickable {
+                                                    val updated = driveCfg.copy(storageCap = cap)
+                                                    driveCfg = updated
+                                                    driveClient.saveConfig(updated)
+                                                    statusNote = "Dedicated Drive storage set to ${cap.label}"
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = cap.label,
+                                                    color = if (sel) SpectrumBlue else SpectrumTextPrimary,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    val usedLabel = driveClient.formatBytes(driveCfg.usedBytes)
+                                    val capLabel = driveCfg.storageCap.label
+                                    val barColor = if (driveCfg.usageFraction >= 0.9f) Color(0xFFFF6E6E) else SpectrumBlue
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("Dedicated Usage", color = SpectrumTextSecondary, fontSize = 11.sp)
+                                            Text("$usedLabel / $capLabel", color = SpectrumTextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = { driveCfg.usageFraction },
+                                            color = barColor,
+                                            trackColor = SpectrumBorder,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                        )
+                                    }
+                                    PreferenceToggleRow("Sync Original Photos (RAW/JPEG)", driveCfg.syncOriginalPhotos) { orig ->
+                                        val updated = driveCfg.copy(syncOriginalPhotos = orig)
+                                        driveCfg = updated
+                                        driveClient.saveConfig(updated)
+                                    }
+                                    PreferenceToggleRow("Wi-Fi Only for Photos & RAW", driveCfg.wifiOnlyForPhotos) { wifi ->
+                                        val updated = driveCfg.copy(wifiOnlyForPhotos = wifi)
+                                        driveCfg = updated
+                                        driveClient.saveConfig(updated)
+                                        com.cleanlr.storage.DriveSyncWorker.scheduleOrCancel(context, updated)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (!driveCfg.isConnected) {
+                                            Button(
+                                                onClick = { launchGoogleDriveConnect() },
+                                                enabled = !driveAuthBusy,
+                                                colors = ButtonDefaults.buttonColors(containerColor = spectrum_400_blue)
+                                            ) {
+                                                Text(if (driveAuthBusy) "Connecting..." else "Connect Google Drive", color = Color.White, fontSize = 11.5.sp)
+                                            }
+                                        } else {
+                                            Button(
+                                                onClick = {
+                                                    driveScope.launch {
+                                                        when (val out = driveClient.syncRecipesDelta(store)) {
+                                                            is com.cleanlr.storage.DriveSyncOutcome.Success -> {
+                                                                driveCfg = driveClient.loadConfig()
+                                                                statusNote = "Drive synced (↑${out.pushedCount} ↓${out.pulledCount})"
+                                                            }
+                                                            is com.cleanlr.storage.DriveSyncOutcome.DedicatedCapReached -> {
+                                                                driveCfg = driveClient.loadConfig()
+                                                                statusNote = "Dedicated ${out.cap.label} Drive cap reached — raise limit to continue"
+                                                            }
+                                                            is com.cleanlr.storage.DriveSyncOutcome.GoogleQuotaExceeded -> {
+                                                                driveCfg = driveClient.loadConfig()
+                                                                statusNote = "Google Drive storage full (storageQuotaExceeded)"
+                                                            }
+                                                            is com.cleanlr.storage.DriveSyncOutcome.AuthRequired -> {
+                                                                statusNote = out.reason
+                                                                launchGoogleDriveConnect()
+                                                            }
+                                                            is com.cleanlr.storage.DriveSyncOutcome.Failure -> {
+                                                                statusNote = "Drive sync error: ${out.message}"
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = spectrum_400_blue)
+                                            ) {
+                                                Text("Sync Now", color = Color.White, fontSize = 11.5.sp)
+                                            }
+                                            OutlinedButton(onClick = {
+                                                driveClient.disconnectAccount()
+                                                driveCfg = driveClient.loadConfig()
+                                                com.cleanlr.storage.DriveSyncWorker.scheduleOrCancel(context, driveCfg)
+                                                statusNote = "Google Drive disconnected"
+                                            }) {
+                                                Text("Disconnect", fontSize = 11.5.sp)
+                                            }
+                                        }
+                                    }
+                                    if (driveCfg.lastStatus.isNotBlank()) {
+                                        Text(driveCfg.lastStatus, color = SpectrumTextSecondary, fontSize = 10.5.sp)
+                                    }
+                                }
+                            }
+                        }
+
                         PreferenceToggleRow("Auto-Tone on Import", autoToneOnImport) {
                             autoToneOnImport = it
                             prefs.edit().putBoolean("auto_tone_import", it).apply()
@@ -569,9 +818,9 @@ fun CreateAlbumDialog(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
-                    color = if (selectedFolderId == null) Color(0xFF1DB5A6) else LrRecessedBg,
+                    color = if (selectedFolderId == null) SpectrumBlue else LrRecessedBg,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(0.8.dp, if (selectedFolderId == null) Color(0xFF1DB5A6) else LrDividerColor),
+                    border = BorderStroke(0.8.dp, if (selectedFolderId == null) SpectrumBlue else LrDividerColor),
                     modifier = Modifier.clickable { selectedFolderId = null }
                 ) {
                     Text("Top Level", color = Color.White, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
@@ -579,9 +828,9 @@ fun CreateAlbumDialog(
                 folders.forEach { folder ->
                     val sel = selectedFolderId == folder.id
                     Surface(
-                        color = if (sel) Color(0xFF1DB5A6) else LrRecessedBg,
+                        color = if (sel) SpectrumBlue else LrRecessedBg,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(0.8.dp, if (sel) Color(0xFF1DB5A6) else LrDividerColor),
+                        border = BorderStroke(0.8.dp, if (sel) SpectrumBlue else LrDividerColor),
                         modifier = Modifier.clickable { selectedFolderId = folder.id }
                     ) {
                         Text(folder.name, color = Color.White, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
@@ -2201,7 +2450,7 @@ fun OfflineLearnWorkspace(
                                 )
                             }
                             Surface(
-                                color = if (showOrig) Color(0xCC3A3A42) else Color(0xCC1473E6),
+                                color = if (showOrig) Color(0xCC3A3A42) else spectrum_400_blue.copy(alpha = 0.80f),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)

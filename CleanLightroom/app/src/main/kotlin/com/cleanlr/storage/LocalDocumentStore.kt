@@ -76,14 +76,20 @@ data class TrashEntry(
 class LocalDocumentStore(private val context: android.content.Context? = null) {
 
     companion object {
+        private const val TAG = "LocalDocumentStore"
         private const val PREF_ACTIVE_COPIES = "cleanlr_virtual_copy_bindings"
+
+        private fun logWarn(msg: String, e: Throwable) {
+            runCatching { android.util.Log.w(TAG, msg, e) }
+        }
 
         fun recipeKeyForUri(uriString: String): String {
             return try {
                 val md = MessageDigest.getInstance("MD5")
                 val bytes = md.digest(uriString.toByteArray())
                 "photo_" + bytes.joinToString("") { "%02x".format(it) }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logWarn("MD5 digest failed for recipe key", e)
                 "photo_" + uriString.hashCode().toUInt().toString(16)
             }
         }
@@ -124,7 +130,9 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
                     if (copyRecipeKey == null) remove(baseAssetKey)
                     else putString(baseAssetKey, copyRecipeKey)
                 }.apply()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                logWarn("Failed to persist active copy binding for $baseAssetKey", e)
+            }
         }
     }
 
@@ -159,10 +167,13 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
                     val dir = java.io.File(ctx.filesDir, "recipes")
                     if (!dir.exists()) dir.mkdirs()
                     java.io.File(dir, "$targetKey.json").writeText(serialized)
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    logWarn("Failed to write recipe file for $targetKey", e)
+                }
             }
             true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logWarn("Failed to serialize/save recipe for $targetKey", e)
             false
         }
     }
@@ -200,7 +211,9 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         context?.let { ctx ->
             try {
                 java.io.File(ctx.filesDir, "recipes/$assetId.json").delete()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                logWarn("Failed to delete recipe file for $assetId", e)
+            }
         }
         return (storage.remove(assetId) != null) || sqlDeleted
     }
@@ -382,7 +395,9 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
                 val dir = java.io.File(ctx.filesDir, "versions")
                 if (!dir.exists()) dir.mkdirs()
                 java.io.File(dir, "$assetId.json").writeText(json.encodeToString(versions))
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                logWarn("Failed to save versions for $assetId", e)
+            }
         }
     }
 
@@ -404,7 +419,9 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
                 java.io.File(dir, "$assetId.png").outputStream().use { out ->
                     bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                logWarn("Failed to save retouched bitmap for $assetId", e)
+            }
         }
     }
 
@@ -420,7 +437,9 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         context?.let { ctx ->
             try {
                 java.io.File(ctx.filesDir, "retouched/$assetId.png").delete()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                logWarn("Failed to delete retouched bitmap for $assetId", e)
+            }
         }
     }
 
@@ -431,7 +450,9 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
                 if (!dir.exists()) dir.mkdirs()
                 val wrapper = "$sourceKey|${json.encodeToString(recipe)}"
                 java.io.File(dir, "last_edited_previous.txt").writeText(wrapper)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                logWarn("Failed to save last edited recipe for $sourceKey", e)
+            }
         }
     }
 
@@ -768,7 +789,9 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
         context?.let { ctx ->
             try {
                 java.io.File(ctx.filesDir, "recipes").deleteRecursively()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                logWarn("Failed to clear recipes directory", e)
+            }
         }
     }
 }

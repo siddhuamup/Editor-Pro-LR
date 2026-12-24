@@ -454,12 +454,27 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     # ------------------------------------------------------------------
     # Presigned Media URLs
     # ------------------------------------------------------------------
+    def _sign_storage_token(method: str, bucket: str, norm_key: str, exp: int) -> str:
+        import hmac, hashlib
+        secret = (os.environ.get("CLEANLR_JWT_SECRET") or "dev_ephemeral_change_me_in_prod").encode("utf-8")
+        msg = f"{method}:{os.path.basename(bucket)}:{norm_key}:{exp}".encode("utf-8")
+        return hmac.new(secret, msg, hashlib.sha256).hexdigest()
+
+    def _verify_storage_request(method: str, bucket: str, norm_key: str, sig: str, exp: int) -> None:
+        import hmac
+        if exp < int(time.time()):
+            raise HTTPException(status_code=403, detail="Signed URL expired")
+        expected = _sign_storage_token(method, bucket, norm_key, exp)
+        if not sig or not hmac.compare_digest(sig, expected):
+            raise HTTPException(status_code=403, detail="Invalid storage signature")
+
     @app.post("/v1/media/presign-upload")
     def presign_upload(req: PresignUploadReq, user=Depends(get_current_user)):
         bucket = os.environ.get("CLEANLR_S3_BUCKET") or "local-dev-bucket"
         endpoint = os.environ.get("CLEANLR_S3_ENDPOINT") or os.environ.get("CLEANLR_PUBLIC_BASE_URL", "http://localhost:8000")
         object_key = f"users/{user['id']}/assets/{req.asset_id}/{os.path.basename(req.file_name)}"
-        sig = secrets.token_hex(16)
+        exp = int(time.time()) + 900
+        sig = _sign_storage_token("PUT", bucket, object_key, exp)
         with db_tx(conn):
             conn.execute(
                 "UPDATE catalog_assets SET object_key = ?, size_bytes = ?, updated_at = ? WHERE id = ? AND user_id = ?",
@@ -468,7 +483,7 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         return {
             "bucket": bucket,
             "object_key": object_key,
-            "upload_url": f"{endpoint.rstrip('/')}/storage/{bucket}/{object_key}?sig={sig}",
+            "upload_url": f"{endpoint.rstrip('/')}/storage/{bucket}/{object_key}?sig={sig}&exp={exp}",
             "expires_in": 900,
         }
 
@@ -482,19 +497,21 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Media object not found")
         bucket = os.environ.get("CLEANLR_S3_BUCKET") or "local-dev-bucket"
         endpoint = os.environ.get("CLEANLR_S3_ENDPOINT") or os.environ.get("CLEANLR_PUBLIC_BASE_URL", "http://localhost:8000")
-        sig = secrets.token_hex(16)
+        exp = int(time.time()) + 900
+        sig = _sign_storage_token("GET", bucket, row["object_key"], exp)
         return {
             "bucket": bucket,
             "object_key": row["object_key"],
-            "download_url": f"{endpoint.rstrip('/')}/storage/{bucket}/{row['object_key']}?sig={sig}",
+            "download_url": f"{endpoint.rstrip('/')}/storage/{bucket}/{row['object_key']}?sig={sig}&exp={exp}",
             "expires_in": 900,
         }
 
     @app.put("/storage/{bucket}/{object_key:path}")
-    async def dev_storage_put(bucket: str, object_key: str, request: Request):
+    async def dev_storage_put(bucket: str, object_key: str, request: Request, sig: str = "", exp: int = 0):
         norm = os.path.normpath(object_key).replace("\\", "/")
         if norm.startswith("..") or norm.startswith("/"):
             raise HTTPException(status_code=400, detail="Invalid object key")
+        _verify_storage_request("PUT", bucket, norm, sig, exp)
         dest = os.path.join(local_storage_dir, os.path.basename(bucket), norm)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         raw = await request.body()
@@ -505,10 +522,11 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         return {"stored": True, "bytes": len(raw)}
 
     @app.get("/storage/{bucket}/{object_key:path}")
-    def dev_storage_get(bucket: str, object_key: str):
+    def dev_storage_get(bucket: str, object_key: str, sig: str = "", exp: int = 0):
         norm = os.path.normpath(object_key).replace("\\", "/")
         if norm.startswith("..") or norm.startswith("/"):
             raise HTTPException(status_code=400, detail="Invalid object key")
+        _verify_storage_request("GET", bucket, norm, sig, exp)
         src = os.path.join(local_storage_dir, os.path.basename(bucket), norm)
         if not os.path.isfile(src):
             raise HTTPException(status_code=404, detail="Stored object not found")

@@ -114,7 +114,7 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
     /**
      * Renders a large bitmap in 2048x2048 chunks with 64px halo overlap to avoid seam artifacts.
      */
-    fun renderTiled(
+    suspend fun renderTiled(
         sourceBitmap: Bitmap,
         recipe: EditRecipe,
         onProgress: ((completedTiles: Int, totalTiles: Int) -> Unit)? = null,

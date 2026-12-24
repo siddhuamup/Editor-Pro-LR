@@ -11,12 +11,12 @@ uniform float uDehaze;       // [-100.0 .. +100.0] Dark Channel Prior haze remov
 
 out vec4 fragColor;
 
-// ProPhoto RGB Luminance weights from Lightroom luminance.fsh
-const vec3 PROPHOTO_LUMA = vec3(0.25, 0.50, 0.25);
+// Standard ROMM / ProPhoto RGB luminance weights (sum = 1.0)
+const vec3 PROPHOTO_LUMA = vec3(0.28804, 0.71187, 0.00009);
 
 // Atmospheric airlight estimate for Dehaze (DCP) in Melissa/ProPhoto space
 const vec3 AIRLIGHT = vec3(0.92, 0.95, 1.0);
-const float AIRLIGHT_SCALAR = 0.955; // dot(AIRLIGHT, PROPHOTO_LUMA)
+const float AIRLIGHT_SCALAR = 0.9413; // exact dot(AIRLIGHT, PROPHOTO_LUMA)
 
 void main() {
     vec4 centerSample = texture(uImageTexture, vTexCoord);
@@ -84,9 +84,11 @@ void main() {
         vec3 L0_detail = I0 - G1;
         float g_mag = max(max(abs(L0_detail.r), abs(L0_detail.g)), abs(L0_detail.b));
 
-        // Edge contour gate: large gradients (contours > 0.12) are attenuated
-        // so micro-contrast sharpens only fine hair, skin pores, and fabric threads
-        float contourFactor = clamp(1.0 - (g_mag / 0.12) * (g_mag / 0.12), 0.0, 1.0);
+        // Luminance-normalized edge contour gate: keeps micro-contrast active in HDR highlights (> 1.0)
+        // while attenuating large object contours so only fine hair, skin pores, and fabric threads sharpen
+        float localScale = max(dot(max(G1, vec3(0.0)), PROPHOTO_LUMA), 0.18) / 0.18;
+        float normGrad = g_mag / (0.12 * sqrt(localScale));
+        float contourFactor = clamp(1.0 - normGrad * normGrad, 0.0, 1.0);
         float textureAmount = uTexture / 100.0;
         col += L0_detail * contourFactor * textureAmount * 1.5;
     }
