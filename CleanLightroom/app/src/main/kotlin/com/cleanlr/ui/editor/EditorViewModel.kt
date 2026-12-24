@@ -2450,26 +2450,39 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         } else {
                             com.cleanlr.ai.AiExtendedPipelines.detectSensorDustMask(bmp)
                         }
-                        val px = IntArray(w * h)
-                        bmp.getPixels(px, 0, w, 0, 0, w, h)
-                        val out = px.copyOf()
-                        var patched = 0
-                        for (y in 3 until h - 3) {
-                            for (x in 3 until w - 3) {
-                                val alpha = mask[y * w + x]
-                                if (alpha > 0.25f) {
-                                    val cA = px[(y - 3) * w + x]
-                                    val cB = px[(y + 3) * w + x]
-                                    val r = (((cA shr 16) and 0xFF) + ((cB shr 16) and 0xFF)) / 2
-                                    val g = (((cA shr 8) and 0xFF) + ((cB shr 8) and 0xFF)) / 2
-                                    val b = ((cA and 0xFF) + (cB and 0xFF)) / 2
-                                    out[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-                                    patched++
+                        // Sample detected distraction pixels into thinned BrushStrokePoints for true LaMa + Poisson inpaint
+                        val strokes = ArrayList<com.cleanlr.model.BrushStrokePoint>()
+                        val stride = if (kind == "wires") 6 else 4
+                        val strokeRadius = if (kind == "wires") 14f else 18f
+                        for (y in 2 until h - 2 step stride) {
+                            val row = y * w
+                            for (x in 2 until w - 2 step stride) {
+                                if (mask[row + x] > 0.25f) {
+                                    strokes.add(
+                                        com.cleanlr.model.BrushStrokePoint(
+                                            x = x.toFloat() / w.coerceAtLeast(1),
+                                            y = y.toFloat() / h.coerceAtLeast(1),
+                                            radius = strokeRadius,
+                                            feather = 45f,
+                                            flow = 100f
+                                        )
+                                    )
+                                    if (strokes.size >= 450) break
                                 }
                             }
+                            if (strokes.size >= 450) break
                         }
-                        if (patched == 0) bmp.copy(Bitmap.Config.ARGB_8888, false)
-                        else Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(out, 0, w, 0, 0, w, h) }
+                        if (strokes.isEmpty()) {
+                            bmp.copy(Bitmap.Config.ARGB_8888, false)
+                        } else {
+                            com.cleanlr.ai.AiVisionPipeline.runOfflineLamaRemove(
+                                originalBitmap = bmp,
+                                strokes = strokes,
+                                modelManager = modelManager,
+                                variationSeed = 0,
+                                dilateShadows = (kind == "dust")
+                            )
+                        }
                     }
                     else -> bmp.copy(Bitmap.Config.ARGB_8888, false)
                 }
@@ -3615,6 +3628,32 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         if (!isFocusBrush && curBlur.amount <= 0.5f) {
             updateRecipe("Enable Lens Blur") { it.copy(blur = it.blur.copy(amount = 50f)) }
         }
+        val blurSnapshot = _recipe.value.blur
+        val inFocusZSnapshot = ((blurSnapshot.focalRangeStart + blurSnapshot.focalRangeEnd) * 0.5f).coerceIn(0.05f, 0.95f)
+        val distNearSnap = kotlin.math.abs(0.04f - blurSnapshot.focalRangeStart)
+        val distFarSnap = kotlin.math.abs(0.96f - blurSnapshot.focalRangeEnd)
+        val outOfFocusZSnapshot = if (distFarSnap >= distNearSnap) 0.96f else 0.04f
+        val targetZImmediate = targetDepthOverride?.coerceIn(0.04f, 0.96f)
+            ?: if (isFocusBrush) inFocusZSnapshot else outOfFocusZSnapshot
+
+        // Persist stroke immediately so strokes painted while DepthAnythingV2 is loading are never lost
+        val immediateStroke = com.cleanlr.model.DepthRefinementStroke(
+            normX = normX.coerceIn(0f, 1f),
+            normY = normY.coerceIn(0f, 1f),
+            radius = radius,
+            feather = feather,
+            flow = flow,
+            targetDepth = targetZImmediate,
+            autoMask = autoMask
+        )
+        run {
+            val cur = _recipe.value
+            val updatedStrokes = (cur.blur.depthRefinements + immediateStroke).takeLast(200)
+            val updatedRecipe = cur.copy(blur = cur.blur.copy(depthRefinements = updatedStrokes))
+            _recipe.value = updatedRecipe
+            autoSaver.scheduleSave(currentPhotoKey(), updatedRecipe)
+        }
+
         if (_opticalBlurPack.value == null) {
             buildOpticalCleanPlateAndDepth()
             return
@@ -3623,13 +3662,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         viewModelScope.launch(Dispatchers.Default) {
             depthRefineMutex.withLock {
                 val pack = _opticalBlurPack.value ?: return@withLock
-                val blur = _recipe.value.blur
-                val inFocusZ = ((blur.focalRangeStart + blur.focalRangeEnd) * 0.5f).coerceIn(0.05f, 0.95f)
-                val distNear = kotlin.math.abs(0.04f - blur.focalRangeStart)
-                val distFar = kotlin.math.abs(0.96f - blur.focalRangeEnd)
-                val outOfFocusZ = if (distFar >= distNear) 0.96f else 0.04f
-                val targetZ = targetDepthOverride?.coerceIn(0.04f, 0.96f)
-                    ?: if (isFocusBrush) inFocusZ else outOfFocusZ
                 val updatedPack = com.cleanlr.ai.AiVisionPipeline.paintDepthRefinement(
                     pack = pack,
                     normX = normX,
@@ -3637,7 +3669,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     radiusNorm = (radius / 250f).coerceIn(0.02f, 0.25f),
                     feather = feather.coerceIn(0f, 100f),
                     flow = flow.coerceIn(5f, 100f),
-                    targetDepthZ = targetZ,
+                    targetDepthZ = targetZImmediate,
                     isFocusBrush = isFocusBrush,
                     sourceBitmap = bmp,
                     autoMask = autoMask
@@ -3646,20 +3678,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 withContext(Dispatchers.Main) {
                     _opticalBlurPack.value = updatedPack
                     _depthHistogramBins.value = bins
-                    val stroke = com.cleanlr.model.DepthRefinementStroke(
-                        normX = normX.coerceIn(0f, 1f),
-                        normY = normY.coerceIn(0f, 1f),
-                        radius = radius,
-                        feather = feather,
-                        flow = flow,
-                        targetDepth = targetZ,
-                        autoMask = autoMask
-                    )
-                    val cur = _recipe.value
-                    val updatedStrokes = (cur.blur.depthRefinements + stroke).takeLast(200)
-                    val updatedRecipe = cur.copy(blur = cur.blur.copy(depthRefinements = updatedStrokes))
-                    _recipe.value = updatedRecipe
-                    autoSaver.scheduleSave(currentPhotoKey(), updatedRecipe)
                 }
             }
         }
@@ -3976,6 +3994,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             .putString("user_published_posts", prefsJson.encodeToString(updated))
             .putStringSet("followed_authors", followed)
             .apply()
+        viewModelScope.launch(Dispatchers.IO) {
+            com.cleanlr.storage.CloudSyncClient(getApplication()).publishCommunityPost(
+                title = cleanTitle,
+                category = category,
+                recipe = newPost.recipe
+            )
+        }
         showTransientToast("Published \"$cleanTitle\" to Community ($category)")
     }
 

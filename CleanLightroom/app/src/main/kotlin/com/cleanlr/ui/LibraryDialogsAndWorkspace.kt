@@ -323,7 +323,7 @@ fun LibraryDrawerDetailDialog(
                                     border = BorderStroke(1.dp, Color(0xFF424248)),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    Text(autoImportPreset, color = Color(0xFF1DB5A6), fontSize = 12.sp)
+                                    Text(autoImportPreset, color = SpectrumBlue, fontSize = 12.sp)
                                 }
                                 DropdownMenu(
                                     expanded = showImportPresetMenu,
@@ -338,7 +338,7 @@ fun LibraryDrawerDetailDialog(
                                             text = {
                                                 Text(
                                                     text = presetName,
-                                                    color = if (presetName == autoImportPreset) Color(0xFF1DB5A6) else Color.White,
+                                                    color = if (presetName == autoImportPreset) SpectrumBlue else Color.White,
                                                     fontSize = 13.sp
                                                 )
                                             },
@@ -378,7 +378,7 @@ fun LibraryDrawerDetailDialog(
                                 listOf(1 to "1 GB", 2 to "2 GB", 4 to "4 GB", 8 to "8 GB", -1 to "Max").forEach { (gb, label) ->
                                     val selected = maxCacheLimitGb == gb
                                     Surface(
-                                        color = if (selected) Color(0xFF0E7C7B) else Color(0xFF2C2C30),
+                                        color = if (selected) spectrum_400_blue else Color(0xFF2C2C30),
                                         shape = RoundedCornerShape(6.dp),
                                         modifier = Modifier.clickable {
                                             maxCacheLimitGb = gb
@@ -439,9 +439,9 @@ fun LibraryDrawerDetailDialog(
                                 diskCacheBytes = store.getDiskCacheSizeBytes()
                                 statusNote = "Retouch & temp caches cleared"
                             },
-                            border = BorderStroke(1.dp, Color(0xFF1DB5A6))
+                            border = BorderStroke(1.dp, SpectrumBlue)
                         ) {
-                            Text("Clear Cache", color = Color(0xFF1DB5A6))
+                            Text("Clear Cache", color = SpectrumBlue)
                         }
                     }
                     "Help & Support" -> {
@@ -643,7 +643,7 @@ fun MoveToAlbumDialog(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lr_move_to_album),
                                     contentDescription = null,
-                                    tint = Color(0xFF1DB5A6),
+                                    tint = SpectrumBlue,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Column {
@@ -661,7 +661,7 @@ fun MoveToAlbumDialog(
 
             if (!showCreateInline) {
                 TextButton(onClick = { showCreateInline = true }) {
-                    Text("+ Create New Album", color = Color(0xFF1DB5A6), fontSize = 13.sp)
+                    Text("+ Create New Album", color = SpectrumBlue, fontSize = 13.sp)
                 }
             } else {
                 HorizontalDivider(color = LrDividerColor)
@@ -683,9 +683,9 @@ fun MoveToAlbumDialog(
                         folders.forEach { folder ->
                             val sel = chosenFolderId == folder.id
                             Surface(
-                                color = if (sel) Color(0xFF1DB5A6) else LrRecessedBg,
+                                color = if (sel) SpectrumBlue else LrRecessedBg,
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(0.8.dp, if (sel) Color(0xFF1DB5A6) else LrDividerColor),
+                                border = BorderStroke(0.8.dp, if (sel) SpectrumBlue else LrDividerColor),
                                 modifier = Modifier.clickable {
                                     chosenFolderId = if (sel) null else folder.id
                                 }
@@ -703,7 +703,7 @@ fun MoveToAlbumDialog(
                         }
                     },
                     enabled = newAlbumName.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB5A6)),
+                    colors = ButtonDefaults.buttonColors(containerColor = SpectrumBlue),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Create Album & Move", color = Color.White)
@@ -867,7 +867,7 @@ fun LibrarySlideshowDialog(
                         Icon(painter = painterResource(R.drawable.ic_lr_variation_prev), contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(22.dp))
                     }
                     Surface(
-                        color = Color(0xFF1DB5A6),
+                        color = SpectrumBlue,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.clickable { isPlaying = !isPlaying }
                     ) {
@@ -1066,11 +1066,129 @@ fun InteractiveCommunityWorkspace(
         }
     }
 
+    var liveRemotePosts by remember { mutableStateOf<List<com.cleanlr.storage.CloudSyncClient.RemoteCommunityPost>>(emptyList()) }
+    var isLiveServerConnected by remember { mutableStateOf(false) }
+    var isLiveLoading by remember { mutableStateOf(false) }
+    var liveRefreshCounter by remember { mutableIntStateOf(0) }
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(liveRefreshCounter) {
+        isLiveLoading = true
+        val res = com.cleanlr.storage.CloudSyncClient(context).fetchCommunityPosts()
+        isLiveLoading = false
+        res.onSuccess { fetched ->
+            liveRemotePosts = fetched
+            isLiveServerConnected = true
+        }.onFailure {
+            isLiveServerConnected = false
+        }
+    }
+
+    val liveMappedPosts = remember(liveRemotePosts) {
+        liveRemotePosts.map { remote ->
+            val r = remote.recipeJson
+            val bObj = r["basic"] as? kotlinx.serialization.json.JsonObject
+            val pObj = r["presence"] as? kotlinx.serialization.json.JsonObject
+            fun jFloat(obj: kotlinx.serialization.json.JsonObject?, key: String, def: Float): Float {
+                val prim = obj?.get(key) as? kotlinx.serialization.json.JsonPrimitive ?: return def
+                return prim.content.toFloatOrNull() ?: def
+            }
+            fun jBool(obj: kotlinx.serialization.json.JsonObject?, key: String, def: Boolean): Boolean {
+                val prim = obj?.get(key) as? kotlinx.serialization.json.JsonPrimitive ?: return def
+                return prim.content.toBooleanStrictOrNull() ?: def
+            }
+            val parsedRecipe = com.cleanlr.model.EditRecipe(
+                profile = (r["profile"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "Adobe Color",
+                isBlackAndWhite = jBool(r, "isBlackAndWhite", false),
+                basic = com.cleanlr.model.BasicAdjustments(
+                    exposure = jFloat(bObj, "exposure", 0f),
+                    contrast = jFloat(bObj, "contrast", 0f),
+                    highlights = jFloat(bObj, "highlights", 0f),
+                    shadows = jFloat(bObj, "shadows", 0f),
+                    whites = jFloat(bObj, "whites", 0f),
+                    blacks = jFloat(bObj, "blacks", 0f),
+                    temperature = jFloat(bObj, "temperature", 5500f),
+                    tint = jFloat(bObj, "tint", 0f)
+                ),
+                presence = com.cleanlr.model.PresenceAdjustments(
+                    texture = jFloat(pObj, "texture", 0f),
+                    clarity = jFloat(pObj, "clarity", 0f),
+                    dehaze = jFloat(pObj, "dehaze", 0f),
+                    vibrance = jFloat(pObj, "vibrance", 0f),
+                    saturation = jFloat(pObj, "saturation", 0f)
+                )
+            )
+            CommunityShowcasePost(
+                id = remote.id,
+                title = remote.title,
+                author = remote.authorName,
+                category = remote.category,
+                gear = "${remote.remixesCount} remixes • ${remote.likesCount} likes",
+                preset = Preset(
+                    id = "live_${remote.id}",
+                    name = remote.title,
+                    group = remote.category,
+                    recipe = parsedRecipe,
+                    description = "Live Community Look by ${remote.authorName}"
+                )
+            )
+        }
+    }
+
+    val liveOrOfflineFeed = remember(liveMappedPosts, filteredPosts, selectedCategory, activeFeedTab) {
+        if (liveMappedPosts.isEmpty()) {
+            filteredPosts
+        } else {
+            val baseLive = when (activeFeedTab) {
+                "Following" -> liveMappedPosts.filter { it.author in followedAuthors || it.author == "@you" }
+                "Featured" -> liveMappedPosts.filter { selectedCategory == "All" || it.category.equals(selectedCategory, ignoreCase = true) }
+                else -> liveMappedPosts
+            }
+            val merged = (baseLive + filteredPosts.filter { off -> baseLive.none { it.title.equals(off.title, ignoreCase = true) } })
+            merged.ifEmpty { liveMappedPosts }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0A0A0B))
     ) {
+        // Live Backend Status Strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF121215))
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (isLiveServerConnected) Color(0xFF4CD964) else Color(0xFF8A8A94))
+                )
+                Text(
+                    text = when {
+                        isLiveLoading -> "Syncing live Community feed..."
+                        isLiveServerConnected -> "Live Community • ${liveRemotePosts.size} server presets"
+                        else -> "Offline Community Showcase"
+                    },
+                    color = if (isLiveServerConnected) Color(0xFF9AE8B0) else Color(0xFFA0A0A8),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            Text(
+                text = "Refresh",
+                color = SpectrumBlue,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { liveRefreshCounter++ }
+            )
+        }
         // 1. Authentic Horizontal Underline Tab Strip: For you | Featured | New | Following | Remixes (Screenshot 201235)
         Row(
             modifier = Modifier
@@ -1139,7 +1257,7 @@ fun InteractiveCommunityWorkspace(
                             Icon(
                                 painter = painterResource(R.drawable.ic_lr_star_filled),
                                 contentDescription = null,
-                                tint = Color(0xFF1DB5A6),
+                                tint = SpectrumBlue,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -1159,11 +1277,14 @@ fun InteractiveCommunityWorkspace(
                 }
 
                 item(key = "featured_carousel") {
+                    val featuredFeed = remember(liveMappedPosts, posts) {
+                        if (liveMappedPosts.isNotEmpty()) (liveMappedPosts + posts).distinctBy { it.id } else posts
+                    }
                     androidx.compose.foundation.lazy.LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        itemsIndexed(posts.take(5), key = { _, p -> "feat_${p.id}" }) { idx, post ->
+                        itemsIndexed(featuredFeed.take(6), key = { _, p -> "feat_${p.id}" }) { idx, post ->
                             val cardWidth = if (idx % 2 == 0) 174.dp else 258.dp
                             val samplePhoto = if (photos.isNotEmpty()) photos[idx % photos.size] else null
                             val sampleBitmap by produceState<Bitmap?>(
@@ -1254,7 +1375,13 @@ fun InteractiveCommunityWorkspace(
                                         modifier = Modifier
                                             .size(17.dp)
                                             .clickable {
+                                                val delta = if (isLiked) -1 else 1
                                                 likedIds = if (isLiked) likedIds - post.id else likedIds + post.id
+                                                if (isLiveServerConnected) {
+                                                    coroutineScope.launch {
+                                                        com.cleanlr.storage.CloudSyncClient(context).likeCommunityPost(post.id, delta)
+                                                    }
+                                                }
                                             }
                                     )
                                 }
@@ -1347,7 +1474,7 @@ fun InteractiveCommunityWorkspace(
                                         .clip(RoundedCornerShape(6.dp))
                                         .border(
                                             width = if (isSel) 1.5.dp else 0.5.dp,
-                                            color = if (isSel) Color(0xFF1DB5A6) else Color(0xFF2E2E32),
+                                            color = if (isSel) SpectrumBlue else Color(0xFF2E2E32),
                                             shape = RoundedCornerShape(6.dp)
                                         )
                                         .clickable {
@@ -1394,7 +1521,7 @@ fun InteractiveCommunityWorkspace(
                         popularCategories.forEach { cat ->
                             val sel = cat == selectedCategory
                             Surface(
-                                color = if (sel) Color(0xFF1DB5A6) else Color(0xFF222226),
+                                color = if (sel) SpectrumBlue else Color(0xFF222226),
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.clickable { selectedCategory = cat }
                             ) {
@@ -1410,7 +1537,7 @@ fun InteractiveCommunityWorkspace(
                     }
                 }
 
-                itemsIndexed(filteredPosts, key = { _, p -> p.id }) { idx, post ->
+                itemsIndexed(liveOrOfflineFeed, key = { _, p -> p.id }) { idx, post ->
                     var showAfterPreview by remember { mutableStateOf(true) }
                     val samplePhoto = if (photos.isNotEmpty()) photos[idx % photos.size] else null
                     val sampleBitmap by produceState<Bitmap?>(
@@ -1507,9 +1634,9 @@ fun InteractiveCommunityWorkspace(
                                         )
                                     }
                                     Surface(
-                                        color = if (isAuthorFollowed) Color(0xCC1686FF) else Color(0xAA000000),
+                                        color = if (isAuthorFollowed) spectrum_400_blue else Color(0xAA000000),
                                         shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(0.8.dp, if (isAuthorFollowed) Color(0xFF1DB5A6) else Color(0x66FFFFFF)),
+                                        border = BorderStroke(0.8.dp, if (isAuthorFollowed) SpectrumBlue else Color(0x66FFFFFF)),
                                         modifier = Modifier.clickable {
                                             val updated = if (isAuthorFollowed) followedAuthors - post.author else followedAuthors + post.author
                                             followedAuthors = updated
@@ -1547,9 +1674,14 @@ fun InteractiveCommunityWorkspace(
                                     Text(post.preset.description, color = Color(0xFF8E8E94), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Surface(
-                                    color = Color(0xFF1DB5A6),
+                                    color = SpectrumBlue,
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.clickable {
+                                        if (isLiveServerConnected) {
+                                            coroutineScope.launch {
+                                                com.cleanlr.storage.CloudSyncClient(context).remixCommunityPost(post.id)
+                                            }
+                                        }
                                         val firstPhoto = photos.firstOrNull()
                                         if (firstPhoto != null) {
                                             onOpenWithPreset(firstPhoto, post.preset)
@@ -1997,7 +2129,7 @@ fun OfflineLearnWorkspace(
             categories.forEach { cat ->
                 val selected = selectedCategory == cat
                 Surface(
-                    color = if (selected) Color(0xFF1DB5A6) else Color(0xFF1F1F23),
+                    color = if (selected) SpectrumBlue else Color(0xFF1F1F23),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.clickable { selectedCategory = cat }
                 ) {
@@ -2118,7 +2250,7 @@ fun OfflineLearnWorkspace(
                                     Surface(
                                         color = if (isCurrent) Color(0xFF1D2939) else Color(0xFF1D1D22),
                                         shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(0.8.dp, if (isCurrent) Color(0xFF1DB5A6) else Color(0xFF2D2D34)),
+                                        border = BorderStroke(0.8.dp, if (isCurrent) SpectrumBlue else Color(0xFF2D2D34)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
@@ -2132,7 +2264,7 @@ fun OfflineLearnWorkspace(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             Surface(
-                                                color = if (reached) Color(0xFF1DB5A6) else Color(0xFF33333A),
+                                                color = if (reached) SpectrumBlue else Color(0xFF33333A),
                                                 shape = RoundedCornerShape(6.dp)
                                             ) {
                                                 Text(
@@ -2160,7 +2292,7 @@ fun OfflineLearnWorkspace(
                                             onPickPhoto()
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E7C7B)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = spectrum_400_blue),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(

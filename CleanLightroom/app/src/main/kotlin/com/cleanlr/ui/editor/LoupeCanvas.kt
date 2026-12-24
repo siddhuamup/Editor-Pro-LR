@@ -53,6 +53,7 @@ import com.cleanlr.model.CurvePoint
 import com.cleanlr.model.EditRecipe
 import com.cleanlr.model.GridOverlayType
 import com.cleanlr.model.InfoOverlayMode
+import com.cleanlr.model.ToneCurves
 import com.cleanlr.ui.theme.SpectrumBlue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -378,8 +379,10 @@ fun LoupeCanvas(
     isCurveActive: Boolean = false,
     isParametricCurveMode: Boolean = false,
     curvePoints: List<CurvePoint> = emptyList(),
+    fullCurves: ToneCurves = ToneCurves(),
     curveChannelColor: Color = Color.White,
     onCurvePointChanged: ((List<CurvePoint>) -> Unit)? = null,
+    onParametricCurvesChanged: ((ToneCurves) -> Unit)? = null,
     onCurveTouchStart: (() -> Unit)? = null,
     onCurveTouchEnd: ((String) -> Unit)? = null,
     maskPreviewBitmaps: Map<String, Bitmap> = emptyMap(),
@@ -894,11 +897,13 @@ fun LoupeCanvas(
         if (isCurveActive) {
             ToneCurveCanvasOverlay(
                 curvePoints = curvePoints,
+                fullCurves = fullCurves,
                 curveChannelColor = curveChannelColor,
                 isParametricMode = isParametricCurveMode,
                 histogramData = histogramData,
                 sourceBitmap = bitmap,
                 onCurvePointChanged = { onCurvePointChanged?.invoke(it) },
+                onParametricCurvesChanged = { onParametricCurvesChanged?.invoke(it) },
                 onTouchStart = { onCurveTouchStart?.invoke() },
                 onTouchEnd = { onCurveTouchEnd?.invoke(it) }
             )
@@ -2142,11 +2147,13 @@ private fun RemoveBrushCanvasOverlay(
 @Composable
 private fun ToneCurveCanvasOverlay(
     curvePoints: List<CurvePoint>,
+    fullCurves: ToneCurves = ToneCurves(),
     curveChannelColor: Color,
     isParametricMode: Boolean = false,
     histogramData: HistogramData? = null,
     sourceBitmap: Bitmap? = null,
     onCurvePointChanged: (List<CurvePoint>) -> Unit,
+    onParametricCurvesChanged: (ToneCurves) -> Unit = {},
     onTouchStart: () -> Unit,
     onTouchEnd: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -2157,16 +2164,17 @@ private fun ToneCurveCanvasOverlay(
     var isCurveTatActive by remember { mutableStateOf(false) }
     var dragInOutReadout by remember { mutableStateOf<String?>(null) }
 
-    // Parametric 3 split-point handles matching Screenshot 083452 (0.25, 0.50, 0.75)
-    var splitLow by remember { mutableFloatStateOf(0.25f) }
-    var splitMid by remember { mutableFloatStateOf(0.50f) }
-    var splitHigh by remember { mutableFloatStateOf(0.75f) }
+    // Parametric 3 split-point handles synced with ToneCurves splits (defaults 64/128/192 -> 0.25/0.50/0.75)
+    var splitLow by remember(fullCurves.splitShadow) { mutableFloatStateOf((fullCurves.splitShadow / 255f).coerceIn(0.10f, 0.45f)) }
+    var splitMid by remember(fullCurves.splitMid) { mutableFloatStateOf((fullCurves.splitMid / 255f).coerceIn(0.25f, 0.75f)) }
+    var splitHigh by remember(fullCurves.splitHighlight) { mutableFloatStateOf((fullCurves.splitHighlight / 255f).coerceIn(0.55f, 0.90f)) }
     var activeSplitKnob by remember { mutableStateOf(-1) }
     var activeParamZone by remember { mutableStateOf(-1) }
-    var zoneOffsets by remember { mutableStateOf(floatArrayOf(0f, 0f, 0f, 0f)) }
 
     val currentCurvePoints by rememberUpdatedState(curvePoints)
+    val currentFullCurves by rememberUpdatedState(fullCurves)
     val currentOnCurvePointChanged by rememberUpdatedState(onCurvePointChanged)
+    val currentOnParametricCurvesChanged by rememberUpdatedState(onParametricCurvesChanged)
     val currentOnTouchStart by rememberUpdatedState(onTouchStart)
     val currentOnTouchEnd by rememberUpdatedState(onTouchEnd)
 
@@ -2188,6 +2196,38 @@ private fun ToneCurveCanvasOverlay(
                     .pointerInput(isParametricMode) {
                         if (!isParametricMode) {
                             detectTapGestures(
+                                onTap = { offset ->
+                                    val w = size.width
+                                    val h = size.height
+                                    val hitPx = 32.dp.toPx().toDouble()
+                                    val pts = currentCurvePoints
+                                    val hitIdx = pts.indices.minByOrNull { idx ->
+                                        val pt = pts[idx]
+                                        val px = (pt.x / 255f) * w
+                                        val py = (1f - pt.y / 255f) * h
+                                        kotlin.math.hypot((offset.x - px).toDouble(), (offset.y - py).toDouble())
+                                    }?.takeIf { idx ->
+                                        val pt = pts[idx]
+                                        val px = (pt.x / 255f) * w
+                                        val py = (1f - pt.y / 255f) * h
+                                        kotlin.math.hypot((offset.x - px).toDouble(), (offset.y - py).toDouble()) < hitPx
+                                    } ?: -1
+                                    if (hitIdx != -1) {
+                                        selectedIndex = hitIdx
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    } else if (pts.size < 16) {
+                                        val normX = (offset.x / w * 255f).coerceIn(1f, 254f)
+                                        val normY = ((1f - offset.y / h) * 255f).coerceIn(0f, 255f)
+                                        if (pts.none { kotlin.math.abs(it.x - normX) < 3f }) {
+                                            currentOnTouchStart()
+                                            val newPoints = (pts + CurvePoint(normX, normY)).sortedBy { it.x }
+                                            currentOnCurvePointChanged(newPoints)
+                                            selectedIndex = newPoints.indexOfFirst { it.x == normX }
+                                            currentOnTouchEnd("Add Curve Point")
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                    }
+                                },
                                 onDoubleTap = { offset ->
                                     val w = size.width
                                     val h = size.height
@@ -2294,29 +2334,23 @@ private fun ToneCurveCanvasOverlay(
                                 val h = size.height
                                 val pts = currentCurvePoints
                                 if (isParametricMode && activeParamZone in 0..3) {
-                                    val updatedZones = zoneOffsets.copyOf()
-                                    updatedZones[activeParamZone] = (updatedZones[activeParamZone] - dragAmount.y / h * 90f).coerceIn(-60f, 60f)
-                                    zoneOffsets = updatedZones
-                                    val c0 = (splitLow * 0.5f) * 255f
-                                    val c1 = ((splitLow + splitMid) * 0.5f) * 255f
-                                    val c2 = ((splitMid + splitHigh) * 0.5f) * 255f
-                                    val c3 = ((splitHigh + 1f) * 0.5f) * 255f
-                                    val resPts = listOf(
-                                        CurvePoint(0f, 0f),
-                                        CurvePoint(c0, (c0 + updatedZones[0]).coerceIn(0f, 255f)),
-                                        CurvePoint(c1, (c1 + updatedZones[1]).coerceIn(0f, 255f)),
-                                        CurvePoint(c2, (c2 + updatedZones[2]).coerceIn(0f, 255f)),
-                                        CurvePoint(c3, (c3 + updatedZones[3]).coerceIn(0f, 255f)),
-                                        CurvePoint(255f, 255f)
-                                    )
-                                    val zoneLabel = when (activeParamZone) {
-                                        0 -> "Shadows"
-                                        1 -> "Darks"
-                                        2 -> "Lights"
-                                        else -> "Highlights"
+                                    val delta = (-dragAmount.y / h) * 140f
+                                    val cur = currentFullCurves
+                                    val updated = when (activeParamZone) {
+                                        0 -> cur.copy(parametricShadows = (cur.parametricShadows + delta).coerceIn(-100f, 100f))
+                                        1 -> cur.copy(parametricDarks = (cur.parametricDarks + delta).coerceIn(-100f, 100f))
+                                        2 -> cur.copy(parametricLights = (cur.parametricLights + delta).coerceIn(-100f, 100f))
+                                        else -> cur.copy(parametricHighlights = (cur.parametricHighlights + delta).coerceIn(-100f, 100f))
                                     }
-                                    dragInOutReadout = "$zoneLabel ${if (updatedZones[activeParamZone] >= 0) "+" else ""}${updatedZones[activeParamZone].toInt()}"
-                                    currentOnCurvePointChanged(resPts)
+                                    val zoneLabel = when (activeParamZone) {
+                                        0 -> "Shadows" to updated.parametricShadows
+                                        1 -> "Darks" to updated.parametricDarks
+                                        2 -> "Lights" to updated.parametricLights
+                                        else -> "Highlights" to updated.parametricHighlights
+                                    }
+                                    val valInt = zoneLabel.second.toInt()
+                                    dragInOutReadout = "${zoneLabel.first} ${if (valInt >= 0) "+" else ""}$valInt"
+                                    currentOnParametricCurvesChanged(updated)
                                 } else if (selectedIndex != -1 && selectedIndex in pts.indices) {
                                     // Drag off top/bottom edge to smoothly delete an interior point
                                     if (selectedIndex > 0 && selectedIndex < pts.lastIndex &&
@@ -2381,7 +2415,28 @@ private fun ToneCurveCanvasOverlay(
                         )
                     }
 
-                    if (curvePoints.isNotEmpty()) {
+                    if (isParametricMode) {
+                        val paramLut = SplineInterpolator.generateParametricLut256(fullCurves)
+                        val curvePath = androidx.compose.ui.graphics.Path().apply {
+                            val y0 = (paramLut[0].toInt() and 0xFF).toFloat()
+                            moveTo(0f, h - (y0 / 255f) * h)
+                            for (i in 1..255) {
+                                val px = (i / 255f) * w
+                                val py = h - ((paramLut[i].toInt() and 0xFF) / 255f) * h
+                                lineTo(px, py)
+                            }
+                        }
+                        drawPath(
+                            path = curvePath,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            style = Stroke(width = 3.0.dp.toPx())
+                        )
+                        drawPath(
+                            path = curvePath,
+                            color = Color.White,
+                            style = Stroke(width = 1.8.dp.toPx())
+                        )
+                    } else if (curvePoints.isNotEmpty()) {
                         val lut = SplineInterpolator.evaluateSpline(curvePoints)
                         val curvePath = androidx.compose.ui.graphics.Path().apply {
                             moveTo(0f, h - (lut[0] / 255f) * h)
@@ -2442,6 +2497,7 @@ private fun ToneCurveCanvasOverlay(
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = { offset ->
+                                    currentOnTouchStart()
                                     val nx = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
                                     val d0 = abs(nx - splitLow)
                                     val d1 = abs(nx - splitMid)
@@ -2452,7 +2508,10 @@ private fun ToneCurveCanvasOverlay(
                                         else -> 2
                                     }
                                 },
-                                onDragEnd = { activeSplitKnob = -1 },
+                                onDragEnd = {
+                                    activeSplitKnob = -1
+                                    currentOnTouchEnd("Curve Splits")
+                                },
                                 onDragCancel = { activeSplitKnob = -1 },
                                 onDrag = { change, _ ->
                                     change.consume()
@@ -2462,6 +2521,13 @@ private fun ToneCurveCanvasOverlay(
                                         1 -> splitMid = nx.coerceIn(splitLow + 0.10f, splitHigh - 0.10f)
                                         2 -> splitHigh = nx.coerceIn(splitMid + 0.10f, 0.90f)
                                     }
+                                    currentOnParametricCurvesChanged(
+                                        currentFullCurves.copy(
+                                            splitShadow = (splitLow * 255f),
+                                            splitMid = (splitMid * 255f),
+                                            splitHighlight = (splitHigh * 255f)
+                                        )
+                                    )
                                 }
                             )
                         }

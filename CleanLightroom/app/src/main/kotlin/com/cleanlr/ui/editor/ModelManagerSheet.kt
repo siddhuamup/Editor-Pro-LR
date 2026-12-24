@@ -197,13 +197,13 @@ fun ModelManagerBottomSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "AI Engine & On-Demand Models",
+                        text = "AI Engine & Offline Models",
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Lightweight Base APK • ONNX Runtime ${OnnxSessionManager.ORT_VERSION} • Offline Cache",
+                        text = "Core Models Fixed in APK • AI Expand Download-On-Demand",
                         color = Color(0xFF4CD964),
                         fontSize = 11.sp
                     )
@@ -215,7 +215,7 @@ fun ModelManagerBottomSheet(
 
             Spacer(Modifier.height(8.dp))
 
-            // Runtime & Storage Card
+            // Runtime & Storage Card (Core AI suite is fixed offline inside APK; AI Expand pack is downloadable)
             Surface(
                 color = Color(0xFF222226),
                 shape = RoundedCornerShape(10.dp),
@@ -231,29 +231,29 @@ fun ModelManagerBottomSheet(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(painter = painterResource(R.drawable.ic_lr_ai_edit_status), contentDescription = null, tint = Color(0xFF4CD964), modifier = Modifier.size(16.dp))
                             val cachedMb = storageSummary.installedModelsBytes / (1024 * 1024)
+                            val fixedCount = modelStates.values.count { it.spec.id in com.cleanlr.ai.ModelRegistry.FIXED_BUNDLED_IDS && it.isReady }
                             Text(
-                                text = "Offline Cache: ${storageSummary.installedCount}/${storageSummary.totalRegistryCount} Ready (${cachedMb} MB)",
+                                text = "Built-in Core Models: $fixedCount/5 Ready • Cache: ${cachedMb} MB",
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                         Surface(
-                            color = Color(0xFF2B2B31),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.clickable { onOpenCustomEndpointDialog() }
+                            color = Color(0xFF1A2A24),
+                            shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
-                                text = "Server Config",
-                                color = Color(0xFF1DB5A6),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                text = "FIXED SUITE",
+                                color = Color(0xFF4CD964),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
                     }
                     Text(
-                        text = "Storage: filesDir/ai_models • Mode: ${OnnxSessionManager.lastLoadMode}",
+                        text = "Engine: ONNX Runtime ${OnnxSessionManager.ORT_VERSION} • ${OnnxSessionManager.lastLoadMode}",
                         color = Color(0xFFB5B5BE),
                         fontSize = 11.sp
                     )
@@ -272,149 +272,18 @@ fun ModelManagerBottomSheet(
 
             Spacer(Modifier.height(10.dp))
 
-            // Remote URL Base / Local ADB Sideload Guidance Card (when TODO_MODEL_URL placeholders remain)
-            Surface(
-                color = if (hasRemoteUrlConfigured) Color(0xFF1A2520) else Color(0xFF282119),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, if (hasRemoteUrlConfigured) Color(0xFF2F6F4E) else Color(0xFF7B5728)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = if (hasRemoteUrlConfigured) "Hosted Models Base URL Configured" else "Model URLs Pending Setup (Offline Fallbacks Active)",
-                        color = if (hasRemoteUrlConfigured) Color(0xFF7FD1AE) else Color(0xFFFFCA7A),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold
+            val visibleModels = remember(modelStates) {
+                val allowedIds = com.cleanlr.ai.ModelRegistry.FIXED_BUNDLED_IDS +
+                    com.cleanlr.ai.ModelRegistry.EXPAND_DOWNLOAD_IDS +
+                    com.cleanlr.ai.ModelRegistry.ID_BIREFNET_LITE
+                modelStates.values
+                    .filter { it.spec.id in allowedIds }
+                    .sortedWith(
+                        compareByDescending<ModelRuntimeState> {
+                            it.spec.id in com.cleanlr.ai.ModelRegistry.FIXED_BUNDLED_IDS
+                        }.thenBy { it.spec.approxSizeMb }
                     )
-                    Text(
-                        text = "Enter your GitHub Release / Hugging Face base URL or push hosted_ai_models/ via ADB (${com.cleanlr.ai.ModelRegistry.SIDELOAD_DEVICE_DIR}/). ${com.cleanlr.ai.ModelRegistry.MISSING_SEGFORMER_NOTE}",
-                        color = Color(0xFFCCCCCC),
-                        fontSize = 10.sp,
-                        lineHeight = 13.5.sp
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = baseUrlDraft,
-                            onValueChange = { baseUrlDraft = it },
-                            placeholder = { Text("https://.../models/v1", fontSize = 10.sp) },
-                            singleLine = true,
-                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = Color.White),
-                            colors = spectrumTextFieldColors(),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Surface(
-                            color = Color(0xFF0E7C7B),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.clickable { onSaveCustomBaseUrl(baseUrlDraft) }
-                        ) {
-                            Text(
-                                text = "Save URL",
-                                color = Color.White,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onCopySideloadCommand() },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = com.cleanlr.ai.ModelRegistry.SIDELOAD_ADB_COMMAND,
-                            color = Color(0xFF9AB4D2),
-                            fontSize = 9.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        )
-                        Text("Copy ADB", color = SpectrumBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
             }
-
-            Spacer(Modifier.height(10.dp))
-
-            // Optional Desktop LAN Wi-Fi Bridge Card
-            Surface(
-                color = Color(0xFF1E2633),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, SpectrumBlue.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f).padding(end = 10.dp)
-                        ) {
-                            Icon(painter = painterResource(R.drawable.ic_lr_cloud_filled), contentDescription = null, tint = SpectrumBlue, modifier = Modifier.size(18.dp))
-                            Column {
-                                Text("Optional Desktop LAN Bridge (_cleanlr-ai._tcp.)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("Offload FLUX.2 Klein 4B GGUF to local PC (optional)", color = Color(0xFFB0C4DE), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        Surface(
-                            color = Color(0xFF0E7C7B),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.clickable { onStartLanScan() }
-                        ) {
-                            Text(
-                                text = if (isLanScanning) "Scanning..." else "Scan Wi-Fi",
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                    if (discoveredLanServers.isEmpty()) {
-                        Text(
-                            text = "No Desktop Bridge connected — cached mobile models run 100% offline.",
-                            color = Color(0xFF8CA6C5),
-                            fontSize = 10.sp
-                        )
-                    } else {
-                        discoveredLanServers.forEach { srv ->
-                            Surface(
-                                color = Color(0xFF161C26),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onConnectLanServer(srv) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text(srv.serviceName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                        Text("${srv.endpointUrl} • ${srv.modelName}", color = Color(0xFF7FD1AE), fontSize = 10.sp)
-                                    }
-                                    Text("Connect", color = Color(0xFF1DB5A6), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
 
             LazyColumn(
                 modifier = Modifier
@@ -423,7 +292,7 @@ fun ModelManagerBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
-                items(modelStates.values.toList(), key = { it.spec.id }) { item ->
+                items(visibleModels, key = { it.spec.id }) { item ->
                     val spec = item.spec
                     val actualMb = if (item.totalBytes > 0L) (item.totalBytes / (1024 * 1024)).toInt() else spec.approxSizeMb
                     Surface(
@@ -498,8 +367,16 @@ fun ModelManagerBottomSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                when (item.status) {
-                                    ModelStatus.READY, ModelStatus.INSTALLED -> {
+                                val isFixedBuiltIn = spec.id in com.cleanlr.ai.ModelRegistry.FIXED_BUNDLED_IDS
+                                when {
+                                    isFixedBuiltIn && item.isReady -> {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = null, tint = Color(0xFF4CD964), modifier = Modifier.size(16.dp))
+                                            Text("Built-in Offline (Fixed)", color = Color(0xFF4CD964), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        Text("Locked", color = Color(0xFF8A8A94), fontSize = 10.sp)
+                                    }
+                                    item.status == ModelStatus.READY || item.status == ModelStatus.INSTALLED -> {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = null, tint = Color(0xFF4CD964), modifier = Modifier.size(16.dp))
                                             Text("Ready (100% Offline)", color = Color(0xFF4CD964), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -510,25 +387,23 @@ fun ModelManagerBottomSheet(
                                             Text("Remove", color = Color(0xFFFF6B6B), fontSize = 10.sp)
                                         }
                                     }
-                                    ModelStatus.BUNDLED_READY -> {
+                                    item.status == ModelStatus.BUNDLED_READY -> {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = null, tint = Color(0xFF4CD964), modifier = Modifier.size(16.dp))
-                                            Text("Dev Bundled Ready", color = Color(0xFF4CD964), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("Built-in Offline (Fixed)", color = Color(0xFF4CD964), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         }
-                                        TextButton(onClick = { onImportLocalModel(spec.id) }) {
-                                            Text("Override", color = Color(0xFFB0B0B8), fontSize = 10.sp)
-                                        }
+                                        Text("Locked", color = Color(0xFF8A8A94), fontSize = 10.sp)
                                     }
-                                    ModelStatus.DOWNLOADING -> {
+                                    item.status == ModelStatus.DOWNLOADING -> {
                                         Text("Downloading ${item.progressPercent}%…", color = SpectrumBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         TextButton(onClick = { onPauseDownload(spec.id) }) {
                                             Text("Pause", color = Color(0xFFFFB74D), fontSize = 11.sp)
                                         }
                                     }
-                                    ModelStatus.VERIFYING -> {
+                                    item.status == ModelStatus.VERIFYING -> {
                                         Text("Verifying SHA-256…", color = SpectrumBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     }
-                                    ModelStatus.ERROR, ModelStatus.FAILED -> {
+                                    item.status == ModelStatus.ERROR || item.status == ModelStatus.FAILED -> {
                                         Text(
                                             text = item.errorMessage ?: "Download error",
                                             color = Color(0xFFFF7B7B),
@@ -537,47 +412,35 @@ fun ModelManagerBottomSheet(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f).padding(end = 8.dp)
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            if (spec.runsOnMobile) {
-                                                TextButton(onClick = { onDownloadModel(spec.id) }) {
-                                                    Text("Retry", color = SpectrumBlue, fontSize = 11.sp)
-                                                }
-                                            }
-                                            OutlinedButton(
-                                                onClick = { onImportLocalModel(spec.id) },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                            ) {
-                                                Text("Import .${spec.format.ext}", color = Color(0xFFD0D0D6), fontSize = 10.sp)
+                                        if (spec.runsOnMobile) {
+                                            TextButton(onClick = { onDownloadModel(spec.id) }) {
+                                                Text("Retry", color = SpectrumBlue, fontSize = 11.sp)
                                             }
                                         }
                                     }
                                     else -> {
                                         Text(
-                                            text = if (!spec.runsOnMobile) "Desktop LAN Only" else "On-Demand (${spec.approxSizeMb} MB)",
+                                            text = if (spec.id in com.cleanlr.ai.ModelRegistry.EXPAND_DOWNLOAD_IDS) {
+                                                "AI Expand Download (${spec.approxSizeMb} MB)"
+                                            } else {
+                                                "On-Demand Add-on (${spec.approxSizeMb} MB)"
+                                            },
                                             color = Color(0xFF8A8A94),
                                             fontSize = 10.sp
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            if (spec.runsOnMobile) {
-                                                Surface(
-                                                    color = SpectrumBlue,
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    modifier = Modifier.clickable { onDownloadModel(spec.id) }
-                                                ) {
-                                                    Text(
-                                                        text = "Download",
-                                                        color = Color.White,
-                                                        fontSize = 10.5.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                                    )
-                                                }
-                                            }
-                                            OutlinedButton(
-                                                onClick = { onImportLocalModel(spec.id) },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        if (spec.runsOnMobile) {
+                                            Surface(
+                                                color = SpectrumBlue,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.clickable { onDownloadModel(spec.id) }
                                             ) {
-                                                Text("Import .${spec.format.ext}", color = Color(0xFFD0D0D6), fontSize = 10.sp)
+                                                Text(
+                                                    text = "Download",
+                                                    color = Color.White,
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                )
                                             }
                                         }
                                     }

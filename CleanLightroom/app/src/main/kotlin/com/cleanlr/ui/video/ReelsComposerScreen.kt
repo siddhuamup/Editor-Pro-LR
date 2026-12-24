@@ -10,11 +10,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MovieCreation
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,10 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cleanlr.R
 import com.cleanlr.catalog.MediaAsset
 import com.cleanlr.engine.video.ProceduralBeatTrackGenerator
 import com.cleanlr.engine.video.ReelClipSpec
@@ -79,7 +76,7 @@ fun ReelsComposerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(painter = painterResource(R.drawable.ic_lr_back_chevron), contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
             }
             Text(
                 text = "Reels Composer (9:16)",
@@ -129,7 +126,7 @@ fun ReelsComposerScreen(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(20.dp)) {
-                Icon(Icons.Default.MovieCreation, contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(48.dp))
+                Icon(painter = painterResource(R.drawable.ic_lr_edit_replay_video), contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(48.dp))
                 Spacer(Modifier.height(10.dp))
                 val totalSec = clips.sumOf { it.durationMs } / 1000.0
                 Text(
@@ -179,7 +176,7 @@ fun ReelsComposerScreen(
                                 modifier = Modifier.size(20.dp),
                                 onClick = { clips = clips.filterIndexed { i, _ -> i != idx } }
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Remove", tint = Color(0xFFEB5E5E), modifier = Modifier.size(16.dp))
+                                Icon(painter = painterResource(R.drawable.ic_lr_mask_delete), contentDescription = "Remove", tint = Color(0xFFEB5E5E), modifier = Modifier.size(16.dp))
                             }
                         }
                         Spacer(Modifier.height(4.dp))
@@ -224,7 +221,7 @@ fun ReelsComposerScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                        Icon(painter = painterResource(R.drawable.ic_lr_video_volume), contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(track.title, color = Color.White, fontSize = 12.sp)
                     }

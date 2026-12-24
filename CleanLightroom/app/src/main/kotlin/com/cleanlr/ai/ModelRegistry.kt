@@ -228,8 +228,8 @@ object ModelRegistry {
             downloadUrl = URL_MOBILESAM,
             expectedSha256 = "bb93629d897c07493b3df46b1e40b2a27c9211f0ae623c748c6e801910bd730c",
             runsOnMobile = true,
-            bundledInApk = false,
-            description = "Optional tap & box interactive object refinement paired with BiRefNet Subject selection."
+            bundledInApk = true,
+            description = "Fixed built-in INT8 tap/box & offline subject segmentation (SAM 2.1 Tiny)."
         ),
         ModelSpec(
             id = ID_SEGFORMER_SKY,
@@ -256,8 +256,8 @@ object ModelRegistry {
             downloadUrl = URL_DEPTH_ANYTHING_V2,
             expectedSha256 = "2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04",
             runsOnMobile = true,
-            bundledInApk = false,
-            description = "Smooth 0.0–1.0 normalized monocular depth map powering tap-to-focus & Optical CoC Bokeh."
+            bundledInApk = true,
+            description = "Fixed built-in FP16 0.0–1.0 monocular depth map powering Lens Blur & Depth Range."
         ),
         ModelSpec(
             id = ID_LAMA,
@@ -270,8 +270,8 @@ object ModelRegistry {
             downloadUrl = URL_LAMA,
             expectedSha256 = "b2b1d6971fa703b925e56f41e7c46022fbe67b34f7d4acfae3dff03c23d6f820",
             runsOnMobile = true,
-            bundledInApk = false,
-            description = "Fast on-device AI Expand (skies/textures), object removal, and Clean-Plate background fill."
+            bundledInApk = true,
+            description = "Fixed built-in FP16 lightweight Remove / Inpainting & Clean-Plate engine."
         ),
         ModelSpec(
             id = ID_SD_TURBO_INPAINT,
@@ -410,7 +410,7 @@ object ModelRegistry {
             downloadUrl = URL_TEED_EDGE,
             expectedSha256 = "6137df02dda8fb209b7f3429cba4074aaf393218350e174185f3a06353c63e90",
             runsOnMobile = true,
-            bundledInApk = false,
+            bundledInApk = true,
             description = "Ultra-light 58K-param BIPED edge CNN (250 KB) for crisp mask boundaries and focus guides."
         ),
         ModelSpec(
@@ -424,13 +424,25 @@ object ModelRegistry {
             downloadUrl = URL_LDC_EDGE,
             expectedSha256 = "02503cdea80a6da3aecd0cfecdc327fe2fd99207bff63e9bcd843ffb2eb16b63",
             runsOnMobile = true,
-            bundledInApk = false,
+            bundledInApk = true,
             description = "High-detail 0.7M-param dense CNN (2.6 MB) for thin powerline detection and precision edge-stop masking."
         )
     )
 
     val MOBILE_MODELS: List<ModelSpec> = ALL_MODELS.filter { it.runsOnMobile }
     val BUNDLED_MOBILE_MODELS: List<ModelSpec> = ALL_MODELS.filter { it.bundledInApk }
+    val EXPAND_DOWNLOAD_IDS: Set<String> = setOf(
+        ID_SD_TURBO_INPAINT,
+        ID_SD_VAE_ENCODER,
+        ID_SD_VAE_DECODER
+    )
+    val FIXED_BUNDLED_IDS: Set<String> = setOf(
+        ID_MOBILESAM,
+        ID_DEPTH_ANYTHING_V2,
+        ID_LAMA,
+        ID_TEED_EDGE,
+        ID_LDC_EDGE
+    )
 
     fun byId(id: String): ModelSpec? = ALL_MODELS.find { it.id == id }
 }

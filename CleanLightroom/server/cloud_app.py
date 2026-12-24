@@ -23,9 +23,74 @@ from auth import (
 from database import db_tx, init_db
 
 
+def _seed_showcase_community_posts(conn: Any) -> None:
+    """Seeds real curated community looks into SQLite when community_posts is empty."""
+    count_row = conn.execute("SELECT COUNT(*) AS c FROM community_posts").fetchone()
+    if count_row and int(count_row["c"]) > 0:
+        return
+    now = int(time.time())
+    creator_id = "usr_studioraw_showcase"
+    with db_tx(conn):
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO users (id, email, password_hash, display_name, plan_tier, ai_credits, created_at, updated_at)
+            VALUES (?, 'showcase@studioraw.app', NULL, 'StudioRAW Showcase', 'studio', 999, ?, ?)
+            """,
+            (creator_id, now, now),
+        )
+        samples = [
+            ("post_seed_01", "@elena_raw", "Golden Hour Coastal Glow", "Golden Hour", 142, 38, {
+                "profile": "Adobe Color",
+                "basic": {"exposure": 0.22, "contrast": 14.0, "highlights": -42.0, "shadows": 34.0, "whites": 12.0, "blacks": -10.0, "temperature": 6350.0, "tint": 8.0},
+                "presence": {"clarity": 16.0, "vibrance": 24.0, "saturation": 6.0}
+            }),
+            ("post_seed_02", "@kai_film", "Portra 400 Natural Portrait", "Portraits", 198, 64, {
+                "profile": "Adobe Portrait",
+                "basic": {"exposure": 0.18, "contrast": -8.0, "highlights": -28.0, "shadows": 24.0, "whites": -6.0, "blacks": 12.0, "temperature": 5850.0, "tint": 6.0},
+                "presence": {"clarity": -6.0, "vibrance": 14.0, "saturation": -4.0}
+            }),
+            ("post_seed_03", "@mira_street", "Teal & Amber Cinema", "Street", 176, 51, {
+                "profile": "Modern 07",
+                "basic": {"exposure": -0.10, "contrast": 24.0, "highlights": -48.0, "shadows": 18.0, "whites": 14.0, "blacks": -18.0, "temperature": 5100.0, "tint": -4.0},
+                "presence": {"clarity": 22.0, "dehaze": 12.0, "vibrance": 18.0}
+            }),
+            ("post_seed_04", "@noah_mono", "Silver Gelatin Contrast", "Black & White", 115, 29, {
+                "isBlackAndWhite": True,
+                "basic": {"exposure": 0.08, "contrast": 32.0, "highlights": -26.0, "shadows": -12.0, "whites": 28.0, "blacks": -24.0},
+                "presence": {"clarity": 28.0, "texture": 16.0}
+            }),
+            ("post_seed_05", "@sora_alps", "Crisp Alpine Peak", "Landscape", 211, 72, {
+                "profile": "Adobe Landscape",
+                "basic": {"exposure": 0.05, "contrast": 18.0, "highlights": -52.0, "shadows": 36.0, "whites": 16.0, "blacks": -12.0, "temperature": 5300.0},
+                "presence": {"texture": 18.0, "clarity": 20.0, "dehaze": 14.0, "vibrance": 22.0}
+            }),
+            ("post_seed_06", "@kenji_night", "Tokyo Midnight Rain", "Night", 163, 47, {
+                "basic": {"exposure": -0.18, "contrast": 20.0, "highlights": -58.0, "shadows": 30.0, "blacks": -14.0, "temperature": 4350.0, "tint": 14.0},
+                "presence": {"clarity": 18.0, "dehaze": 10.0, "vibrance": 26.0}
+            }),
+            ("post_seed_07", "@clara_vint", "Warm Analog Fade", "Retro", 129, 33, {
+                "basic": {"exposure": 0.14, "contrast": -12.0, "highlights": -22.0, "shadows": 16.0, "blacks": 18.0, "temperature": 6100.0, "tint": 4.0},
+                "presence": {"clarity": -8.0, "saturation": -10.0, "vibrance": 12.0}
+            }),
+            ("post_seed_08", "@devon_arch", "Minimalist Warm Stone", "Architecture", 94, 21, {
+                "basic": {"exposure": 0.10, "contrast": 16.0, "highlights": -30.0, "shadows": 14.0, "whites": 10.0, "blacks": -8.0, "temperature": 5650.0},
+                "presence": {"texture": 14.0, "clarity": 12.0, "saturation": -8.0}
+            }),
+        ]
+        for idx, (pid, author, title, cat, likes, remixes, rec) in enumerate(samples):
+            conn.execute(
+                """
+                INSERT INTO community_posts (id, user_id, author_name, title, category, recipe_json, remixes_count, likes_count, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (pid, creator_id, author, title, cat, json.dumps(rec), remixes, likes, now - idx * 3600),
+            )
+
+
 def create_app(db_path: Optional[str] = None) -> FastAPI:
     resolved_db = db_path or os.environ.get("CLEANLR_DB_PATH", "./cleanlr_cloud.db")
     conn = init_db(resolved_db)
+    _seed_showcase_community_posts(conn)
     auth_limiter = SlidingWindowRateLimiter(max_requests=40, window_seconds=60)
 
     app = FastAPI(title="StudioRAW Cloud & Sync API", version="1.0.0")
@@ -118,6 +183,17 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     @app.get("/health")
     def health():
         return {"status": "ok", "service": "studioraw-cloud"}
+
+    @app.post("/v1/community/posts/{post_id}/like")
+    def like_community_post(post_id: str, delta: int = 1):
+        step = 1 if delta >= 0 else -1
+        with db_tx(conn):
+            row = conn.execute("SELECT likes_count FROM community_posts WHERE id = ?", (post_id,)).fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Community post not found")
+            new_likes = max(0, int(row["likes_count"]) + step)
+            conn.execute("UPDATE community_posts SET likes_count = ? WHERE id = ?", (new_likes, post_id))
+        return {"post_id": post_id, "likes_count": new_likes}
 
     @app.get("/v1/models/manifest")
     def models_manifest():

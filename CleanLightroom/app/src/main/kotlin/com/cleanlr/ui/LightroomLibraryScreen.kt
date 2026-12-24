@@ -62,6 +62,7 @@ import com.cleanlr.storage.LibraryFolder
 import com.cleanlr.storage.LocalDocumentStore
 import com.cleanlr.storage.VirtualCopyRecord
 import com.cleanlr.ui.components.*
+import com.cleanlr.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -676,7 +677,7 @@ fun LightroomLibraryScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_lr_search_bar),
                                 contentDescription = "Search Community",
-                                tint = if (communitySearchOpen) Color(0xFF1DB5A6) else Color(0xFFE3E3E3),
+                                tint = if (communitySearchOpen) SpectrumBlue else Color(0xFFE3E3E3),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -693,7 +694,7 @@ fun LightroomLibraryScreen(
                                 .padding(horizontal = 6.dp)
                                 .size(24.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF1DB5A6))
+                                .background(SpectrumBlue)
                                 .clickable { activeDrawerDialogTopic = "Account" }
                         )
                     } else if (workspace == LightroomWorkspace.LIGHTROOM) {
@@ -707,7 +708,7 @@ fun LightroomLibraryScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_lr_search_bar),
                                 contentDescription = "Search",
-                                tint = if (searchOpen || selectedSmartChip != null) Color(0xFF1DB5A6) else Color(0xFFE3E3E3),
+                                tint = if (searchOpen || selectedSmartChip != null) SpectrumBlue else Color(0xFFE3E3E3),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -836,7 +837,7 @@ fun LightroomLibraryScreen(
                                             text = {
                                                 Text(
                                                     text = (if (activeAlbum == null && collection == item) "✓ $item" else item) + suffix,
-                                                    color = if (activeAlbum == null && collection == item) Color(0xFF1DB5A6) else Color.White
+                                                    color = if (activeAlbum == null && collection == item) SpectrumBlue else Color.White
                                                 )
                                             },
                                             onClick = {
@@ -869,7 +870,7 @@ fun LightroomLibraryScreen(
                                                 text = {
                                                     Text(
                                                         text = "   ${album.name} (${album.photoUriStrings.size})",
-                                                        color = if (selectedAlbumId == album.id) Color(0xFF1DB5A6) else Color.White
+                                                        color = if (selectedAlbumId == album.id) SpectrumBlue else Color.White
                                                     )
                                                 },
                                                 onClick = {
@@ -885,14 +886,14 @@ fun LightroomLibraryScreen(
                                                 Icon(
                                                     painter = painterResource(R.drawable.ic_lr_move_to_album),
                                                     contentDescription = null,
-                                                    tint = Color(0xFF1DB5A6),
+                                                    tint = SpectrumBlue,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             },
                                             text = {
                                                 Text(
                                                     text = "${album.name} (${album.photoUriStrings.size})",
-                                                    color = if (selectedAlbumId == album.id) Color(0xFF1DB5A6) else Color.White
+                                                    color = if (selectedAlbumId == album.id) SpectrumBlue else Color.White
                                                 )
                                             },
                                             onClick = {
@@ -908,11 +909,11 @@ fun LightroomLibraryScreen(
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_lr_add_to_album),
                                                 contentDescription = null,
-                                                tint = Color(0xFF1DB5A6),
+                                                tint = SpectrumBlue,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         },
-                                        text = { Text("Create Album", color = Color(0xFF1DB5A6), fontWeight = FontWeight.Medium) },
+                                        text = { Text("Create Album", color = SpectrumBlue, fontWeight = FontWeight.Medium) },
                                         onClick = {
                                             showCollectionMenu = false
                                             showCreateAlbumDialog = true
@@ -923,11 +924,11 @@ fun LightroomLibraryScreen(
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_lr_folder),
                                                 contentDescription = null,
-                                                tint = Color(0xFF1DB5A6),
+                                                tint = SpectrumBlue,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         },
-                                        text = { Text("Create Folder", color = Color(0xFF1DB5A6), fontWeight = FontWeight.Medium) },
+                                        text = { Text("Create Folder", color = SpectrumBlue, fontWeight = FontWeight.Medium) },
                                         onClick = {
                                             showCollectionMenu = false
                                             showCreateFolderDialog = true
@@ -943,7 +944,7 @@ fun LightroomLibraryScreen(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lr_filter_funnel),
                                     contentDescription = "Filter photos",
-                                    tint = if (filterMode != "All") Color(0xFF1DB5A6) else Color(0xFFE3E3E3),
+                                    tint = if (filterMode != "All") SpectrumBlue else Color(0xFFE3E3E3),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -957,7 +958,7 @@ fun LightroomLibraryScreen(
                                         text = {
                                             Text(
                                                 text = if (filterMode == mode) "✓ $mode" else mode,
-                                                color = if (filterMode == mode) Color(0xFF1DB5A6) else Color.White
+                                                color = if (filterMode == mode) SpectrumBlue else Color.White
                                             )
                                         },
                                         onClick = {
@@ -975,7 +976,7 @@ fun LightroomLibraryScreen(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lr_sort_order),
                                     contentDescription = "Sort photos",
-                                    tint = if (sortMode != "Newest") Color(0xFF1DB5A6) else Color(0xFFE3E3E3),
+                                    tint = if (sortMode != "Newest") SpectrumBlue else Color(0xFFE3E3E3),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -989,7 +990,7 @@ fun LightroomLibraryScreen(
                                         text = {
                                             Text(
                                                 text = if (sortMode == key) "✓ $label" else label,
-                                                color = if (sortMode == key) Color(0xFF1DB5A6) else Color.White
+                                                color = if (sortMode == key) SpectrumBlue else Color.White
                                             )
                                         },
                                         onClick = {
@@ -1015,11 +1016,11 @@ fun LightroomLibraryScreen(
                             smartSearchChips.forEach { chip ->
                                 val isSelected = selectedSmartChip == chip
                                 Surface(
-                                    color = if (isSelected) Color(0xFF1DB5A6) else Color(0xFF1F1F24),
+                                    color = if (isSelected) SpectrumBlue else Color(0xFF1F1F24),
                                     shape = RoundedCornerShape(16.dp),
                                     border = androidx.compose.foundation.BorderStroke(
                                         0.8.dp,
-                                        if (isSelected) Color(0xFF1DB5A6) else Color(0xFF36363E)
+                                        if (isSelected) SpectrumBlue else Color(0xFF36363E)
                                     ),
                                     modifier = Modifier.clickable {
                                         selectedSmartChip = if (isSelected) null else chip
@@ -1071,7 +1072,7 @@ fun LightroomLibraryScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    color = if (selectedPeopleCluster == null) Color(0xFF1DB5A6) else Color(0xFF222228),
+                                    color = if (selectedPeopleCluster == null) SpectrumBlue else Color(0xFF222228),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.clickable { selectedPeopleCluster = null }
                                 ) {
@@ -1105,7 +1106,7 @@ fun LightroomLibraryScreen(
                                     Surface(
                                         color = if (selected) Color(0xFF172D4B) else Color(0xFF222228),
                                         shape = RoundedCornerShape(14.dp),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Color(0xFF1DB5A6) else Color(0xFF34343C)),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) SpectrumBlue else Color(0xFF34343C)),
                                         modifier = Modifier.clickable {
                                             selectedPeopleCluster = if (selected) null else cluster.clusterKey
                                         }
@@ -1302,7 +1303,7 @@ fun LightroomLibraryScreen(
                                 TextButton(onClick = {
                                     selectedItemKeys = if (selectedItemKeys.size == visibleGridItems.size) emptySet()
                                     else visibleGridItems.map { it.itemKey }.toSet()
-                                }) { Text("All", color = Color(0xFF1DB5A6), fontSize = 12.sp) }
+                                }) { Text("All", color = SpectrumBlue, fontSize = 12.sp) }
 
                                 TextButton(onClick = {
                                     isMultiSelectMode = false
@@ -1450,7 +1451,7 @@ fun LightroomLibraryScreen(
                                     .align(Alignment.BottomEnd)
                                     .padding(end = 18.dp, bottom = 18.dp),
                                 shape = RoundedCornerShape(28.dp),
-                                color = Color(0xFF0E7C7B),
+                                color = spectrum_400_blue,
                                 shadowElevation = 6.dp
                             ) {
                                 Row(
@@ -1574,7 +1575,7 @@ fun LightroomLibraryScreen(
                     Spacer(Modifier.width(16.dp))
                     Text("Square grid", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     if (!isJustifiedGrid) {
-                        Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = "Active", tint = Color(0xFF1DB5A6), modifier = Modifier.size(18.dp))
+                        Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = "Active", tint = SpectrumBlue, modifier = Modifier.size(18.dp))
                     }
                 }
                 Row(
@@ -1588,7 +1589,7 @@ fun LightroomLibraryScreen(
                     Spacer(Modifier.width(16.dp))
                     Text("Justified grid", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     if (isJustifiedGrid) {
-                        Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = "Active", tint = Color(0xFF1DB5A6), modifier = Modifier.size(18.dp))
+                        Icon(painter = painterResource(R.drawable.ic_lr_select_checkmark), contentDescription = "Active", tint = SpectrumBlue, modifier = Modifier.size(18.dp))
                     }
                 }
                 Row(
@@ -1647,9 +1648,9 @@ fun LightroomLibraryScreen(
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(painter = painterResource(R.drawable.ic_lr_import_add), contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(22.dp))
+                    Icon(painter = painterResource(R.drawable.ic_lr_import_add), contentDescription = null, tint = SpectrumBlue, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(16.dp))
-                    Text("Add photos", color = Color(0xFF1DB5A6), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Add photos", color = SpectrumBlue, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
                 Row(
                     modifier = Modifier
@@ -2200,8 +2201,8 @@ private fun LibraryNavigationDrawerContent(
         DrawerItem(
             painter = painterResource(R.drawable.ic_lr_star_filled),
             label = "Premium Features",
-            tint = Color(0xFF1DB5A6),
-            labelColor = Color(0xFF1DB5A6),
+            tint = SpectrumBlue,
+            labelColor = SpectrumBlue,
             onClick = { onSelectTopic("Premium Features") }
         )
         DrawerItem(painter = painterResource(R.drawable.ic_lr_ai_edit_status), label = "Early access", onClick = { onSelectTopic("Early access") })
@@ -2316,7 +2317,7 @@ private fun LibraryPhotoTile(
             .background(Color(0xFF282828))
             .then(
                 when {
-                    isSelected -> Modifier.border(2.5.dp, Color(0xFF1DB5A6), RoundedCornerShape(2.dp))
+                    isSelected -> Modifier.border(2.5.dp, SpectrumBlue, RoundedCornerShape(2.dp))
                     virtualCopy != null -> Modifier.border(1.dp, Color(0x881686FF), RoundedCornerShape(2.dp))
                     else -> Modifier
                 }
@@ -2341,7 +2342,7 @@ private fun LibraryPhotoTile(
                     .padding(6.dp)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(if (isSelected) Color(0xFF1DB5A6) else Color(0x88000000))
+                    .background(if (isSelected) SpectrumBlue else Color(0x88000000))
                     .border(1.5.dp, Color.White, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -2437,8 +2438,8 @@ private fun hasImageReadPermission(context: Context, permission: String): Boolea
 
 @Composable
 private fun libraryNavigationColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = Color(0xFF1DB5A6),
-    selectedTextColor = Color(0xFF1DB5A6),
+    selectedIconColor = SpectrumBlue,
+    selectedTextColor = SpectrumBlue,
     indicatorColor = Color.Transparent,
     unselectedIconColor = Color(0xFFB7B7B7),
     unselectedTextColor = Color(0xFFB7B7B7)

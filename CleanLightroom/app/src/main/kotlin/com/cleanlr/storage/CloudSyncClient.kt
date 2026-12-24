@@ -6,8 +6,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -136,6 +142,101 @@ class CloudSyncClient(private val context: Context) {
             val appliedIds = ops.map { it.opId }
             store.markSyncOperationsCompleted(appliedIds)
             appliedIds.size
+        }
+    }
+
+    data class RemoteCommunityPost(
+        val id: String,
+        val authorName: String,
+        val title: String,
+        val category: String,
+        val recipeJson: JsonObject,
+        val remixesCount: Int,
+        val likesCount: Int
+    )
+
+    suspend fun fetchCommunityPosts(
+        baseUrl: String = loadSession().serverBaseUrl,
+        category: String? = null
+    ): Result<List<RemoteCommunityPost>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanBase = baseUrl.trimEnd('/')
+            val catQuery = if (!category.isNullOrBlank()) "?category=${java.net.URLEncoder.encode(category, "UTF-8")}" else ""
+            val (code, respText) = request("GET", "$cleanBase/v1/community/posts$catQuery", null, null)
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val root = json.parseToJsonElement(respText).jsonObject
+            val arr = root["posts"]?.jsonArray ?: JsonArray(emptyList())
+            arr.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val rObj = runCatching {
+                    val rEl = o["recipe_json"]
+                    when (rEl) {
+                        is JsonObject -> rEl
+                        is JsonPrimitive -> json.parseToJsonElement(rEl.content).jsonObject
+                        else -> JsonObject(emptyMap())
+                    }
+                }.getOrDefault(JsonObject(emptyMap()))
+                RemoteCommunityPost(
+                    id = o["id"]?.jsonPrimitive?.content.orEmpty(),
+                    authorName = o["author_name"]?.jsonPrimitive?.content ?: "@creator",
+                    title = o["title"]?.jsonPrimitive?.content ?: "Studio Look",
+                    category = o["category"]?.jsonPrimitive?.content ?: "Landscape",
+                    recipeJson = rObj,
+                    remixesCount = o["remixes_count"]?.jsonPrimitive?.intOrNull ?: 0,
+                    likesCount = o["likes_count"]?.jsonPrimitive?.intOrNull ?: 0
+                )
+            }
+        }
+    }
+
+    suspend fun publishCommunityPost(
+        title: String,
+        category: String,
+        recipe: com.cleanlr.model.EditRecipe
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val session = loadSession()
+        if (!session.isSignedIn) return@withContext Result.failure(IllegalStateException("Not signed in"))
+        runCatching {
+            val recipeEl = json.parseToJsonElement(json.encodeToString(recipe)).jsonObject
+            val bodyObj = buildJsonObject {
+                put("title", title)
+                put("category", category)
+                put("recipe_json", recipeEl)
+            }
+            val (code, respText) = request(
+                "POST",
+                "${session.serverBaseUrl}/v1/community/posts",
+                bodyObj.toString(),
+                session.accessToken
+            )
+            if (code !in 200..299) throw IllegalStateException("HTTP $code: $respText")
+            json.parseToJsonElement(respText).jsonObject["post_id"]?.jsonPrimitive?.content.orEmpty()
+        }
+    }
+
+    suspend fun likeCommunityPost(
+        postId: String,
+        delta: Int = 1,
+        baseUrl: String = loadSession().serverBaseUrl
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanBase = baseUrl.trimEnd('/')
+            val (code, respText) = request("POST", "$cleanBase/v1/community/posts/$postId/like?delta=$delta", "{}", null)
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            json.parseToJsonElement(respText).jsonObject["likes_count"]?.jsonPrimitive?.intOrNull ?: 0
+        }
+    }
+
+    suspend fun remixCommunityPost(
+        postId: String,
+        baseUrl: String = loadSession().serverBaseUrl
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        val session = loadSession()
+        if (!session.isSignedIn) return@withContext Result.failure(IllegalStateException("Local remix"))
+        runCatching {
+            val (code, respText) = request("POST", "${baseUrl.trimEnd('/')}/v1/community/posts/$postId/remix", "{}", session.accessToken)
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            json.parseToJsonElement(respText).jsonObject["remixes_count"]?.jsonPrimitive?.intOrNull ?: 1
         }
     }
 

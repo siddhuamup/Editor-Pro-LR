@@ -161,7 +161,11 @@ void main() {
         vec3 baseLin;
         if (uHasOpticalMaps == 1) {
             vec3 cleanSrgb = texture(uCleanPlateTex, mapUv).rgb;
-            baseLin = M_sRGB2ProPhoto * srgb2lin(cleanSrgb);
+            vec3 cleanLin = M_sRGB2ProPhoto * srgb2lin(cleanSrgb);
+            float origLum = max(dot(origLinear, vec3(0.2126, 0.7152, 0.0722)), 0.01);
+            float cleanLum = max(dot(cleanLin, vec3(0.2126, 0.7152, 0.0722)), 0.01);
+            float gradeGain = clamp(origLum / cleanLum, 0.45, 2.25);
+            baseLin = cleanLin * mix(1.0, gradeGain, smoothstep(0.05, 0.25, origLum));
         } else {
             // Suppress sharp foreground bleed when optical clean plate isn't generated yet
             float fgAlpha = sampleAlpha(mapUv);
@@ -311,6 +315,11 @@ void main() {
             if (uHasOpticalMaps == 1) {
                 vec3 srgbClean = texture(uCleanPlateTex, tapMapUv).rgb;
                 crispClean = M_sRGB2ProPhoto * srgb2lin(srgbClean);
+                // Match graded background tone when tap depth aligns with center focal status
+                if (tapAlpha < 0.25) {
+                    vec3 tapGraded = texture(uOriginalTex, tapUv).rgb;
+                    crispClean = mix(crispClean, tapGraded, 0.85);
+                }
                 float lum = dot(crispClean, vec3(0.2126, 0.7152, 0.0722));
                 float hdrSpecularBoost = 1.0 + uBokehBoost * pow(max(lum - 0.88, 0.0) / 0.12, 1.35) * 4.2;
                 crispClean *= hdrSpecularBoost;
@@ -352,11 +361,12 @@ void main() {
         fgLinear = mix(origLinear, decontamLin, clamp(edgeBand * 0.85, 0.0, 0.85));
     }
 
-    // 5–9% optical partial-occlusion diffraction wrap ONLY at high depth-discontinuity silhouettes
-    // (Attenuated on fine semi-transparent wisps so individual hair strands stay crisp & luminous)
+    // Foreground sharpness MUST respect Focal Range & Refine -> Blur strokes (`centerCoC`),
+    // so sliding Focal Range away or brushing Refine Blur actually blurs foreground subjects too!
+    float inFocalZone = 1.0 - smoothstep(0.0012, 0.0065, centerCoC);
     float solidEdgeFactor = smoothstep(0.35, 0.85, alpha) * (1.0 - smoothstep(0.88, 0.99, alpha));
     float occlusionWrap = clamp((edgeBgOcclusion / float(TAPS)) * 0.16, 0.0, 0.09) * solidEdgeFactor;
-    float effectiveFgAlpha = clamp(alpha - occlusionWrap, 0.0, 1.0);
+    float effectiveFgAlpha = clamp(alpha * inFocalZone - occlusionWrap, 0.0, 1.0);
 
     vec3 composited = mix(finalBg, fgLinear, effectiveFgAlpha);
 

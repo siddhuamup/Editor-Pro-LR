@@ -24,6 +24,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -621,7 +622,6 @@ fun EditorScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
-                                        .clip(RoundedCornerShape(6.dp))
                                         .pointerInput(canUndo, canRedo) {
                                             detectTapGestures(
                                                 onTap = {
@@ -1245,7 +1245,7 @@ fun EditorScreen(
                         if (selectedMobileTool == "Actions") {
                             if (activeQuickAction != null) 230.dp else 0.dp
                         } else if (isDedicatedSubMode) {
-                            if (activeTab == EditorToolTab.CURVES) 128.dp
+                            if (activeTab == EditorToolTab.CURVES) (if (isParametricCurveMode) 316.dp else 128.dp)
                             else if (activeTab == EditorToolTab.BLUR) (if (blurUi.isFocusRangeMode) 256.dp else if (blurUi.isRefineActive) 304.dp else 224.dp)
                             else if (activeTab == EditorToolTab.PROFILES) 172.dp
                             else 360.dp
@@ -2482,10 +2482,11 @@ fun EditorScreen(
                     if (selectedMobileTool == "Actions") {
                         // Magic tab: keep Auto + Mask quick-actions (Smart Crop, Fix angle, Enhance removed per tasklist)
                         item {
+                            val autoInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .clickable {
+                                    .clickable(interactionSource = autoInteraction, indication = null) {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         viewModel.autoTone()
                                         viewModel.showTransientToast("Auto applied")
@@ -2524,15 +2525,16 @@ fun EditorScreen(
                             "Sky" to R.drawable.ic_lr_mask_sky,
                             "Portrait" to R.drawable.ic_lr_mask_people,
                             "Skin Smooth" to R.drawable.ic_lr_mask_brush,
-                            "Eyes" to R.drawable.ic_lr_mask_radial_gradient,
-                            "Teeth" to R.drawable.ic_lr_auto,
+                            "Eyes" to R.drawable.ic_lr_red_eye,
+                            "Teeth" to R.drawable.ic_lr_preset_adaptive_portrait,
                             "Animate" to R.drawable.ic_lr_edit_replay_video
                         )
                         items(maskActionItems) { (label, iconRes) ->
+                            val actionInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .clickable {
+                                    .clickable(interactionSource = actionInteraction, indication = null) {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         if (label == "Animate") {
                                             if (!isGeneratingReplay) viewModel.createEditReplayVideo(context)
@@ -2616,11 +2618,12 @@ fun EditorScreen(
                     } else {
                         // Adobe Signature "Auto" One-Touch Button + Vertical Divider (Screenshot 083341)
                         item {
+                            val autoToolbarInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .width(46.dp)
-                                    .clickable {
+                                    .clickable(interactionSource = autoToolbarInteraction, indication = null) {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         viewModel.autoTone()
                                     }
@@ -2748,11 +2751,12 @@ fun EditorScreen(
 
                         // Reset Action Button
                         item {
+                            val resetInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .width(46.dp)
-                                    .clickable {
+                                    .clickable(interactionSource = resetInteraction, indication = null) {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         showResetDialog = true
                                     }
@@ -3221,13 +3225,16 @@ private fun MobilePrimaryToolbar(
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    tools.forEach { (label, iconRes) ->
+                tools.forEach { (label, iconRes) ->
+                        val interactionSource = remember { MutableInteractionSource() }
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onToolSelected(label) }
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
+                                ) { onToolSelected(label) }
                                 .padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
@@ -3269,6 +3276,7 @@ private fun MobilePrimaryToolbar(
             ) {
                 tools.forEach { (label, iconRes) ->
                     val active = selectedTool == label
+                    val toolInteractionSource = remember { MutableInteractionSource() }
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -3281,8 +3289,11 @@ private fun MobilePrimaryToolbar(
                                 modifier = Modifier
                                     .size(width = 48.dp, height = 42.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF1DB5A6))
-                                    .clickable { onToolSelected(label) },
+                                    .background(SpectrumBlue)
+                                    .clickable(
+                                        interactionSource = toolInteractionSource,
+                                        indication = null
+                                    ) { onToolSelected(label) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -3302,9 +3313,14 @@ private fun MobilePrimaryToolbar(
                                 )
                             }
                         } else {
-                            IconButton(
-                                onClick = { onToolSelected(label) },
-                                modifier = Modifier.size(42.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clickable(
+                                        interactionSource = toolInteractionSource,
+                                        indication = null
+                                    ) { onToolSelected(label) },
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     painter = painterResource(iconRes),
@@ -3688,7 +3704,7 @@ private fun CropAndExpandPanel(
                                 text = {
                                     Text(
                                         text = if (crop.flipHorizontal) "Flip Horizontal ✓" else "Flip Horizontal",
-                                        color = if (crop.flipHorizontal) Color(0xFF1DB5A6) else Color.White
+                                        color = if (crop.flipHorizontal) SpectrumBlue else Color.White
                                     )
                                 },
                                 onClick = {
@@ -3701,7 +3717,7 @@ private fun CropAndExpandPanel(
                                 text = {
                                     Text(
                                         text = if (crop.flipVertical) "Flip Vertical ✓" else "Flip Vertical",
-                                        color = if (crop.flipVertical) Color(0xFF1DB5A6) else Color.White
+                                        color = if (crop.flipVertical) SpectrumBlue else Color.White
                                     )
                                 },
                                 onClick = {
@@ -4828,6 +4844,7 @@ private fun PortraitLoupeCanvasHost(
             CurveChannel.GREEN -> recipe.curves.green
             CurveChannel.BLUE -> recipe.curves.blue
         },
+        fullCurves = recipe.curves,
         curveChannelColor = if (isParametricCurveMode) Color.White else selectedCurveChannel.color,
         onCurvePointChanged = { updated ->
             val effectiveCh = if (isParametricCurveMode) CurveChannel.RGB else selectedCurveChannel
@@ -4838,6 +4855,9 @@ private fun PortraitLoupeCanvasHost(
                 CurveChannel.BLUE -> recipe.curves.copy(blue = updated)
             }
             viewModel.updateRecipe("Tone Curve") { it.copy(curves = updatedCurves) }
+        },
+        onParametricCurvesChanged = { updatedCurves ->
+            viewModel.updateRecipe("Parametric Curve") { it.copy(curves = updatedCurves) }
         },
         onCurveTouchStart = { viewModel.onSliderTouchStart() },
         onCurveTouchEnd = { viewModel.onSliderTouchEnd(it) },

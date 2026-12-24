@@ -39,6 +39,7 @@ import com.cleanlr.R
 import com.cleanlr.engine.CropGeometryEngine
 import com.cleanlr.model.*
 import com.cleanlr.ui.components.*
+import com.cleanlr.ui.theme.*
 import kotlin.math.*
 
 /**
@@ -1066,7 +1067,7 @@ private fun MaskOverlayModeSelectorPill(
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 text = label,
-                                color = if (key == overlayMode) Color(0xFF1DB5A6) else Color.White,
+                                color = if (key == overlayMode) SpectrumBlue else Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = if (key == overlayMode) FontWeight.SemiBold else FontWeight.Normal
                             )
@@ -1092,7 +1093,7 @@ private fun MaskOverlayModeSelectorPill(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Overlay Opacity", color = Color(0xFFD0D0D6), fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                    Text("${(overlayAlpha * 100f).roundToInt()}%", color = Color(0xFF1DB5A6), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${(overlayAlpha * 100f).roundToInt()}%", color = SpectrumBlue, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Slider(
                     value = overlayAlpha.coerceIn(0.10f, 1.0f),
@@ -1100,7 +1101,7 @@ private fun MaskOverlayModeSelectorPill(
                     valueRange = 0.10f..1.0f,
                     colors = SliderDefaults.colors(
                         thumbColor = Color.White,
-                        activeTrackColor = Color(0xFF1DB5A6),
+                        activeTrackColor = SpectrumBlue,
                         inactiveTrackColor = Color(0xFF3A3A3E)
                     ),
                     modifier = Modifier.height(28.dp)
@@ -1276,7 +1277,7 @@ private fun ActiveSubMaskMiniControls(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Surface(
-                                color = if (isBrushErasing) Color(0xFF0E7C7B) else Color(0xFF2B2B30),
+                                color = if (isBrushErasing) spectrum_400_blue else Color(0xFF2B2B30),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.clickable { onToggleBrushErase() }
                             ) {
@@ -1289,7 +1290,7 @@ private fun ActiveSubMaskMiniControls(
                             }
                             Text(
                                 text = "Done",
-                                color = Color(0xFF1DB5A6),
+                                color = SpectrumBlue,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable { isExpanded = false }
@@ -1303,14 +1304,14 @@ private fun ActiveSubMaskMiniControls(
                 is SubMask.RadialGradient -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Radial Gradient", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                        Text("Done", color = Color(0xFF1DB5A6), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
+                        Text("Done", color = SpectrumBlue, fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
                     }
                     MiniInlineSlider("Feather", subMask.feather, 0f..100f, onRadialFeatherChange)
                 }
                 is SubMask.ColorRange -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Color Range", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                        Text("Done", color = Color(0xFF1DB5A6), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
+                        Text("Done", color = SpectrumBlue, fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
                     }
                     val hues = if (subMask.sampledHues.isNotEmpty()) subMask.sampledHues else listOf(subMask.targetHue)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1332,7 +1333,7 @@ private fun ActiveSubMaskMiniControls(
                 is SubMask.LuminanceRange -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Luminance Range", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                        Text("Done", color = Color(0xFF1DB5A6), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
+                        Text("Done", color = SpectrumBlue, fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
                     }
                     MiniInlineSlider("Min", subMask.minLuminance, 0f..95f) { mn ->
                         onLumaRangeChange(mn, max(mn + 5f, subMask.maxLuminance))
@@ -1345,7 +1346,7 @@ private fun ActiveSubMaskMiniControls(
                 is SubMask.DepthRange -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Depth Range", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                        Text("Done", color = Color(0xFF1DB5A6), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
+                        Text("Done", color = SpectrumBlue, fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
                     }
                     MiniInlineSlider("Near", subMask.minDepth * 100f, 0f..95f) { mn ->
                         val minD = (mn / 100f).coerceIn(0f, 0.95f)
@@ -1361,7 +1362,7 @@ private fun ActiveSubMaskMiniControls(
                 is SubMask.SelectPeople -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Select People", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                        Text("Done", color = Color(0xFF1DB5A6), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
+                        Text("Done", color = SpectrumBlue, fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
                     }
                     SelectPeoplePersonPickerRow(
                         selectedPersonIndex = subMask.personIndex,
@@ -1383,7 +1384,7 @@ private fun ActiveSubMaskMiniControls(
                         parts.forEach { part ->
                             val selected = subMask.personPart == part
                             Surface(
-                                color = if (selected) Color(0xFF0E7C7B) else Color(0xFF28282C),
+                                color = if (selected) spectrum_400_blue else Color(0xFF28282C),
                                 shape = RoundedCornerShape(6.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1402,7 +1403,7 @@ private fun ActiveSubMaskMiniControls(
                 is SubMask.Objects -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Objects (SAM)", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                        Text("Done", color = Color(0xFF1DB5A6), fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
+                        Text("Done", color = SpectrumBlue, fontSize = 11.sp, modifier = Modifier.clickable { isExpanded = false })
                     }
                     Text(
                         text = "Tap an object or drag a bounding box on the photo.",
@@ -1417,7 +1418,7 @@ private fun ActiveSubMaskMiniControls(
                         ) {
                             Text(
                                 text = "Reset Box to Tap",
-                                color = Color(0xFF1DB5A6),
+                                color = SpectrumBlue,
                                 fontSize = 10.5.sp,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
@@ -1708,7 +1709,7 @@ fun AuthenticFloatingMaskDock(
                                                     .background(Color(0xFF28282C))
                                                     .border(
                                                         width = if (isSubSelected) 1.6.dp else 0.8.dp,
-                                                        color = if (isSubSelected) Color(0xFF1DB5A6) else Color(0xFF424248),
+                                                        color = if (isSubSelected) SpectrumBlue else Color(0xFF424248),
                                                         shape = RoundedCornerShape(6.dp)
                                                     )
                                                     .clickable { onSelectSubMask(subIdx) },

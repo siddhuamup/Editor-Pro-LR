@@ -1689,7 +1689,8 @@ fun MaskingSlidersPanel(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(220.dp)
+                            .wrapContentHeight()
+                            .padding(top = 6.dp)
                     )
                 }
             }
@@ -1785,7 +1786,7 @@ fun MaskingSlidersPanel(
                     }
                 )
 
-                // Use Fine Adjustment switch (Screenshot 201109) + dedicated Fine Adjustment micro-slider when enabled
+                // Use Fine Adjustment switch (Screenshot 201109): toggles 0.1° precision scrubbing directly on the Hue slider
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1794,7 +1795,7 @@ fun MaskingSlidersPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Use Fine Adjustment",
+                        text = if (activeLayer.localHueFine) "Use Fine Adjustment (0.1°)" else "Use Fine Adjustment",
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Normal
@@ -1803,24 +1804,6 @@ fun MaskingSlidersPanel(
                         checked = activeLayer.localHueFine,
                         onCheckedChange = { fine ->
                             onUpdateLayerAdjustments(currentLayer.copy(localHueFine = fine))
-                        }
-                    )
-                }
-
-                if (activeLayer.localHueFine) {
-                    val baseHue = (currentLayer.localHue / 5f).roundToInt() * 5f
-                    val fineDelta = (currentLayer.localHue - baseHue).coerceIn(-10f, 10f)
-                    RampedSlider(
-                        label = "Fine Adjustment",
-                        value = fineDelta,
-                        minVal = -10f,
-                        maxVal = 10f,
-                        defaultValue = 0f,
-                        isBipolar = true,
-                        formatPattern = "%+.1f",
-                        onValueChange = { d ->
-                            val next = ((baseHue + d).coerceIn(0f, 360f) * 10f).roundToInt() / 10f
-                            onUpdateLayerAdjustments(currentLayer.copy(localHue = next))
                         }
                     )
                 }
@@ -2112,9 +2095,9 @@ fun CombineSubMaskBottomSheet(
                 ).forEach { (mode, label) ->
                     val isSelected = combineMode == mode
                     Surface(
-                        color = if (isSelected) Color(0xFF0E7C7B) else Color(0xFF222222),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, if (isSelected) Color(0xFF0E7C7B) else Color(0xFF333333)),
+                        color = if (isSelected) spectrum_400_blue else Color(0xFF242428),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(0.8.dp, if (isSelected) SpectrumBlue else Color(0xFF38383E)),
                         modifier = Modifier
                             .weight(1f)
                             .clickable { combineMode = mode }
@@ -2300,6 +2283,7 @@ fun CreateNewMaskBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val view = LocalView.current
     var showMaskHelpDialog by remember { mutableStateOf(false) }
+    var showSelectPeopleParts by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -2324,12 +2308,27 @@ fun CreateNewMaskBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Create new Mask",
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (showSelectPeopleParts) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lr_back_chevron),
+                            contentDescription = "Back",
+                            tint = Color.White,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clickable { showSelectPeopleParts = false }
+                        )
+                    }
+                    Text(
+                        text = if (showSelectPeopleParts) "Select People" else "Create new Mask",
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 IconButton(
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -2348,6 +2347,30 @@ fun CreateNewMaskBottomSheet(
 
             HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp)
 
+            if (showSelectPeopleParts) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SELECT_PEOPLE_PARTS.forEach { part ->
+                        MaskSheetItem(
+                            title = part,
+                            iconRes = R.drawable.ic_lr_mask_people,
+                            showCloud = true,
+                            onClick = {
+                                onSelectSubMask(
+                                    SubMask.SelectPeople(
+                                        id = UUID.randomUUID().toString(),
+                                        personPart = part
+                                    )
+                                )
+                            }
+                        )
+                    }
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2377,7 +2400,7 @@ fun CreateNewMaskBottomSheet(
                     title = "Select People",
                     iconRes = R.drawable.ic_lr_mask_people,
                     showCloud = true,
-                    onClick = { onSelectSubMask(SubMask.SelectPeople(id = UUID.randomUUID().toString())) }
+                    onClick = { showSelectPeopleParts = true }
                 )
                 MaskSheetItem(
                     title = "Objects",
@@ -2466,6 +2489,7 @@ fun CreateNewMaskBottomSheet(
                     onClick = { onSelectSubMask(SubMask.DepthRange(id = UUID.randomUUID().toString())) }
                 )
             }
+            }
         }
     }
 
@@ -2485,11 +2509,12 @@ private fun MaskSheetItem(
     onClick: () -> Unit
 ) {
     Surface(
-        color = Color(0xFF111113),
-        shape = RoundedCornerShape(8.dp),
+        color = Color(0xFF262629),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(0.6.dp, Color(0xFF343439)),
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(52.dp)
             .clickable { onClick() }
     ) {
         Row(
@@ -2501,23 +2526,30 @@ private fun MaskSheetItem(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = title,
-                tint = Color(0xFFD0D0D4),
-                modifier = Modifier.size(22.dp)
+                tint = Color(0xFFEAEAEF),
+                modifier = Modifier.size(21.dp)
             )
             Spacer(modifier = Modifier.width(14.dp))
             Text(
                 text = title,
-                color = Color(0xFFEAEAEF),
+                color = Color.White,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
             if (showCloud) {
                 Icon(
                     painter = painterResource(R.drawable.ic_lr_cloud_filled),
                     contentDescription = "AI Mask",
-                    tint = Color(0xFFA0A0A4),
-                    modifier = Modifier.size(20.dp)
+                    tint = SpectrumTextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lr_chevron_right),
+                    contentDescription = null,
+                    tint = Color(0xFF7A7A82),
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }

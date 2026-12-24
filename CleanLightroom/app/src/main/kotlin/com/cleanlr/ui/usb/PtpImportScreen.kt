@@ -17,11 +17,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,10 +26,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cleanlr.R
 import com.cleanlr.usb.PtpConnectedCamera
 import com.cleanlr.usb.PtpImportManager
 import com.cleanlr.usb.PtpRemoteObject
@@ -110,7 +107,7 @@ fun PtpImportScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(painter = painterResource(R.drawable.ic_lr_back_chevron), contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
             }
             Text(
                 text = activeCamera?.displayName ?: "USB Camera Import (PTP)",
@@ -122,7 +119,7 @@ fun PtpImportScreen(
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = { refreshCamerasAndScan() }) {
-                Icon(Icons.Default.Refresh, contentDescription = "Rescan USB", tint = Color.White)
+                Icon(painter = painterResource(R.drawable.ic_lr_generative_refresh), contentDescription = "Rescan USB", tint = Color.White, modifier = Modifier.size(20.dp))
             }
             if (selectedHandles.isNotEmpty() && activeCamera != null) {
                 Button(
@@ -155,7 +152,7 @@ fun PtpImportScreen(
             cam == null -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(28.dp)) {
-                        Icon(Icons.Default.Usb, contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(56.dp))
+                        Icon(painter = painterResource(R.drawable.ic_lr_camera_pro), contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(56.dp))
                         Spacer(Modifier.height(12.dp))
                         Text("Connect a DSLR / Mirrorless Camera", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
@@ -234,7 +231,7 @@ fun PtpImportScreen(
                             }
                             if (isSel) {
                                 Icon(
-                                    Icons.Default.CheckCircle,
+                                    painter = painterResource(R.drawable.ic_lr_select_checkmark),
                                     contentDescription = "Selected",
                                     tint = Color(0xFF1DB5A6),
                                     modifier = Modifier

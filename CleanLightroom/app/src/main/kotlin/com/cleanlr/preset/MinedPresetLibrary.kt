@@ -714,6 +714,25 @@ object MinedPresetLibrary {
         }
 
     /**
+     * Prevents extreme mined preset sliders (e.g. 12500K WB, ±100 contrast/whites/blacks)
+     * from clipping highlights or blowing out skin/skies on normal photos.
+     */
+    fun sanitizePresetRecipe(recipe: EditRecipe): EditRecipe {
+        val b = recipe.basic
+        val safeBasic = b.copy(
+            exposure = b.exposure.coerceIn(-1.6f, 1.6f),
+            contrast = b.contrast.coerceIn(-65f, 65f),
+            highlights = b.highlights.coerceIn(-85f, 85f),
+            shadows = b.shadows.coerceIn(-75f, 75f),
+            whites = b.whites.coerceIn(-65f, 65f),
+            blacks = b.blacks.coerceIn(-65f, 65f),
+            temperature = b.temperature.coerceIn(3400f, 8200f),
+            tint = b.tint.coerceIn(-45f, 45f)
+        )
+        return recipe.copy(basic = safeBasic)
+    }
+
+    /**
      * Loads all 531 presets from bundled JSON asset or classpath resource stream.
      */
     fun loadAll(context: Context? = null): List<Preset> {
@@ -725,12 +744,16 @@ object MinedPresetLibrary {
             if (stream != null) {
                 val content = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val loaded = json.decodeFromString<List<Preset>>(content)
-                if (loaded.isNotEmpty()) loaded else CURATED_MINED_PRESETS
+                if (loaded.isNotEmpty()) {
+                    loaded.map { it.copy(recipe = sanitizePresetRecipe(it.recipe)) }
+                } else {
+                    CURATED_MINED_PRESETS.map { it.copy(recipe = sanitizePresetRecipe(it.recipe)) }
+                }
             } else {
-                CURATED_MINED_PRESETS
+                CURATED_MINED_PRESETS.map { it.copy(recipe = sanitizePresetRecipe(it.recipe)) }
             }
         } catch (e: Exception) {
-            CURATED_MINED_PRESETS
+            CURATED_MINED_PRESETS.map { it.copy(recipe = sanitizePresetRecipe(it.recipe)) }
         }
     }
 

@@ -33,7 +33,18 @@ class NextGenOpticalAiTest {
     fun testOnDemandModelRegistryLightweightConfigAndSha256() {
         val ids = ModelRegistry.ALL_MODELS.map { it.id }.toSet()
         assertEquals(16, ModelRegistry.ALL_MODELS.size)
-        assertTrue("Base APK must not bundle heavy ONNX models", ModelRegistry.BUNDLED_MOBILE_MODELS.isEmpty())
+        val bundledIds = ModelRegistry.BUNDLED_MOBILE_MODELS.map { it.id }.toSet()
+        assertEquals(
+            setOf(
+                ModelRegistry.ID_MOBILESAM,
+                ModelRegistry.ID_DEPTH_ANYTHING_V2,
+                ModelRegistry.ID_LAMA,
+                ModelRegistry.ID_TEED_EDGE,
+                ModelRegistry.ID_LDC_EDGE
+            ),
+            bundledIds
+        )
+        assertTrue(ModelRegistry.EXPAND_DOWNLOAD_IDS.none { ModelRegistry.byId(it)?.bundledInApk == true })
         assertTrue(ModelRegistry.ID_BIREFNET_LITE in ids)
         assertTrue(ModelRegistry.ID_MOBILESAM in ids)
         assertTrue(ModelRegistry.ID_SEGFORMER_SKY in ids)

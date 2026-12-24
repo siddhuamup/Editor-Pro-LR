@@ -1,12 +1,13 @@
 {
-  "suiteVersion": "3.0.0-on-demand",
-  "bundledInApk": false,
+  "suiteVersion": "3.1.0-hybrid-fixed",
+  "bundledInApk": true,
   "storageDir": "filesDir/ai_models",
-  "totalModels": 9,
+  "totalModels": 11,
   "models": [
     {
       "id": "mobilesam_int8",
       "fileName": "mobilesam_int8.onnx",
+      "bundledInApk": true,
       "quantization": "INT8",
       "sizeBytes": 53002795,
       "sha256": "bb93629d897c07493b3df46b1e40b2a27c9211f0ae623c748c6e801910bd730c",
@@ -95,6 +96,7 @@
     {
       "id": "depth_anything_v2_small_fp16",
       "fileName": "depth_anything_v2_small_fp16.onnx",
+      "bundledInApk": true,
       "quantization": "FP16",
       "sizeBytes": 49642442,
       "sha256": "2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04",
@@ -128,6 +130,7 @@
     {
       "id": "lama_fp16",
       "fileName": "lama_fp16.onnx",
+      "bundledInApk": true,
       "quantization": "FP16",
       "sizeBytes": 106284730,
       "sha256": "b2b1d6971fa703b925e56f41e7c46022fbe67b34f7d4acfae3dff03c23d6f820",
@@ -290,6 +293,7 @@
     {
       "id": "sd_prompt_embeds",
       "fileName": "sd_prompt_embeds.bin",
+      "bundledInApk": true,
       "quantization": "FP32",
       "sizeBytes": 473088,
       "sha256": "3637cbc380671f80edbde0b6015f438c118d56068f725474fe753e680a494ca1",
@@ -302,6 +306,24 @@
         ],
         "dtype": "float32_le"
       }
+    },
+    {
+      "id": "teed_biped_edge",
+      "fileName": "teed_biped_fp32.onnx",
+      "bundledInApk": true,
+      "quantization": "FP32",
+      "sizeBytes": 256150,
+      "sha256": "6137df02dda8fb209b7f3429cba4074aaf393218350e174185f3a06353c63e90",
+      "sourceRepo": "xavysp/TEED (BIPEDv2 lightweight 58K-param edge CNN)"
+    },
+    {
+      "id": "ldc_biped_edge",
+      "fileName": "ldc_biped_fp32.onnx",
+      "bundledInApk": true,
+      "quantization": "FP32",
+      "sizeBytes": 2710432,
+      "sha256": "02503cdea80a6da3aecd0cfecdc327fe2fd99207bff63e9bcd843ffb2eb16b63",
+      "sourceRepo": "xavysp/LDC (BIPEDv2 dense 0.7M-param edge & powerline CNN)"
     }
   ]
 }

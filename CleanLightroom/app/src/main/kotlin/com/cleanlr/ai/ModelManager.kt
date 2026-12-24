@@ -292,12 +292,16 @@ class ModelManager(internal val context: Context) {
     suspend fun ensureModelsReady(
         modelIds: List<String>,
         autoDownload: Boolean = true,
-        hfBearerToken: String? = null
+        hfBearerToken: String? = null,
+        skipPlaceholderUrls: Boolean = true
     ): Boolean {
         for (modelId in modelIds.distinct()) {
             currentCoroutineContext().ensureActive()
             if (isInstalled(modelId)) continue
             if (!autoDownload) return false
+            if (skipPlaceholderUrls && ModelRegistry.isPlaceholderUrl(getEffectiveDownloadUrl(modelId))) {
+                return false
+            }
             val res = downloadModel(modelId, hfBearerToken)
             if (res.isFailure) return false
         }
@@ -503,6 +507,7 @@ class ModelManager(internal val context: Context) {
 
     fun deleteModel(modelId: String) {
         val spec = ModelRegistry.byId(modelId) ?: return
+        if (spec.id in ModelRegistry.FIXED_BUNDLED_IDS || spec.bundledInApk) return
         pauseDownload(modelId)
         File(modelsRoot, spec.id).deleteRecursively()
         File(modelsRoot, spec.fileName).delete()

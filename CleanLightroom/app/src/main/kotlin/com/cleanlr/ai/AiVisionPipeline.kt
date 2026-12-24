@@ -230,20 +230,40 @@ object AiVisionPipeline {
             workBmp.getPixels(workPixels, 0, w, 0, 0, w, h)
             if (workBmp !== bitmap) workBmp.recycle()
 
-            val sourceForBiRefNet = downscaleForConstrainedBiRefNet(bitmap, modelManager.context)
-            baseSubject = OnnxSessionManager.runSequential(
-                modelId = ModelRegistry.ID_BIREFNET_LITE,
-                source = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE),
-                context = modelManager.context
-            ) { session ->
-                runBiRefNetInference(session, sourceForBiRefNet, targetW, targetH)
-                    ?: run {
-                        val fb = computeContinuousAlphaMatteFallback(workPixels, w, h)
-                        resampleFloatGridBilinear(fb, w, h, targetW, targetH)
-                    }
-            }
-            if (sourceForBiRefNet !== bitmap && !sourceForBiRefNet.isRecycled) {
-                sourceForBiRefNet.recycle()
+            val biRefSource = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE)
+            if (biRefSource !is ModelSource.Missing) {
+                val sourceForBiRefNet = downscaleForConstrainedBiRefNet(bitmap, modelManager.context)
+                baseSubject = OnnxSessionManager.runSequential(
+                    modelId = ModelRegistry.ID_BIREFNET_LITE,
+                    source = biRefSource,
+                    context = modelManager.context
+                ) { session ->
+                    runBiRefNetInference(session, sourceForBiRefNet, targetW, targetH)
+                        ?: run {
+                            val fb = computeContinuousAlphaMatteFallback(workPixels, w, h)
+                            resampleFloatGridBilinear(fb, w, h, targetW, targetH)
+                        }
+                }
+                if (sourceForBiRefNet !== bitmap && !sourceForBiRefNet.isRecycled) {
+                    sourceForBiRefNet.recycle()
+                }
+            } else {
+                val fb = resampleFloatGridBilinear(
+                    computeContinuousAlphaMatteFallback(workPixels, w, h),
+                    w, h, targetW, targetH
+                )
+                // Use bundled MobileSAM + TEED edge detector when optional BiRefNet HD is not installed
+                val samSubject = segmentInteractive(bitmap, modelManager, 0.5f, 0.45f)
+                val samW = samSubject.width
+                val samH = samSubject.height
+                val samPx = IntArray(samW * samH)
+                samSubject.getPixels(samPx, 0, samW, 0, 0, samW, samH)
+                samSubject.recycle()
+                val samFloat = FloatArray(samPx.size) { i -> Color.red(samPx[i]) / 255f }
+                val samResized = resampleFloatGridBilinear(samFloat, samW, samH, targetW, targetH)
+                baseSubject = FloatArray(targetW * targetH) { i ->
+                    (0.58f * fb[i] + 0.42f * samResized[i]).coerceIn(0f, 1f)
+                }
             }
 
             if (subjectFloatCache.size > 4) subjectFloatCache.clear()
@@ -1380,25 +1400,45 @@ object AiVisionPipeline {
         val workPixels = IntArray(w * h)
         workBmp.getPixels(workPixels, 0, w, 0, 0, w, h)
 
-        // ─── STEP 1: BiRefNet-Lite FP16 (Aspect-Preserving Letterbox Hair Alpha Matte) ───
-        onProgress?.invoke("Stage 1/4: BiRefNet-Lite FP16 Hair Alpha Matting...")
-        val sourceForBiRefNet = downscaleForConstrainedBiRefNet(bitmap, modelManager.context)
-        val alphaFloat: FloatArray = OnnxSessionManager.runSequential(
-            modelId = ModelRegistry.ID_BIREFNET_LITE,
-            source = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE),
-            context = modelManager.context,
-            onStageLog = onProgress
-        ) { session ->
-            val nativeAlpha = runBiRefNetInference(session, sourceForBiRefNet, w, h)
-            if (nativeAlpha != null) {
-                usedNative.add(ModelRegistry.ID_BIREFNET_LITE)
-                nativeAlpha
-            } else {
-                computeContinuousAlphaMatteFallback(workPixels, w, h)
+        // ─── STEP 1: BiRefNet-Lite (if installed) or Bundled MobileSAM + Salient Matte ───
+        onProgress?.invoke("Stage 1/4: Subject Segmentation...")
+        val biRefSource = modelManager.resolveModelSource(ModelRegistry.ID_BIREFNET_LITE)
+        val alphaFloat: FloatArray = if (biRefSource !is ModelSource.Missing) {
+            val sourceForBiRefNet = downscaleForConstrainedBiRefNet(bitmap, modelManager.context)
+            val res = OnnxSessionManager.runSequential(
+                modelId = ModelRegistry.ID_BIREFNET_LITE,
+                source = biRefSource,
+                context = modelManager.context,
+                onStageLog = onProgress
+            ) { session ->
+                val nativeAlpha = runBiRefNetInference(session, sourceForBiRefNet, w, h)
+                if (nativeAlpha != null) {
+                    usedNative.add(ModelRegistry.ID_BIREFNET_LITE)
+                    nativeAlpha
+                } else {
+                    computeContinuousAlphaMatteFallback(workPixels, w, h)
+                }
             }
-        }
-        if (sourceForBiRefNet !== bitmap && !sourceForBiRefNet.isRecycled) {
-            sourceForBiRefNet.recycle()
+            if (sourceForBiRefNet !== bitmap && !sourceForBiRefNet.isRecycled) {
+                sourceForBiRefNet.recycle()
+            }
+            res
+        } else {
+            val fb = computeContinuousAlphaMatteFallback(workPixels, w, h)
+            val samBmp = segmentInteractive(workBmp, modelManager, 0.5f, 0.45f)
+            val sw = samBmp.width
+            val sh = samBmp.height
+            val spx = IntArray(sw * sh)
+            samBmp.getPixels(spx, 0, sw, 0, 0, sw, sh)
+            samBmp.recycle()
+            val samResized = resampleFloatGridBilinear(
+                FloatArray(spx.size) { i -> Color.red(spx[i]) / 255f },
+                sw, sh, w, h
+            )
+            if (modelManager.isInstalled(ModelRegistry.ID_MOBILESAM)) {
+                usedNative.add(ModelRegistry.ID_MOBILESAM)
+            }
+            FloatArray(w * h) { i -> (0.58f * fb[i] + 0.42f * samResized[i]).coerceIn(0f, 1f) }
         }
 
         // ─── STEP 2: Depth Anything V2 Small FP16 (Aspect-Preserving Letterbox 16-bit Depth) ───

@@ -11,14 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,11 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.cleanlr.R
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -139,7 +133,7 @@ fun VideoEditorScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(painter = painterResource(R.drawable.ic_lr_back_chevron), contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
             }
             Text(
                 text = fileName,
@@ -165,7 +159,7 @@ fun VideoEditorScreen(
                     }
                 }
             ) {
-                Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(18.dp))
+                Icon(painter = painterResource(R.drawable.ic_lr_video_extract_frame), contentDescription = null, tint = Color(0xFF1DB5A6), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Frame", color = Color(0xFF1DB5A6), fontSize = 13.sp)
             }
@@ -194,7 +188,7 @@ fun VideoEditorScreen(
                 if (isExporting) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF1DB5A6), strokeWidth = 2.dp)
                 } else {
-                    Icon(Icons.Default.Share, contentDescription = "Export MP4", tint = Color.White)
+                    Icon(painter = painterResource(R.drawable.ic_lr_share_export), contentDescription = "Export MP4", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -236,9 +230,10 @@ fun VideoEditorScreen(
                         .background(Color(0xFF2C2C2C))
                 ) {
                     Icon(
-                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        painter = painterResource(if (isPlaying) R.drawable.ic_lr_cloud_paused else R.drawable.ic_lr_video_play),
                         contentDescription = "Play or Pause",
-                        tint = Color.White
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Spacer(Modifier.width(10.dp))
@@ -269,7 +264,7 @@ fun VideoEditorScreen(
                     player.volume = if (isMuted) 0f else 1f
                 }) {
                     Icon(
-                        if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        painter = painterResource(R.drawable.ic_lr_video_volume),
                         contentDescription = "Mute",
                         tint = if (isMuted) Color(0xFFEB5E5E) else Color.White,
                         modifier = Modifier.size(20.dp)

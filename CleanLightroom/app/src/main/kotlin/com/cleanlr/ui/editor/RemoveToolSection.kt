@@ -32,7 +32,9 @@ import com.cleanlr.model.EditRecipe
 import com.cleanlr.ui.components.RampedSlider
 import com.cleanlr.ui.components.SpectrumModalDialog
 import com.cleanlr.ui.components.spectrumMenuSurface
+import com.cleanlr.ui.theme.SpectrumBlue
 import com.cleanlr.ui.theme.SpectrumTextSecondary
+import com.cleanlr.ui.theme.spectrum_400_blue
 
 /**
  * Self-contained Remove / Heal / Clone section wrapper to keep `EditorScreen` bytecode lean.
@@ -227,7 +229,7 @@ fun RemoveToolPanel(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (isSelected) Color(0xFF0E7C7B) else Color.Transparent)
+                                .background(if (isSelected) spectrum_400_blue else Color.Transparent)
                                 .clickable {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                     onModeSelected(mode)
@@ -863,7 +865,7 @@ internal fun VignetteStyleDropdownRow(
                         text = {
                             Text(
                                 text = style,
-                                color = if (isSelected) Color(0xFF1DB5A6) else Color.White,
+                                color = if (isSelected) SpectrumBlue else Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                             )

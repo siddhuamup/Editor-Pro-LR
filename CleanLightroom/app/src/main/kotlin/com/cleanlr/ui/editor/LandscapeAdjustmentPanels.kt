@@ -875,7 +875,7 @@ internal fun CurvesLandscapeAdjustmentPanel(
             onToggleTat = { viewModel.toggleTat() },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(260.dp)
+                .wrapContentHeight()
         )
     }
 }

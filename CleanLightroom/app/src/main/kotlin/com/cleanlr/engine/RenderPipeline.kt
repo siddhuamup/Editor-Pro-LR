@@ -725,11 +725,7 @@ class RenderPipeline(private val context: Context) {
         setLegacyHslUniform(locLegacyHslMagenta, activeRecipe.hsl.magenta)
 
         // 6. Tone Curve & Clipping
-        val hasCurveAdjustments = activeRecipe.curves.parametricHighlights != 0f ||
-                activeRecipe.curves.parametricLights != 0f ||
-                activeRecipe.curves.parametricDarks != 0f ||
-                activeRecipe.curves.parametricShadows != 0f ||
-                activeRecipe.curves.pointCurve.size > 2
+        val hasCurveAdjustments = !stage7CurvesLut.shouldSkip(activeRecipe.curves, hasCustom3dLut = false, lut3dIntensity = 0f)
         GLES30.glUniform1i(locLegacyEnableCurve, if (hasCurveAdjustments && !showOriginal) 1 else 0)
         GLES30.glUniform1i(locLegacyAltClippingMode, if (showOriginal) 0 else altClippingMode)
 
