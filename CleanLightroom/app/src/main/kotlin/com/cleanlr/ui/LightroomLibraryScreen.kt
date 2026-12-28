@@ -93,6 +93,16 @@ private data class LibraryPeopleCluster(
     val faceRegion: com.cleanlr.ai.AiVisionPipeline.DetectedPersonRegion
 )
 
+private data class SmartCullSummaryState(
+    val scanned: Int,
+    val pickCount: Int,
+    val reviewCount: Int,
+    val rejectBlurryCount: Int,
+    val rejectExposureCount: Int
+) {
+    val rejectCount: Int get() = rejectBlurryCount + rejectExposureCount
+}
+
 private data class LibraryGridItem(
     val asset: MediaAsset,
     val virtualCopy: VirtualCopyRecord? = null,
@@ -177,6 +187,8 @@ fun LightroomLibraryScreen(
             ?: kotlinx.coroutines.flow.MutableStateFlow(null)
     }.collectAsState()
     var libraryStatusBanner by remember { mutableStateOf<String?>(null) }
+    var isAutoCulling by remember { mutableStateOf(false) }
+    var smartCullSummary by remember { mutableStateOf<SmartCullSummaryState?>(null) }
 
     // AI Smart Search Index
     val smartSearchChips = remember {
@@ -942,6 +954,107 @@ fun LightroomLibraryScreen(
                                         }
                                     )
                                 }
+                            }
+                        }
+
+                        if (!searchOpen) {
+                            Surface(
+                                color = if (isAutoCulling) SpectrumBlue else Color(0xFF1F1F24),
+                                shape = RoundedCornerShape(14.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    0.9.dp,
+                                    SpectrumBlue.copy(alpha = if (isAutoCulling) 1f else 0.78f)
+                                ),
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .clickable(enabled = !isAutoCulling && photos.isNotEmpty()) {
+                                        val targets = visibleGridItems
+                                            .map { it.asset }
+                                            .distinctBy { it.uriString }
+                                            .ifEmpty { photos }
+                                            .filterNot { it.isVideo }
+                                        if (targets.isEmpty()) {
+                                            libraryStatusBanner = "No photos available for Smart Auto-Cull"
+                                        } else {
+                                            isAutoCulling = true
+                                            libraryStatusBanner = "Analyzing ${targets.size} photos with Smart Auto-Cull..."
+                                            coroutineScope.launch {
+                                                val summary = withContext(Dispatchers.Default) {
+                                                    var scanned = 0
+                                                    var picks = 0
+                                                    var reviews = 0
+                                                    var rejectBlurry = 0
+                                                    var rejectExposure = 0
+                                                    for (asset in targets) {
+                                                        val bmp = runCatching {
+                                                            loadPhotoThumbnail(context, asset.uri, sizePx = 320)
+                                                        }.getOrNull() ?: continue
+                                                        try {
+                                                            val report = com.cleanlr.catalog.SmartCullAnalyzer.analyze(bmp)
+                                                            scanned++
+                                                            val (curRating, curFlag) = docStore.loadAssetMeta(asset.uriString)
+                                                            when (report.verdict) {
+                                                                com.cleanlr.catalog.CullVerdict.PICK -> {
+                                                                    picks++
+                                                                    docStore.saveAssetMeta(
+                                                                        asset.uriString,
+                                                                        rating = maxOf(curRating, 4),
+                                                                        flagName = "PICK"
+                                                                    )
+                                                                }
+                                                                com.cleanlr.catalog.CullVerdict.REVIEW -> {
+                                                                    reviews++
+                                                                    docStore.saveAssetMeta(
+                                                                        asset.uriString,
+                                                                        rating = curRating,
+                                                                        flagName = curFlag
+                                                                    )
+                                                                }
+                                                                com.cleanlr.catalog.CullVerdict.REJECT_BLURRY -> {
+                                                                    rejectBlurry++
+                                                                    docStore.saveAssetMeta(
+                                                                        asset.uriString,
+                                                                        rating = curRating,
+                                                                        flagName = "REJECT"
+                                                                    )
+                                                                }
+                                                                com.cleanlr.catalog.CullVerdict.REJECT_EXPOSURE -> {
+                                                                    rejectExposure++
+                                                                    docStore.saveAssetMeta(
+                                                                        asset.uriString,
+                                                                        rating = curRating,
+                                                                        flagName = "REJECT"
+                                                                    )
+                                                                }
+                                                            }
+                                                        } finally {
+                                                            if (!bmp.isRecycled) bmp.recycle()
+                                                        }
+                                                    }
+                                                    SmartCullSummaryState(
+                                                        scanned = scanned,
+                                                        pickCount = picks,
+                                                        reviewCount = reviews,
+                                                        rejectBlurryCount = rejectBlurry,
+                                                        rejectExposureCount = rejectExposure
+                                                    )
+                                                }
+                                                metaVersion++
+                                                smartCullSummary = summary
+                                                libraryStatusBanner =
+                                                    "Smart Auto-Cull: ${summary.pickCount} Pick • ${summary.reviewCount} Review • ${summary.rejectCount} Reject"
+                                                isAutoCulling = false
+                                            }
+                                        }
+                                    }
+                            ) {
+                                Text(
+                                    text = if (isAutoCulling) "Culling..." else "Smart Auto-Cull",
+                                    color = if (photos.isNotEmpty()) Color.White else Color(0xFF77777E),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
                             }
                         }
 
@@ -1883,6 +1996,74 @@ fun LightroomLibraryScreen(
         LibrarySlideshowDialog(
             photos = visibleGridItems.map { it.asset }.distinctBy { it.uriString },
             onClose = { showSlideshow = false }
+        )
+    }
+
+    smartCullSummary?.let { summary ->
+        AlertDialog(
+            onDismissRequest = { smartCullSummary = null },
+            containerColor = Color(0xFF1E1E22),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFDCDCE2),
+            title = {
+                Text(
+                    text = "Smart Auto-Cull Complete",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Analyzed ${summary.scanned} photos on-device for sharpness & exposure.",
+                        fontSize = 12.5.sp,
+                        color = Color(0xFFB4B4BC)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Pick (Flagged)", color = Color(0xFF4CD964), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${summary.pickCount}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Review", color = SpectrumBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${summary.reviewCount}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "Reject (${summary.rejectBlurryCount} Blurry, ${summary.rejectExposureCount} Exposure)",
+                            color = Color(0xFFFF6E6E),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text("${summary.rejectCount}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = {
+                if (summary.pickCount > 0) {
+                    TextButton(
+                        onClick = {
+                            filterMode = "Picked"
+                            smartCullSummary = null
+                        }
+                    ) {
+                        Text("View Picked (${summary.pickCount})", color = SpectrumBlue, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { smartCullSummary = null }) {
+                    Text("Done", color = Color(0xFFCCCCCC))
+                }
+            }
         )
     }
 

@@ -61,6 +61,9 @@ def verify_jwt(token: str) -> Optional[Dict[str, Any]]:
         if len(parts) != 3:
             return None
         header_b64, payload_b64, sig_b64 = parts
+        header = json.loads(_b64url_decode(header_b64).decode("utf-8"))
+        if header.get("alg") != "HS256":
+            return None
         signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
         expected_sig = hmac.new(get_jwt_secret(), signing_input, hashlib.sha256).digest()
         if not hmac.compare_digest(_b64url_encode(expected_sig), sig_b64):
@@ -73,7 +76,12 @@ def verify_jwt(token: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def verify_stripe_signature(payload_bytes: bytes, sig_header: str, secret: str) -> bool:
+def verify_stripe_signature(
+    payload_bytes: bytes,
+    sig_header: str,
+    secret: str,
+    tolerance_seconds: int = 300,
+) -> bool:
     if not secret or not sig_header:
         return False
     parts = {}
@@ -85,24 +93,39 @@ def verify_stripe_signature(payload_bytes: bytes, sig_header: str, secret: str) 
     v1 = parts.get("v1")
     if not ts or not v1:
         return False
+    try:
+        ts_int = int(ts)
+    except ValueError:
+        return False
+    if tolerance_seconds > 0 and abs(int(time.time()) - ts_int) > tolerance_seconds:
+        return False
     signed_payload = f"{ts}.".encode("utf-8") + payload_bytes
     expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, v1)
 
 
 class SlidingWindowRateLimiter:
-    def __init__(self, max_requests: int = 30, window_seconds: int = 60):
+    def __init__(self, max_requests: int = 30, window_seconds: int = 60, max_keys: int = 10_000):
+        import threading
+
         self.max_requests = max_requests
         self.window_seconds = window_seconds
+        self.max_keys = max_keys
         self._hits: Dict[str, list] = defaultdict(list)
+        self._lock = threading.Lock()
 
     def allow(self, key: str) -> bool:
         now = time.time()
         cutoff = now - self.window_seconds
-        recent = [t for t in self._hits[key] if t > cutoff]
-        if len(recent) >= self.max_requests:
+        with self._lock:
+            if len(self._hits) > self.max_keys:
+                stale = [k for k, ts_list in self._hits.items() if not ts_list or ts_list[-1] <= cutoff]
+                for k in stale:
+                    del self._hits[k]
+            recent = [t for t in self._hits[key] if t > cutoff]
+            if len(recent) >= self.max_requests:
+                self._hits[key] = recent
+                return False
+            recent.append(now)
             self._hits[key] = recent
-            return False
-        recent.append(now)
-        self._hits[key] = recent
-        return True
+            return True

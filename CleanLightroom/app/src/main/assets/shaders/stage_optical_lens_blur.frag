@@ -160,6 +160,7 @@ void main() {
         float coc = computeCoC(depthZ);
         vec3 baseLin;
         if (uHasOpticalMaps == 1) {
+            vec3 origLinear = texture(uOriginalTex, uv).rgb;
             vec3 cleanSrgb = texture(uCleanPlateTex, mapUv).rgb;
             vec3 cleanLin = M_sRGB2ProPhoto * srgb2lin(cleanSrgb);
             float origLum = max(dot(origLinear, vec3(0.2126, 0.7152, 0.0722)), 0.01);
@@ -304,6 +305,7 @@ void main() {
 
             float tapZ = sampleDepth16(tapMapUv);
             float tapCoC = computeCoC(tapZ);
+            float tapAlpha = sampleAlpha(tapMapUv);
 
             // Scatter-as-gather depth weighting: prevents sharp ground pixels from bleeding into far bokeh
             float depthWeight = smoothstep(0.0, max(gatherRadius, 0.001), tapCoC + 0.0025);
@@ -332,7 +334,6 @@ void main() {
             weightSum += w;
 
             // Track far out-of-focus background bokeh adjacent to high depth discontinuity for Partial Occlusion
-            float tapAlpha = sampleAlpha(tapMapUv);
             float depthJump = abs(tapZ - depthZ);
             if (tapAlpha < 0.15 && tapCoC > 0.009 && depthJump > 0.12) {
                 edgeBgOcclusion += shapeW * (1.0 - rNorm * 0.45);

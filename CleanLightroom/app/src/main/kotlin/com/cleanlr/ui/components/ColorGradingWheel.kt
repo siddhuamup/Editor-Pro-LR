@@ -110,20 +110,23 @@ fun ColorGradingWheelWidget(
             )
 
             Surface(
-                color = Color(0xFF1A1A1C),
-                shape = RoundedCornerShape(4.dp),
-                modifier = Modifier.clickable {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onDone()
-                }
+                color = LrControlBg,
+                shape = RoundedCornerShape(6.dp),
+                border = BorderStroke(0.8.dp, LrHairlineBorder),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                        SpectrumHaptics.tap(view)
+                        onDone()
+                    }
             ) {
                 Text(
                     text = "DONE",
-                    color = Color(0xFFC8C8CC),
+                    color = Color.White,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.5.sp,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp)
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
                 )
             }
         }
@@ -147,16 +150,24 @@ fun ColorGradingWheelWidget(
                     )
                 }
                 val isSelected = target == activeTarget && !is3UpMode
-                Box(
+                val targetWheel = when (target) {
+                    GradingTarget.SHADOWS -> colorGrading.shadows
+                    GradingTarget.MIDTONES -> colorGrading.midtones
+                    GradingTarget.HIGHLIGHTS -> colorGrading.highlights
+                    GradingTarget.GLOBAL -> colorGrading.global
+                }
+                val isTargetModified = targetWheel.saturation > 0.01f || abs(targetWheel.luminance) > 0.01f
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .padding(horizontal = 11.dp)
-                        .size(28.dp)
+                        .padding(horizontal = 10.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            SpectrumHaptics.tick(view)
                             is3UpMode = false
                             activeTarget = target
-                        },
-                    contentAlignment = Alignment.Center
+                        }
+                        .padding(horizontal = 4.dp, vertical = 3.dp)
                 ) {
                     Canvas(modifier = Modifier.size(18.dp)) {
                         val r = size.minDimension / 2f
@@ -196,6 +207,10 @@ fun ColorGradingWheelWidget(
                                 )
                             }
                         }
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(modifier = Modifier.height(5.dp), contentAlignment = Alignment.Center) {
+                        ModifiedAccentDot(visible = isTargetModified, size = 4.5.dp)
                     }
                 }
             }
@@ -404,10 +419,11 @@ fun ColorGradingWheelWidget(
                     horizontalArrangement = Arrangement.Start
                 ) {
                     Text(
-                        text = "Hue   ${activeWheel.hue.toInt()}    Sat   ${activeWheel.saturation.toInt()}",
-                        color = Color(0xFFC0C0C4),
+                        text = "Hue  ${activeWheel.hue.toInt()}°    Sat  ${activeWheel.saturation.toInt()}",
+                        color = Color(0xFFC8C8CE),
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Normal
+                        fontWeight = FontWeight.Medium,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                     )
                 }
 

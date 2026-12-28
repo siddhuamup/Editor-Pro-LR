@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cleanlr.R
+import com.cleanlr.export.ExportBorderStyle
 import com.cleanlr.export.ExportColorSpace
 import com.cleanlr.export.ExportConfig
 import com.cleanlr.export.ExportFormat
@@ -56,6 +57,7 @@ fun ExportConfigBottomSheet(
     onDismiss: () -> Unit,
     onExportConfirmed: (ExportConfig) -> Unit,
     onBatchExportRequested: ((ExportConfig) -> Unit)? = null,
+    onExportCubeLutRequested: (() -> Unit)? = null,
     initialConfig: ExportConfig = ExportConfig()
 ) {
     val context = LocalContext.current
@@ -94,6 +96,8 @@ fun ExportConfigBottomSheet(
     var customPersonInfo by remember { mutableStateOf(initialConfig.customPersonInfo) }
     var includeContentCredentials by remember { mutableStateOf(initialConfig.includeContentCredentials) }
     var superResolution2x by remember { mutableStateOf(initialConfig.superResolution2x) }
+    var borderStyle by remember { mutableStateOf(initialConfig.borderStyle) }
+    var borderCaption by remember { mutableStateOf(initialConfig.borderCaption) }
 
     // Watermark State (Text, Badge, PNG Logo)
     var includeWatermark by remember { mutableStateOf(initialConfig.includeWatermark) }
@@ -198,7 +202,9 @@ fun ExportConfigBottomSheet(
         customKeywords = customKeywords,
         customPersonInfo = customPersonInfo,
         includeContentCredentials = includeContentCredentials,
-        superResolution2x = superResolution2x
+        superResolution2x = superResolution2x,
+        borderStyle = borderStyle,
+        borderCaption = borderCaption
     )
 
     ModalBottomSheet(
@@ -254,23 +260,18 @@ fun ExportConfigBottomSheet(
                 }
             }
 
-            HorizontalDivider(color = SpectrumBorder, thickness = 1.dp)
+            HorizontalDivider(color = LrDividerColor, thickness = 0.85.dp)
 
             // 1. File Format Selection (JPEG, PNG, WebP, TIFF, AVIF, DNG)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "FILE FORMAT",
-                    color = SpectrumTextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp
-                )
+                SpectrumSectionHeader(text = "File Format")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(SpectrumSurface)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(LrRecessedBg)
+                        .border(0.8.dp, LrHairlineBorder, RoundedCornerShape(9.dp))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -659,6 +660,76 @@ fun ExportConfigBottomSheet(
                     }
                 }
 
+                // Phase 5: Gallery Border & EXIF Frame Card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(SpectrumSurface)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Gallery Border & Frame",
+                            color = SpectrumTextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            borderStyle.label,
+                            color = if (borderStyle == ExportBorderStyle.NONE) SpectrumTextSecondary else SpectrumBlue,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ExportBorderStyle.entries.forEach { styleOption ->
+                            val selected = borderStyle == styleOption
+                            Surface(
+                                color = if (selected) SpectrumBlue else Color(0xFF28282C),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { borderStyle = styleOption }
+                            ) {
+                                Text(
+                                    text = styleOption.label,
+                                    color = if (selected) Color.White else SpectrumTextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                    if (borderStyle != ExportBorderStyle.NONE) {
+                        OutlinedTextField(
+                            value = borderCaption,
+                            onValueChange = { borderCaption = it },
+                            placeholder = {
+                                Text(
+                                    "Frame caption (default: SHOT ON STUDIORAW)",
+                                    color = SpectrumTextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            },
+                            singleLine = true,
+                            textStyle = LocalTextStyle.current.copy(color = SpectrumTextPrimary, fontSize = 12.sp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
                 // Watermark Card (Text, Badge, Graphic PNG Logo)
                 Column(
                     modifier = Modifier
@@ -933,6 +1004,23 @@ fun ExportConfigBottomSheet(
                         ) {
                             Text("Batch Export", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
+                    }
+                }
+
+                if (onExportCubeLutRequested != null) {
+                    OutlinedButton(
+                        onClick = {
+                            onExportCubeLutRequested()
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SpectrumBlue),
+                        border = BorderStroke(1.dp, SpectrumBlue.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Export 3D .cube LUT (33×33×33)", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 

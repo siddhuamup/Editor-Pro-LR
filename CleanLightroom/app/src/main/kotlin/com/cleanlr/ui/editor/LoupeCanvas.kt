@@ -175,12 +175,19 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private var film3dLut = com.cleanlr.engine.stage.Film3dLut.NONE
     private var film3dLutIntensity = 1.0f
     private var pendingOpticalPack: com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack? = null
+    private var pendingActiveMaskBitmap: Bitmap? = null
+    private var hasPendingActiveMask = false
+    private var pendingLayerMaskBitmaps: Map<String, Bitmap>? = null
+    private var lastCurves: ToneCurves? = null
+    private var lastHistogramExtractMs: Long = 0L
     private var surfaceWidth = 0
     private var surfaceHeight = 0
 
     var onHistogramUpdated: ((HistogramData) -> Unit)? = null
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        lastCurves = null
+        lastHistogramExtractMs = 0L
         pipeline = RenderPipeline(context).apply {
             initGL()
             setFilm3dLut(film3dLut, film3dLutIntensity)
@@ -195,6 +202,16 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
         pendingOpticalPack?.let {
             pipeline?.uploadOpticalBlurPack(it)
             pendingOpticalPack = null
+        }
+        if (hasPendingActiveMask) {
+            val mask = pendingActiveMaskBitmap
+            if (mask != null) pipeline?.uploadMaskBitmap(mask) else pipeline?.clearMaskTexture()
+            pendingActiveMaskBitmap = null
+            hasPendingActiveMask = false
+        }
+        pendingLayerMaskBitmaps?.let {
+            pipeline?.uploadLayerMaskBitmaps(it)
+            pendingLayerMaskBitmaps = null
         }
     }
 
@@ -212,17 +229,26 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
     }
 
     fun setActiveMaskBitmap(bitmap: Bitmap?) {
-        val p = pipeline ?: return
-        if (bitmap != null) {
-            p.uploadMaskBitmap(bitmap)
+        val p = pipeline
+        if (p != null) {
+            if (bitmap != null) {
+                p.uploadMaskBitmap(bitmap)
+            } else {
+                p.clearMaskTexture()
+            }
         } else {
-            p.clearMaskTexture()
+            pendingActiveMaskBitmap = bitmap
+            hasPendingActiveMask = true
         }
     }
 
     fun setLayerMaskBitmaps(bitmaps: Map<String, Bitmap>) {
-        val p = pipeline ?: return
-        p.uploadLayerMaskBitmaps(bitmaps)
+        val p = pipeline
+        if (p != null) {
+            p.uploadLayerMaskBitmaps(bitmaps)
+        } else {
+            pendingLayerMaskBitmaps = bitmaps
+        }
     }
 
     fun setPointColorVisualize(active: Boolean) {
@@ -249,13 +275,22 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
         GLES30.glClearColor(0.07f, 0.07f, 0.07f, 1.0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
-        val lutData = SplineInterpolator.generateLut256(currentRecipe.curves)
-        pipeline?.updateToneCurve(lutData)
+        // Only recompute & upload 256-entry tone curve LUT when curves actually changed
+        val curves = currentRecipe.curves
+        if (curves != lastCurves) {
+            val lutData = SplineInterpolator.generateLut256(curves)
+            pipeline?.updateToneCurve(lutData)
+            lastCurves = curves
+        }
         pipeline?.render(currentRecipe, altClippingMode, showOriginal, splitPosition, isSplitHorizontal, isCropActive)
 
-        // Live GPU 256-bin histogram extraction (~1ms)
-        pipeline?.extractHistogram()?.let { histo ->
-            onHistogramUpdated?.invoke(histo)
+        // Throttle GPU histogram extraction to ~15fps (66ms) to prevent 60fps Main-thread recomposition storms
+        val nowMs = android.os.SystemClock.uptimeMillis()
+        if (nowMs - lastHistogramExtractMs >= 66L) {
+            lastHistogramExtractMs = nowMs
+            pipeline?.extractHistogram()?.let { histo ->
+                onHistogramUpdated?.invoke(histo)
+            }
         }
     }
 
@@ -433,18 +468,79 @@ fun LoupeCanvas(
     var zoomStage by remember { mutableIntStateOf(0) } // 0: Fit, 1: 100% 1:1, 2: 3x Fill
     var targetScale by remember { mutableFloatStateOf(1.0f) }
     var targetOffset by remember { mutableStateOf(Offset.Zero) }
+    var isGestureTransforming by remember { mutableStateOf(false) }
 
-    // Tips 86 & 116: Spring animated zoom and pan transitions
+    // Keep latest state references fresh inside long-lived pointerInput blocks
+    val latestBitmap by androidx.compose.runtime.rememberUpdatedState(bitmap)
+    val latestRecipe by androidx.compose.runtime.rememberUpdatedState(recipe)
+    val latestCanvasSize by androidx.compose.runtime.rememberUpdatedState(canvasSize)
+    val latestIsZoomLocked by androidx.compose.runtime.rememberUpdatedState(isZoomLocked)
+    val latestDoubleTapZoomMode by androidx.compose.runtime.rememberUpdatedState(doubleTapZoomMode)
+    val latestIsDetailTabActive by androidx.compose.runtime.rememberUpdatedState(isDetailTabActive)
+    val latestAltClippingMode by androidx.compose.runtime.rememberUpdatedState(altClippingMode)
+    val latestOnSetAltClippingMode by androidx.compose.runtime.rememberUpdatedState(onSetAltClippingMode)
+    val latestOnWbSample by androidx.compose.runtime.rememberUpdatedState(onWbSample)
+    val latestOnPointColorSample by androidx.compose.runtime.rememberUpdatedState(onPointColorSample)
+    val latestOnBlurRefineStroke by androidx.compose.runtime.rememberUpdatedState(onBlurRefineStroke)
+    val latestOnBlurPointFocusTap by androidx.compose.runtime.rememberUpdatedState(onBlurPointFocusTap)
+    val latestOnTatSample by androidx.compose.runtime.rememberUpdatedState(onTatSample)
+    val latestOnTatDrag by androidx.compose.runtime.rememberUpdatedState(onTatDrag)
+    val latestOnSingleTap by androidx.compose.runtime.rememberUpdatedState(onSingleTap)
+    val latestOnTwoFingerLongPress by androidx.compose.runtime.rememberUpdatedState(onTwoFingerLongPress)
+    val latestOnUndo by androidx.compose.runtime.rememberUpdatedState(onUndo)
+    val latestOnRedo by androidx.compose.runtime.rememberUpdatedState(onRedo)
+    val latestOnDoubleTapZoom by androidx.compose.runtime.rememberUpdatedState(onDoubleTapZoom)
+    val latestOnComparingOriginalChanged by androidx.compose.runtime.rememberUpdatedState(onComparingOriginalChanged)
+
+    // Zero-lag 1:1 tracking during active pinch/pan; crisp spring for double-tap zoom transitions
     val animatedScale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
+        animationSpec = if (isGestureTransforming) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.85f, stiffness = 400f),
         label = "canvasScale"
     )
     val animatedOffset by animateOffsetAsState(
         targetValue = targetOffset,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
+        animationSpec = if (isGestureTransforming) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.85f, stiffness = 400f),
         label = "canvasOffset"
     )
+    val latestScale by androidx.compose.runtime.rememberUpdatedState(animatedScale)
+    val latestOffset by androidx.compose.runtime.rememberUpdatedState(animatedOffset)
+    val latestIsInfoOverlayVisible by androidx.compose.runtime.rememberUpdatedState(isInfoOverlayVisible)
+
+    // Invert active graphicsLayer zoom/pan transform so touch tools map accurately at any zoom level
+    fun mapScreenToImageNorm(pos: Offset, canvasW: Float, canvasH: Float): Pair<Float, Float>? {
+        val imgW = latestBitmap?.width ?: 1200
+        val imgH = latestBitmap?.height ?: 800
+        val scale = latestScale.coerceAtLeast(0.01f)
+        val offset = latestOffset
+        val unzoomedX = (pos.x - canvasW / 2f - offset.x) / scale + canvasW / 2f
+        val unzoomedY = (pos.y - canvasH / 2f - offset.y) / scale + canvasH / 2f
+        val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
+            canvasW, canvasH, imgW, imgH, latestRecipe.crop, false
+        )
+        if (disp.width <= 1f || disp.height <= 1f) return null
+        return Pair(
+            ((unzoomedX - disp.left) / disp.width).coerceIn(0f, 1f),
+            ((unzoomedY - disp.top) / disp.height).coerceIn(0f, 1f)
+        )
+    }
+
+    // Tip 99: Live Pixel RGB Eyedropper touch position & readout
+    var livePixelTouchPos by remember { mutableStateOf<Offset?>(null) }
+    var livePixelReadout by remember { mutableStateOf<String?>(null) }
+
+    fun sampleInfoOverlayPixel(pos: Offset, canvasW: Float, canvasH: Float) {
+        val bmp = latestBitmap ?: return
+        val norm = mapScreenToImageNorm(pos, canvasW, canvasH) ?: return
+        val bx = (norm.first * (bmp.width - 1)).toInt().coerceIn(0, bmp.width - 1)
+        val by = (norm.second * (bmp.height - 1)).toInt().coerceIn(0, bmp.height - 1)
+        val pixel = bmp.getPixel(bx, by)
+        val r = android.graphics.Color.red(pixel)
+        val g = android.graphics.Color.green(pixel)
+        val b = android.graphics.Color.blue(pixel)
+        val lum = ((0.2126f * r + 0.7152f * g + 0.0722f * b) / 2.55f).toInt()
+        livePixelReadout = "R: $r  G: $g  B: $b  •  L: $lum%"
+    }
 
     // Tip 107: Nearest-Neighbor filtering at 400%+ zoom
     LaunchedEffect(animatedScale) {
@@ -472,10 +568,6 @@ fun LoupeCanvas(
             undoToastText = null
         }
     }
-
-    // Tip 99: Live Pixel RGB Eyedropper touch position & readout
-    var livePixelTouchPos by remember { mutableStateOf<Offset?>(null) }
-    var livePixelReadout by remember { mutableStateOf<String?>(null) }
 
     // TAT touch point
     var tatTouchPos by remember { mutableStateOf<Offset?>(null) }
@@ -557,17 +649,10 @@ fun LoupeCanvas(
                 if (isWbSampling || isPointColorSampling) {
                     Modifier.pointerInput(isWbSampling, isPointColorSampling) {
                         detectTapGestures { pos ->
-                            val imgW = bitmap?.width ?: 1200
-                            val imgH = bitmap?.height ?: 800
-                            val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
-                                size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
-                            )
-                            if (disp.width > 1f && disp.height > 1f) {
-                                val nx = ((pos.x - disp.left) / disp.width).coerceIn(0f, 1f)
-                                val ny = ((pos.y - disp.top) / disp.height).coerceIn(0f, 1f)
+                            mapScreenToImageNorm(pos, size.width.toFloat(), size.height.toFloat())?.let { (nx, ny) ->
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                if (isWbSampling) onWbSample?.invoke(nx, ny)
-                                else onPointColorSample?.invoke(nx, ny)
+                                if (isWbSampling) latestOnWbSample?.invoke(nx, ny)
+                                else latestOnPointColorSample?.invoke(nx, ny)
                             }
                         }
                     }
@@ -576,32 +661,16 @@ fun LoupeCanvas(
                         detectDragGestures(
                             onDragStart = { pos ->
                                 brushTouchPos = pos
-                                val imgW = bitmap?.width ?: 1200
-                                val imgH = bitmap?.height ?: 800
-                                val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
-                                    size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
-                                )
-                                if (disp.width > 1f && disp.height > 1f) {
-                                    onBlurRefineStroke?.invoke(
-                                        ((pos.x - disp.left) / disp.width).coerceIn(0f, 1f),
-                                        ((pos.y - disp.top) / disp.height).coerceIn(0f, 1f)
-                                    )
+                                mapScreenToImageNorm(pos, size.width.toFloat(), size.height.toFloat())?.let { (nx, ny) ->
+                                    latestOnBlurRefineStroke?.invoke(nx, ny)
                                 }
                             },
                             onDrag = { change, _ ->
                                 change.consume()
                                 val pos = change.position
                                 brushTouchPos = pos
-                                val imgW = bitmap?.width ?: 1200
-                                val imgH = bitmap?.height ?: 800
-                                val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
-                                    size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
-                                )
-                                if (disp.width > 1f && disp.height > 1f) {
-                                    onBlurRefineStroke?.invoke(
-                                        ((pos.x - disp.left) / disp.width).coerceIn(0f, 1f),
-                                        ((pos.y - disp.top) / disp.height).coerceIn(0f, 1f)
-                                    )
+                                mapScreenToImageNorm(pos, size.width.toFloat(), size.height.toFloat())?.let { (nx, ny) ->
+                                    latestOnBlurRefineStroke?.invoke(nx, ny)
                                 }
                             },
                             onDragEnd = { brushTouchPos = null },
@@ -611,16 +680,9 @@ fun LoupeCanvas(
                 } else if (isBlurPointFocusActive) {
                     Modifier.pointerInput(Unit) {
                         detectTapGestures { pos ->
-                            val imgW = bitmap?.width ?: 1200
-                            val imgH = bitmap?.height ?: 800
-                            val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
-                                size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
-                            )
-                            if (disp.width > 1f && disp.height > 1f) {
-                                val nx = ((pos.x - disp.left) / disp.width).coerceIn(0f, 1f)
-                                val ny = ((pos.y - disp.top) / disp.height).coerceIn(0f, 1f)
+                            mapScreenToImageNorm(pos, size.width.toFloat(), size.height.toFloat())?.let { (nx, ny) ->
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onBlurPointFocusTap?.invoke(nx, ny)
+                                latestOnBlurPointFocusTap?.invoke(nx, ny)
                             }
                         }
                     }
@@ -641,15 +703,8 @@ fun LoupeCanvas(
                         detectDragGestures(
                             onDragStart = { startOffset ->
                                 tatTouchPos = startOffset
-                                val imgW = bitmap?.width ?: 1200
-                                val imgH = bitmap?.height ?: 800
-                                val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
-                                    size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
-                                )
-                                if (disp.width > 0f && disp.height > 0f) {
-                                    val nx = ((startOffset.x - disp.left) / disp.width).coerceIn(0f, 1f)
-                                    val ny = ((startOffset.y - disp.top) / disp.height).coerceIn(0f, 1f)
-                                    onTatSample(nx, ny)
+                                mapScreenToImageNorm(startOffset, size.width.toFloat(), size.height.toFloat())?.let { (nx, ny) ->
+                                    latestOnTatSample(nx, ny)
                                 }
                             },
                             onDragEnd = { tatTouchPos = null },
@@ -657,74 +712,10 @@ fun LoupeCanvas(
                             onDrag = { change, dragAmount ->
                                 change.consume()
                                 tatTouchPos = change.position
-                                val imgW = bitmap?.width ?: 1200
-                                val imgH = bitmap?.height ?: 800
-                                val disp = com.cleanlr.engine.CropGeometryEngine.computeImageDisplayRect(
-                                    size.width.toFloat(), size.height.toFloat(), imgW, imgH, recipe.crop, false
-                                )
-                                if (disp.width > 0f && disp.height > 0f) {
-                                    val nx = ((change.position.x - disp.left) / disp.width).coerceIn(0f, 1f)
-                                    val ny = ((change.position.y - disp.top) / disp.height).coerceIn(0f, 1f)
-                                    onTatSample(nx, ny)
+                                mapScreenToImageNorm(change.position, size.width.toFloat(), size.height.toFloat())?.let { (nx, ny) ->
+                                    latestOnTatSample(nx, ny)
                                 }
-                                onTatDrag(dragAmount.y)
-                            }
-                        )
-                    }
-                } else if (isDetailTabActive) {
-                    // Authentic Lightroom 2-Finger Alt-Masking Sharpening Edge Preview (uAltClippingMode = 3)
-                    Modifier.pointerInput(isDetailTabActive) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val activePointers = event.changes.filter { it.pressed }
-                                if (activePointers.size >= 2) {
-                                    onSetAltClippingMode?.invoke(3)
-                                } else if (altClippingMode == 3) {
-                                    onSetAltClippingMode?.invoke(0)
-                                }
-                            }
-                        }
-                    }
-                } else if (isInfoOverlayVisible) {
-                    // Tip 99: Live Pixel RGB Eyedropper on touch drag when Info Overlay is open
-                    Modifier.pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragStart = { pos ->
-                                livePixelTouchPos = pos
-                                if (bitmap != null && size.width > 0 && size.height > 0) {
-                                    val bx = ((pos.x / size.width) * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
-                                    val by = ((pos.y / size.height) * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
-                                    val pixel = bitmap.getPixel(bx, by)
-                                    val r = android.graphics.Color.red(pixel)
-                                    val g = android.graphics.Color.green(pixel)
-                                    val b = android.graphics.Color.blue(pixel)
-                                    val lum = ((0.2126f * r + 0.7152f * g + 0.0722f * b) / 2.55f).toInt()
-                                    livePixelReadout = "R: $r  G: $g  B: $b  •  L: $lum%"
-                                }
-                            },
-                            onDrag = { change, _ ->
-                                change.consume()
-                                val pos = change.position
-                                livePixelTouchPos = pos
-                                if (bitmap != null && size.width > 0 && size.height > 0) {
-                                    val bx = ((pos.x / size.width) * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
-                                    val by = ((pos.y / size.height) * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
-                                    val pixel = bitmap.getPixel(bx, by)
-                                    val r = android.graphics.Color.red(pixel)
-                                    val g = android.graphics.Color.green(pixel)
-                                    val b = android.graphics.Color.blue(pixel)
-                                    val lum = ((0.2126f * r + 0.7152f * g + 0.0722f * b) / 2.55f).toInt()
-                                    livePixelReadout = "R: $r  G: $g  B: $b  •  L: $lum%"
-                                }
-                            },
-                            onDragEnd = {
-                                livePixelTouchPos = null
-                                livePixelReadout = null
-                            },
-                            onDragCancel = {
-                                livePixelTouchPos = null
-                                livePixelReadout = null
+                                latestOnTatDrag(dragAmount.y)
                             }
                         )
                     }
@@ -732,23 +723,26 @@ fun LoupeCanvas(
                     // Let CropOverlayBrackets / GuidedUprightOverlay / RemoveBrushOverlay own pointer gestures
                     Modifier
                 } else {
+                    // Unified canvas gestures (also active on Detail tab so 1:1 / 400% zoom & pan work!)
                     Modifier.pointerInput(Unit) {
                         detectCanvasTouchGestures(
                             onLongPressChange = { active ->
                                 if (active) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onComparingOriginalChanged(active)
+                                latestOnComparingOriginalChanged(active)
                             },
                             // Tips 85, 87, 116: 3-Stage Animated Double-Tap Zoom Cycle
                             onDoubleTap = { tapPos ->
-                                onDoubleTapZoom()
-                                val pixelScale100 = if (bitmap != null && canvasSize.width > 0 && canvasSize.height > 0) {
-                                    maxOf(bitmap.width.toFloat() / canvasSize.width, bitmap.height.toFloat() / canvasSize.height).coerceAtLeast(1.8f)
+                                latestOnDoubleTapZoom()
+                                val bmp = latestBitmap
+                                val cSize = latestCanvasSize
+                                val pixelScale100 = if (bmp != null && cSize.width > 0 && cSize.height > 0) {
+                                    maxOf(bmp.width.toFloat() / cSize.width, bmp.height.toFloat() / cSize.height).coerceAtLeast(1.8f)
                                 } else 2.5f
 
-                                val newScale = if (isZoomLocked) {
+                                val newScale = if (latestIsZoomLocked) {
                                     zoomStage = 1
                                     pixelScale100
-                                } else if (doubleTapZoomMode.equals("Fit", ignoreCase = true)) {
+                                } else if (latestDoubleTapZoomMode.equals("Fit", ignoreCase = true)) {
                                     zoomStage = if (zoomStage == 0) 1 else 0
                                     if (zoomStage == 1) 1.85f else 1.0f
                                 } else {
@@ -780,39 +774,69 @@ fun LoupeCanvas(
                             onTwoFingerTap = {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 showUndoToast("↶ Undo")
-                                onUndo()
+                                latestOnUndo()
                             },
                             // Tip 97: Three-Finger Tap Redo
                             onThreeFingerTap = {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 showUndoToast("↷ Redo")
-                                onRedo()
+                                latestOnRedo()
                             },
-                            // Tips 89, 90, 117, 124: Transform Pinch-Zoom & Pan with bounds clamping
+                            // Tips 89, 90, 99, 117, 124: Unified Pinch-Zoom, Pan & Info-Overlay Live RGB Eyedropper
                             onTransform = { centroid, pan, zoom ->
-                                val minZoom = if (isZoomLocked) {
-                                    if (bitmap != null && canvasSize.width > 0 && canvasSize.height > 0) {
-                                        maxOf(bitmap.width.toFloat() / canvasSize.width, bitmap.height.toFloat() / canvasSize.height).coerceAtLeast(1.8f)
-                                    } else 1.8f
-                                } else 0.85f
-                                val newScale = if (isZoomLocked) targetScale.coerceAtLeast(minZoom) else (targetScale * zoom).coerceIn(minZoom, 8.0f)
-                                targetScale = newScale
+                                val bmp = latestBitmap
+                                val cSize = latestCanvasSize
+                                // When Info Overlay is visible at 1x and user drags with 1 finger (zoom == 1f), run RGB Eyedropper without blocking 2-finger pinch-zoom
+                                if (latestIsInfoOverlayVisible && zoom == 1f && targetScale <= 1.01f && cSize.width > 0 && cSize.height > 0) {
+                                    livePixelTouchPos = centroid
+                                    sampleInfoOverlayPixel(centroid, cSize.width.toFloat(), cSize.height.toFloat())
+                                } else {
+                                    livePixelTouchPos = null
+                                    livePixelReadout = null
+                                    val minZoom = if (latestIsZoomLocked) {
+                                        if (bmp != null && cSize.width > 0 && cSize.height > 0) {
+                                            maxOf(bmp.width.toFloat() / cSize.width, bmp.height.toFloat() / cSize.height).coerceAtLeast(1.8f)
+                                        } else 1.8f
+                                    } else 0.85f
+                                    val newScale = if (latestIsZoomLocked) targetScale.coerceAtLeast(minZoom) else (targetScale * zoom).coerceIn(minZoom, 8.0f)
+                                    targetScale = newScale
 
-                                if (newScale > 1.01f && canvasSize.width > 0) {
-                                    // Tip 89: Pan bounds clamping (rubber-banding)
-                                    val maxOffsetX = (canvasSize.width * (newScale - 1f) / 2f)
-                                    val maxOffsetY = (canvasSize.height * (newScale - 1f) / 2f)
-                                    val nextOffset = targetOffset + pan
-                                    targetOffset = Offset(
-                                        nextOffset.x.coerceIn(-maxOffsetX, maxOffsetX),
-                                        nextOffset.y.coerceIn(-maxOffsetY, maxOffsetY)
-                                    )
-                                } else if (newScale <= 1.01f) {
-                                    targetOffset = Offset.Zero
+                                    if (newScale > 1.01f && cSize.width > 0) {
+                                        val maxOffsetX = (cSize.width * (newScale - 1f) / 2f)
+                                        val maxOffsetY = (cSize.height * (newScale - 1f) / 2f)
+                                        val nextOffset = targetOffset + pan
+                                        targetOffset = Offset(
+                                            nextOffset.x.coerceIn(-maxOffsetX, maxOffsetX),
+                                            nextOffset.y.coerceIn(-maxOffsetY, maxOffsetY)
+                                        )
+                                    } else if (newScale <= 1.01f) {
+                                        targetOffset = Offset.Zero
+                                    }
                                 }
                             },
-                            onSingleTap = onSingleTap,
-                            onTwoFingerLongPress = onTwoFingerLongPress
+                            onSingleTap = { latestOnSingleTap() },
+                            onTwoFingerLongPress = {
+                                if (latestIsDetailTabActive) {
+                                    val nextMode = if (latestAltClippingMode == 3) 0 else 3
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    latestOnSetAltClippingMode?.invoke(nextMode)
+                                } else {
+                                    latestOnTwoFingerLongPress()
+                                }
+                            },
+                            onGestureActiveChanged = { active ->
+                                isGestureTransforming = active
+                                if (!active) {
+                                    livePixelTouchPos = null
+                                    livePixelReadout = null
+                                    // Snap back cleanly to 1.0x if user pinched below 1.0x rubber-band limit
+                                    if (targetScale < 1.0f && !latestIsZoomLocked) {
+                                        targetScale = 1.0f
+                                        targetOffset = Offset.Zero
+                                        zoomStage = 0
+                                    }
+                                }
+                            }
                         )
                     }
                 }

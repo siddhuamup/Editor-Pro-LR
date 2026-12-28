@@ -29,6 +29,15 @@ enum class OutputSharpening(val label: String, val amount: Float) {
     GLOSSY_PAPER("Glossy Paper", 0.70f)
 }
 
+@Serializable
+enum class ExportBorderStyle(val label: String) {
+    NONE("None"),
+    GALLERY_WHITE("White"),
+    GALLERY_MATTE_DARK("Dark"),
+    POLAROID_EXIF("Polaroid"),
+    CINEMA_LETTERBOX("Cinema")
+}
+
 /**
  * Export configuration defining output format, compression quality, dimension constraints,
  * gamut conversion, output sharpening, watermark, filename template, and metadata preservation.
@@ -67,7 +76,9 @@ data class ExportConfig(
     val customKeywords: String = "",
     val customPersonInfo: String = "",
     val includeContentCredentials: Boolean = false,
-    val superResolution2x: Boolean = false
+    val superResolution2x: Boolean = false,
+    val borderStyle: ExportBorderStyle = ExportBorderStyle.NONE,
+    val borderCaption: String = ""
 ) {
     val preserveExif: Boolean get() = includeExif
 }

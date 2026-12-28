@@ -82,29 +82,41 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="CleanLR Desktop FLUX.2 Klein / FLUX.1 Fill LAN Server", version="2.0.0", lifespan=lifespan)
 
 
+from pydantic import BaseModel, Field
+
+
 class FillRequest(BaseModel):
     image_base64: str
     mask_base64: str
-    prompt: str = (
-        "Clean natural background seamlessly continuing surrounding lighting, "
-        "shadows, depth of field, and fine photographic texture"
+    prompt: str = Field(
+        default=(
+            "Clean natural background seamlessly continuing surrounding lighting, "
+            "shadows, depth of field, and fine photographic texture"
+        ),
+        max_length=1000,
     )
-    mode: str = "remove"  # "remove" or "expand"
+    mode: str = Field(default="remove", pattern="^(remove|expand)$")
     model: str = "flux2-klein-4b-Q4_K_M.gguf"
-    steps: int = 20
-    guidance_scale: float = 30.0
+    steps: int = Field(default=20, ge=1, le=80)
+    guidance_scale: float = Field(default=30.0, ge=1.0, le=60.0)
     seed: Optional[int] = None
 
 
 def decode_b64_image(b64_str: str) -> Image.Image:
-    if "base64," in b64_str:
-        b64_str = b64_str.split("base64,", 1)[1]
-    return Image.open(io.BytesIO(base64.b64decode(b64_str)))
+    try:
+        if "base64," in b64_str:
+            b64_str = b64_str.split("base64,", 1)[1]
+        raw = base64.b64decode(b64_str, validate=False)
+        with Image.open(io.BytesIO(raw)) as img:
+            return img.copy()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid base64 image payload: {exc}")
 
 
 def run_sd_cpp_gguf(image: Image.Image, mask: Image.Image, req: FillRequest) -> Image.Image:
     sd_bin = os.environ["CLEANLR_SD_CPP_BIN"]
     gguf_path = os.environ["CLEANLR_GGUF_MODEL"]
+    timeout_sec = int(os.environ.get("CLEANLR_SD_TIMEOUT_SEC", "180"))
     with tempfile.TemporaryDirectory() as tmp:
         in_path = os.path.join(tmp, "in.png")
         mask_path = os.path.join(tmp, "mask.png")
@@ -124,8 +136,13 @@ def run_sd_cpp_gguf(image: Image.Image, mask: Image.Image, req: FillRequest) -> 
         ]
         if req.seed is not None:
             cmd.extend(["-s", str(req.seed)])
-        subprocess.run(cmd, check=True)
-        return Image.open(out_path).convert("RGB")
+        try:
+            subprocess.run(cmd, check=True, timeout=timeout_sec)
+        except subprocess.TimeoutExpired:
+            raise HTTPException(status_code=504, detail="Local FLUX inference timed out")
+        # Close file handle before TemporaryDirectory cleanup (critical on Windows)
+        with Image.open(out_path) as out_im:
+            return out_im.convert("RGB").copy()
 
 
 def get_diffusers_pipeline(model_id: str):
@@ -154,10 +171,17 @@ def flux_fill(req: FillRequest):
     try:
         image = decode_b64_image(req.image_base64).convert("RGB")
         mask = decode_b64_image(req.mask_base64).convert("L")
-        w = max(64, (image.width // 16) * 16)
-        h = max(64, (image.height // 16) * 16)
+        max_dim = int(os.environ.get("CLEANLR_MAX_FILL_DIM", "2048"))
+        w, h = image.width, image.height
+        if max(w, h) > max_dim:
+            scale = max_dim / float(max(w, h))
+            w = int(w * scale)
+            h = int(h * scale)
+        w = max(64, (w // 16) * 16)
+        h = max(64, (h // 16) * 16)
         if (w, h) != image.size:
             image = image.resize((w, h), Image.Resampling.LANCZOS)
+        if (w, h) != mask.size:
             mask = mask.resize((w, h), Image.Resampling.NEAREST)
 
         if os.environ.get("CLEANLR_SD_CPP_BIN") and os.environ.get("CLEANLR_GGUF_MODEL"):
@@ -188,5 +212,7 @@ def flux_fill(req: FillRequest):
             "width": result.width,
             "height": result.height,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))

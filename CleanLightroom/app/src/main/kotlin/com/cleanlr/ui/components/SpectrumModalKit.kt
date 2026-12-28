@@ -30,6 +30,7 @@ import com.cleanlr.R
 import com.cleanlr.ui.theme.SpectrumBlue
 import com.cleanlr.ui.theme.SpectrumTextPrimary
 import com.cleanlr.ui.theme.SpectrumTextSecondary
+import com.cleanlr.ui.theme.darkroomTopRim
 
 // Adobe Lightroom Mobile v11.8.15 Darkroom Modal & Popover Tokens
 val LrSheetBg = Color(0xFF161618)
@@ -102,12 +103,12 @@ fun SpectrumSwitch(
             checked -> SpectrumBlue
             else -> Color(0xFF343438)
         },
-        animationSpec = tween(160),
+        animationSpec = tween(140),
         label = "spectrumSwitchTrack"
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 16.dp else 0.dp,
-        animationSpec = tween(160),
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 760f),
         label = "spectrumSwitchThumb"
     )
     val borderColor = if (checked && enabled) SpectrumBlue else Color(0xFF4A4A52)
@@ -118,7 +119,10 @@ fun SpectrumSwitch(
             .clip(CircleShape)
             .background(trackColor)
             .border(0.8.dp, borderColor, CircleShape)
-            .clickable(enabled = enabled) {
+            .clickable(
+                enabled = enabled,
+                role = androidx.compose.ui.semantics.Role.Switch
+            ) {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 onCheckedChange(!checked)
             }
@@ -157,12 +161,18 @@ fun SpectrumSegmentedControl(
     ) {
         options.forEach { (key, label) ->
             val selected = key == selectedKey
+            val pillColor by animateColorAsState(
+                targetValue = if (selected) SpectrumBlue else Color.Transparent,
+                animationSpec = tween(140),
+                label = "segmentedPillBg"
+            )
             Surface(
-                color = if (selected) SpectrumBlue else Color.Transparent,
+                color = pillColor,
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .clickable {
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = androidx.compose.ui.semantics.Role.Tab) {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         onSelect(key)
                     }
@@ -223,12 +233,13 @@ fun SpectrumModalDialog(
     ) {
         Surface(
             color = LrModalBg,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(0.8.dp, LrHairlineBorder),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(0.85.dp, LrHairlineBorder),
             tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth(maxWidthFraction)
                 .widthIn(max = 430.dp)
+                .darkroomTopRim()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Header: crisp title + close ×

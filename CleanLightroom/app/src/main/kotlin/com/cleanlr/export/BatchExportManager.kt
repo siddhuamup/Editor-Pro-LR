@@ -228,7 +228,7 @@ class BatchExportManager {
             )
         }
 
-        fun emitProgress(
+        suspend fun emitProgress(
             currentItemIndex: Int,
             itemProgress: Int,
             isCancelled: Boolean = false,
@@ -298,7 +298,9 @@ class BatchExportManager {
                     item = item,
                     onItemProgress = { percent ->
                         itemStates[index] = itemStates[index].copy(progressPercent = percent)
-                        emitProgress(itemIndex1Based, percent)
+                        kotlinx.coroutines.runBlocking {
+                            emitProgress(itemIndex1Based, percent)
+                        }
                     },
                     isCancelled = { cancelledBatchIds.contains(batchId) }
                 )

@@ -1455,6 +1455,76 @@ fun MaskingSlidersPanel(
                         HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp, modifier = Modifier.padding(vertical = 4.dp))
                     }
                 }
+                is SubMask.Brush -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "BRUSH",
+                                color = SpectrumBlue,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
+                                Spacer(Modifier.width(6.dp))
+                                SpectrumSwitch(
+                                    checked = primarySub.isInverted,
+                                    onCheckedChange = { inv ->
+                                        val updatedSub = primarySub.copy(isInverted = inv)
+                                        val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                        onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                                    },
+                                    modifier = Modifier.scale(0.85f)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val updatedSub = primarySub.copy(autoMask = !primarySub.autoMask)
+                                    val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                    onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                                }
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Auto Mask (Edge Refine)",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Guided filter snaps brush edges on stroke end",
+                                    color = Color(0xFF9A9AA2),
+                                    fontSize = 10.sp
+                                )
+                            }
+                            SpectrumSwitch(
+                                checked = primarySub.autoMask,
+                                onCheckedChange = { enabled ->
+                                    val updatedSub = primarySub.copy(autoMask = enabled)
+                                    val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
+                                    onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
+                                },
+                                modifier = Modifier.scale(0.85f)
+                            )
+                        }
+                        HorizontalDivider(color = Color(0xFF2E2E32), thickness = 0.8.dp, modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
                 is SubMask.LinearGradient, is SubMask.RadialGradient, is SubMask.AISky, is SubMask.AIBackground -> {
                     // Note: Subject Invert toggle removed above Amount slider per tasklist (still available in layer 3-dot menu)
                     Row(

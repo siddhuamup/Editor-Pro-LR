@@ -196,7 +196,7 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
     /**
      * Directly decodes and processes regions from a BitmapRegionDecoder for minimal RAM usage.
      */
-    fun renderTiledFromDecoder(
+    suspend fun renderTiledFromDecoder(
         decoder: BitmapRegionDecoder,
         imageWidth: Int,
         imageHeight: Int,

@@ -222,9 +222,16 @@ object AiVisionPipeline {
         val guidePx = IntArray(targetW * targetH)
         guideBmp.getPixels(guidePx, 0, targetW, 0, 0, targetW, targetH)
         if (guideBmp !== bitmap && !guideBmp.isRecycled) guideBmp.recycle()
+        val guideLuma = FloatArray(targetW * targetH) { i ->
+            val p = guidePx[i]
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+        }
         val guided = com.cleanlr.mask.LiteRTSegmentationHelper.fastGuidedFilter(
-            guidePixels = guidePx,
-            rawMask = rawAlpha,
+            guideLuma = guideLuma,
+            srcMask = rawAlpha,
             width = targetW,
             height = targetH,
             radius = 4,
@@ -2126,7 +2133,7 @@ object AiVisionPipeline {
                 if (encodedOrigLatents.any { it != null }) {
                     val alphasCumprod = computeScaledLinearAlphasCumprod()
                     val timesteps = longArrayOf(799L, 599L, 399L, 199L)
-                    val posEmbed = clipEmbeds!!.first
+                    val posEmbed = clipEmbeds.first
 
                     OnnxSessionManager.runSequential(
                         modelId = ModelRegistry.ID_SD_TURBO_INPAINT,

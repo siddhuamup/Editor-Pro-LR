@@ -233,6 +233,16 @@ void main() {
             float blendHi = smoothstep(0.55, 1.35, maxComp);
             displayLinear = mix(displayLinear, softComp, blendHi);
         }
+    } else if (uAltClippingMode == 0) {
+        // AgX-inspired smooth highlight chroma roll-off in SDR: prevents harsh channel-skew clipping
+        float peak = max(displayLinear.r, max(displayLinear.g, displayLinear.b));
+        if (peak > 0.92) {
+            float luma = dot(max(displayLinear, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722));
+            float desat = smoothstep(0.92, 1.85, peak) * 0.55;
+            vec3 rolled = mix(displayLinear, vec3(luma), desat);
+            float compPeak = 0.92 + (peak - 0.92) / (1.0 + (peak - 0.92) * 1.45);
+            displayLinear = rolled * (compPeak / max(peak, 0.0001));
+        }
     }
 
     vec3 finalDisplayColor = (uTargetGamut == 2)

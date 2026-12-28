@@ -66,13 +66,20 @@ internal fun EditorPanelDragHandle(
     val view = LocalView.current
     var dragAccumY by remember { mutableFloatStateOf(0f) }
 
+    val handleWidth by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (panelSnapState == PanelSnapState.EXPANDED) 44.dp else 36.dp,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 700f),
+        label = "panelHandleWidth"
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(20.dp)
+            .height(22.dp)
             .background(SpectrumSurface)
+            .darkroomTopRim()
             .clickable {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                SpectrumHaptics.tap(view)
                 onCycleSnap()
             }
             .pointerInput(panelSnapState) {
@@ -87,7 +94,7 @@ internal fun EditorPanelDragHandle(
                                 PanelSnapState.EXPANDED -> PanelSnapState.EXPANDED
                             }
                             if (next != panelSnapState) {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                SpectrumHaptics.tick(view)
                                 onSetSnap(next)
                             }
                             dragAccumY = 0f
@@ -98,7 +105,7 @@ internal fun EditorPanelDragHandle(
                                 PanelSnapState.COLLAPSED -> PanelSnapState.COLLAPSED
                             }
                             if (next != panelSnapState) {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                SpectrumHaptics.tick(view)
                                 onSetSnap(next)
                             }
                             dragAccumY = 0f
@@ -110,10 +117,10 @@ internal fun EditorPanelDragHandle(
     ) {
         Box(
             modifier = Modifier
-                .width(36.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(if (panelSnapState == PanelSnapState.COLLAPSED) SpectrumBlue else Color(0xFF5C5C64))
+                .width(handleWidth)
+                .height(3.5.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (panelSnapState == PanelSnapState.COLLAPSED) SpectrumBlue else Color(0xFF585860))
         )
     }
 }
@@ -140,9 +147,10 @@ internal fun EditorRatingReviewBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(38.dp)
             .background(Color(0xFF141416))
-            .padding(horizontal = 10.dp),
+            .darkroomTopRim()
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -175,8 +183,9 @@ internal fun EditorRatingReviewBar(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(999.dp))
                 .background(Color(0xFF1E1E22))
+                .border(0.75.dp, if (starRating > 0) Color(0x55FFD54F) else LrHairlineBorder, RoundedCornerShape(999.dp))
                 .pointerInput(starRating) {
                     detectHorizontalDragGestures { change, _ ->
                         change.consume()
@@ -215,10 +224,14 @@ internal fun EditorRatingReviewBar(
             Box {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(999.dp))
                         .background(Color(0xFF1E1E22))
-                        .clickable { showColorMenu = true }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .border(0.75.dp, if (colorLabel != ColorLabel.NONE) Color(colorLabel.argbHex).copy(alpha = 0.65f) else LrHairlineBorder, RoundedCornerShape(999.dp))
+                        .clickable {
+                            SpectrumHaptics.tap(view)
+                            showColorMenu = true
+                        }
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(

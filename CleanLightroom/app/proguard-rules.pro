@@ -49,3 +49,9 @@
 -keep class com.google.android.gms.auth.api.identity.** { *; }
 -keep class com.google.android.gms.common.api.Scope { *; }
 -dontwarn com.google.android.gms.auth.**
+
+# Phase 5 Export Config & Engine Keep Rules
+-keep class com.cleanlr.export.ExportConfig { *; }
+-keep class com.cleanlr.export.ExportFormat { *; }
+-keep class com.cleanlr.export.ExportBorderStyle { *; }
+-keep class com.cleanlr.engine.** { *; }

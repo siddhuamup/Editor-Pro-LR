@@ -258,12 +258,15 @@ fun CameraScreen(
     var proWbIndex by remember { mutableIntStateOf(0) } // 0=Auto
     var proFocusDist by remember { mutableFloatStateOf(0.5f) } // 0.0 (near) .. 1.0 (far)
     var isFocusPeakingEnabled by remember { mutableStateOf(true) }
+    var isZebraEnabled by remember { mutableStateOf(false) }
+    var isLiveHistogramEnabled by remember { mutableStateOf(true) }
 
-    // Viewfinder & Reticle + Live SensorManager Horizon Tilt
+    // Viewfinder & Reticle + Live SensorManager Horizon Tilt + Live Pro Histogram
     var focusPointNorm by remember { mutableStateOf<Offset?>(Offset(0.5f, 0.5f)) }
     var isShutterFlashing by remember { mutableStateOf(false) }
     var deviceRollDegrees by remember { mutableFloatStateOf(0f) }
     var peakingOverlayBmp by remember { mutableStateOf<Bitmap?>(null) }
+    var liveViewfinderHistogram by remember { mutableStateOf<FloatArray?>(null) }
 
     val shutterSpeeds = listOf("AUTO", "1/4000", "1/2000", "1/1000", "1/500", "1/250", "1/125", "1/60", "1/30", "1/15", "1/4", "1s")
     val shutterNsValues = listOf(0L, 250_000L, 500_000L, 1_000_000L, 2_000_000L, 4_000_000L, 8_000_000L, 16_666_666L, 33_333_333L, 66_666_666L, 250_000_000L, 1_000_000_000L)
@@ -503,43 +506,69 @@ fun CameraScreen(
         }
     }
 
-    LaunchedEffect(hasCameraPermission, shootMode, activeProTarget, isFocusPeakingEnabled) {
+    LaunchedEffect(hasCameraPermission, shootMode, activeProTarget, isFocusPeakingEnabled, isZebraEnabled, isLiveHistogramEnabled) {
         val peakingOn = hasCameraPermission && shootMode == CameraShootMode.PRO && (activeProTarget == CameraProTarget.FOCUS || isFocusPeakingEnabled)
-        if (!peakingOn) {
+        val zebraOn = hasCameraPermission && shootMode == CameraShootMode.PRO && isZebraEnabled
+        val histoOn = hasCameraPermission && shootMode == CameraShootMode.PRO && isLiveHistogramEnabled
+        if (!peakingOn && !zebraOn && !histoOn) {
             peakingOverlayBmp = null
+            liveViewfinderHistogram = null
             return@LaunchedEffect
         }
         while (isActive) {
             val tv = textureViewRef
-            if (tv != null && tv.isAvailable) {
-                val sample = withContext(Dispatchers.Main) { tv.getBitmap(160, 120) }
+            if (tv != null && tv.isAvailable && surfaceTextureReady != null) {
+                val sample = withContext(Dispatchers.Main) {
+                    if (tv.isAvailable) runCatching { tv.getBitmap(160, 120) }.getOrNull() else null
+                }
                 if (sample != null) {
-                    val edgeBmp = withContext(Dispatchers.Default) {
+                    val (overlayBmp, histoBins) = withContext(Dispatchers.Default) {
                         val w = sample.width
                         val h = sample.height
                         val px = IntArray(w * h)
-                        sample.getPixels(px, 0, w, 0, 0, w, h)
-                        sample.recycle()
-                        val lum = IntArray(w * h) { i ->
-                            val c = px[i]
-                            (((c shr 16) and 0xFF) * 77 + ((c shr 8) and 0xFF) * 150 + (c and 0xFF) * 29) shr 8
+                        try {
+                            sample.getPixels(px, 0, w, 0, 0, w, h)
+                        } finally {
+                            if (!sample.isRecycled) sample.recycle()
                         }
-                        val out = IntArray(w * h)
-                        for (y in 1 until h - 1) {
-                            for (x in 1 until w - 1) {
-                                val gx = -lum[(y - 1) * w + x - 1] + lum[(y - 1) * w + x + 1] -
-                                    2 * lum[y * w + x - 1] + 2 * lum[y * w + x + 1] -
-                                    lum[(y + 1) * w + x - 1] + lum[(y + 1) * w + x + 1]
-                                val gy = -lum[(y - 1) * w + x - 1] - 2 * lum[(y - 1) * w + x] - lum[(y - 1) * w + x + 1] +
-                                    lum[(y + 1) * w + x - 1] + 2 * lum[(y + 1) * w + x] + lum[(y + 1) * w + x + 1]
-                                if (abs(gx) + abs(gy) > 165) {
-                                    out[y * w + x] = android.graphics.Color.argb(195, 0, 255, 68)
+                        val lum = IntArray(w * h)
+                        val rawBins = if (histoOn) IntArray(64) else null
+                        for (i in 0 until w * h) {
+                            val c = px[i]
+                            val l = (((c shr 16) and 0xFF) * 77 + ((c shr 8) and 0xFF) * 150 + (c and 0xFF) * 29) shr 8
+                            lum[i] = l
+                            if (rawBins != null) { rawBins[(l shr 2).coerceIn(0, 63)]++ }
+                        }
+                        val normBins = rawBins?.let { bins ->
+                            val maxCount = (bins.maxOrNull() ?: 1).coerceAtLeast(1).toFloat()
+                            FloatArray(64) { idx -> (bins[idx] / maxCount).coerceIn(0f, 1f) }
+                        }
+                        val bmp = if (peakingOn || zebraOn) {
+                            val out = IntArray(w * h)
+                            for (y in 1 until h - 1) {
+                                val row = y * w
+                                for (x in 1 until w - 1) {
+                                    val idx = row + x
+                                    if (zebraOn && lum[idx] >= 244 && (((x + y) shr 1) and 1) == 0) {
+                                        out[idx] = android.graphics.Color.argb(195, 255, 72, 66)
+                                    } else if (peakingOn) {
+                                        val gx = -lum[(y - 1) * w + x - 1] + lum[(y - 1) * w + x + 1] -
+                                            2 * lum[row + x - 1] + 2 * lum[row + x + 1] -
+                                            lum[(y + 1) * w + x - 1] + lum[(y + 1) * w + x + 1]
+                                        val gy = -lum[(y - 1) * w + x - 1] - 2 * lum[(y - 1) * w + x] - lum[(y - 1) * w + x + 1] +
+                                            lum[(y + 1) * w + x - 1] + 2 * lum[(y + 1) * w + x] + lum[(y + 1) * w + x + 1]
+                                        if (abs(gx) + abs(gy) > 165) {
+                                            out[idx] = android.graphics.Color.argb(195, 0, 255, 68)
+                                        }
+                                    }
                                 }
                             }
-                        }
-                        Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+                            Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+                        } else null
+                        Pair(bmp, normBins)
                     }
-                    peakingOverlayBmp = edgeBmp
+                    peakingOverlayBmp = overlayBmp
+                    liveViewfinderHistogram = histoBins
                 }
             }
             delay(140L)
@@ -633,19 +662,21 @@ fun CameraScreen(
                 createdJpgReader = jpgReader
                 jpegReaderRef = jpgReader
 
-                if (hasRaw && rawSizes != null) {
-                    val rawSize = rawSizes.maxByOrNull { it.width * it.height }!!
-                    val rawReader = ImageReader.newInstance(rawSize.width, rawSize.height, ImageFormat.RAW_SENSOR, 2)
-                    rawReader.setOnImageAvailableListener({ reader ->
-                        val img = reader.acquireNextImage() ?: return@setOnImageAvailableListener
-                        synchronized(dngLock) {
-                            pendingRawImage?.close()
-                            pendingRawImage = img
-                        }
-                        tryFinalizeDngIfReady(chars)
-                    }, handler)
-                    createdRawReader = rawReader
-                    rawReaderRef = rawReader
+                if (hasRaw && !rawSizes.isNullOrEmpty()) {
+                    val rawSize = rawSizes.maxByOrNull { it.width * it.height }
+                    if (rawSize != null) {
+                        val rawReader = ImageReader.newInstance(rawSize.width, rawSize.height, ImageFormat.RAW_SENSOR, 2)
+                        rawReader.setOnImageAvailableListener({ reader ->
+                            val img = reader.acquireNextImage() ?: return@setOnImageAvailableListener
+                            synchronized(dngLock) {
+                                pendingRawImage?.close()
+                                pendingRawImage = img
+                            }
+                            tryFinalizeDngIfReady(chars)
+                        }, handler)
+                        createdRawReader = rawReader
+                        rawReaderRef = rawReader
+                    }
                 }
 
                 manager.openCamera(camId, object : CameraDevice.StateCallback() {
@@ -861,7 +892,9 @@ fun CameraScreen(
             }
 
             val wantDng = isDngFormat && sensorSupportsRaw && rawReaderRef != null
-            val targetSurface = if (wantDng) rawReaderRef!!.surface else jpegReaderRef!!.surface
+            val targetSurface = (if (wantDng) rawReaderRef?.surface else jpegReaderRef?.surface)
+                ?: jpegReaderRef?.surface
+                ?: return@launch
             synchronized(dngLock) {
                 pendingCaptureTime = stamp
                 pendingRawResult = null
@@ -1023,13 +1056,74 @@ fun CameraScreen(
             }
 
             val peakBmp = peakingOverlayBmp
-            if (peakBmp != null && !peakBmp.isRecycled && shootMode == CameraShootMode.PRO && (activeProTarget == CameraProTarget.FOCUS || isFocusPeakingEnabled)) {
+            if (peakBmp != null && !peakBmp.isRecycled && shootMode == CameraShootMode.PRO && (activeProTarget == CameraProTarget.FOCUS || isFocusPeakingEnabled || isZebraEnabled)) {
                 Image(
                     bitmap = peakBmp.asImageBitmap(),
-                    contentDescription = "Focus peaking",
+                    contentDescription = "Focus peaking and zebra overlay",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = androidx.compose.ui.layout.ContentScale.FillBounds
                 )
+            }
+
+            // Phase 4 Pro Viewfinder HUD: Live 64-bin Luminance Histogram + Zebra Clipping Toggle
+            if (shootMode == CameraShootMode.PRO) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 12.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val histBins = liveViewfinderHistogram
+                    if (isLiveHistogramEnabled && histBins != null && histBins.size == 64) {
+                        Box(
+                            modifier = Modifier
+                                .width(116.dp)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                                .clickable { isLiveHistogramEnabled = false }
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val stepX = size.width / 63f
+                                val path = Path().apply {
+                                    moveTo(0f, size.height)
+                                    for (i in 0 until 64) {
+                                        lineTo(i * stepX, size.height * (1f - histBins[i] * 0.92f))
+                                    }
+                                    lineTo(size.width, size.height)
+                                    close()
+                                }
+                                drawPath(path = path, color = Color.White.copy(alpha = 0.72f))
+                                if (histBins[63] > 0.25f) {
+                                    drawCircle(color = Color(0xFFFF5252), radius = 2.5.dp.toPx(), center = Offset(size.width - 3.dp.toPx(), 3.dp.toPx()))
+                                }
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!isLiveHistogramEnabled) {
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.58f),
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
+                                modifier = Modifier.clickable { isLiveHistogramEnabled = true }
+                            ) {
+                                Text("HIST", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                            }
+                        }
+                        Surface(
+                            color = if (isZebraEnabled) Color(0xFFD32F2F).copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.58f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(0.75.dp, if (isZebraEnabled) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.18f)),
+                            modifier = Modifier.clickable { isZebraEnabled = !isZebraEnabled }
+                        ) {
+                            Text("ZEBRA", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                        }
+                    }
+                }
             }
 
             // Viewfinder Grid Overlay (Rule of thirds + Real SensorManager Horizon Spirit Level)

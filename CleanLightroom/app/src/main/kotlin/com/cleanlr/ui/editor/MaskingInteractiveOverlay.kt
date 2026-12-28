@@ -117,6 +117,7 @@ fun EditorMaskingOverlayHost(
                     }
                 },
                 onBrushPoint = { nx, ny, isNew -> viewModel.appendMaskBrushPoint(nx, ny, isNew) },
+                onBrushStrokeEnd = { viewModel.onMaskBrushStrokeEnded() },
                 onColorSample = { nx, ny -> viewModel.sampleColorRangeAt(nx, ny) },
                 onColorRegionSample = { x0, y0, x1, y1 -> viewModel.sampleColorRangeRegion(x0, y0, x1, y1) },
                 onObjectTap = { nx, ny ->
@@ -159,6 +160,7 @@ fun EditorMaskingOverlayHost(
                 onBrushSizeChange = { viewModel.setMaskBrushSize(it) },
                 onBrushFeatherChange = { viewModel.setMaskBrushFeather(it) },
                 onBrushFlowChange = { viewModel.setMaskBrushFlow(it) },
+                onBrushAutoMaskChange = { viewModel.setMaskBrushAutoMask(it) },
                 onToggleBrushErase = { viewModel.setMaskBrushErasing(!isMaskBrushErasing) },
                 onRadialFeatherChange = { f ->
                     viewModel.updateActiveSubMask { if (it is SubMask.RadialGradient) it.copy(feather = f) else it }
@@ -480,6 +482,7 @@ private fun InteractiveMaskOverlayCanvas(
     onLinearGradientDrag: (Float, Float, Float, Float) -> Unit,
     onRadialGradientDrag: (Float, Float, Float, Float) -> Unit,
     onBrushPoint: (Float, Float, Boolean) -> Unit,
+    onBrushStrokeEnd: () -> Unit = {},
     onColorSample: (Float, Float) -> Unit,
     onColorRegionSample: (Float, Float, Float, Float) -> Unit = { _, _, _, _ -> },
     onObjectTap: (Float, Float) -> Unit = { _, _ -> },
@@ -491,6 +494,7 @@ private fun InteractiveMaskOverlayCanvas(
     val curOnLinear by rememberUpdatedState(onLinearGradientDrag)
     val curOnRadial by rememberUpdatedState(onRadialGradientDrag)
     val curOnBrush by rememberUpdatedState(onBrushPoint)
+    val curOnBrushStrokeEnd by rememberUpdatedState(onBrushStrokeEnd)
     val curOnColor by rememberUpdatedState(onColorSample)
     val curOnColorRegion by rememberUpdatedState(onColorRegionSample)
     val curOnObjectTap by rememberUpdatedState(onObjectTap)
@@ -527,7 +531,10 @@ private fun InteractiveMaskOverlayCanvas(
                     val nx = ((pos.x - disp.left) / disp.width).coerceIn(0f, 1f)
                     val ny = ((pos.y - disp.top) / disp.height).coerceIn(0f, 1f)
                     when (curSub) {
-                        is SubMask.Brush -> curOnBrush(nx, ny, true)
+                        is SubMask.Brush -> {
+                            curOnBrush(nx, ny, true)
+                            curOnBrushStrokeEnd()
+                        }
                         is SubMask.ColorRange -> {
                             colorPickerNorm = Offset(nx, ny)
                             curOnColor(nx, ny)
@@ -678,12 +685,18 @@ private fun InteractiveMaskOverlayCanvas(
                         colorRegionDragRect = null
                         activeBrushCursor = null
                         dragTarget = 0
+                        if (curSub is SubMask.Brush) {
+                            curOnBrushStrokeEnd()
+                        }
                     },
                     onDragCancel = {
                         objectDragRect = null
                         colorRegionDragRect = null
                         activeBrushCursor = null
                         dragTarget = 0
+                        if (curSub is SubMask.Brush) {
+                            curOnBrushStrokeEnd()
+                        }
                     }
                 )
             }
@@ -1195,6 +1208,7 @@ private fun ActiveSubMaskMiniControls(
     onBrushSizeChange: (Float) -> Unit,
     onBrushFeatherChange: (Float) -> Unit,
     onBrushFlowChange: (Float) -> Unit,
+    onBrushAutoMaskChange: (Boolean) -> Unit = {},
     onToggleBrushErase: () -> Unit,
     onRadialFeatherChange: (Float) -> Unit,
     onColorToleranceChange: (Float) -> Unit,
@@ -1300,6 +1314,38 @@ private fun ActiveSubMaskMiniControls(
                     MiniInlineSlider("Size", brushSize, 4f..100f, onBrushSizeChange)
                     MiniInlineSlider("Feather", brushFeather, 0f..100f, onBrushFeatherChange)
                     MiniInlineSlider("Flow", brushFlow, 5f..100f, onBrushFlowChange)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onBrushAutoMaskChange(!subMask.autoMask) }
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Auto Mask (Edge Refine)",
+                            color = if (subMask.autoMask) Color.White else Color(0xFFB4B4BA),
+                            fontSize = 10.sp,
+                            fontWeight = if (subMask.autoMask) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            color = if (subMask.autoMask) SpectrumBlue else Color(0xFF2B2B30),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                0.8.dp,
+                                if (subMask.autoMask) SpectrumBlue else Color(0xFF45454B)
+                            )
+                        ) {
+                            Text(
+                                text = if (subMask.autoMask) "ON" else "OFF",
+                                color = Color.White,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
                 is SubMask.RadialGradient -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

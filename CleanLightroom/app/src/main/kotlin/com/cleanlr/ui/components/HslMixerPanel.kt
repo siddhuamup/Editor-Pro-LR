@@ -258,18 +258,21 @@ fun HslMixerPanel(
 
                 if (onToggleBlackAndWhite != null) {
                     Surface(
-                        color = if (isBlackAndWhite) SpectrumBlue else SpectrumElevated,
+                        color = if (isBlackAndWhite) SpectrumBlue else LrControlBg,
                         shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            isPointColorTab = false
-                            onToggleBlackAndWhite()
-                        }
+                        border = androidx.compose.foundation.BorderStroke(0.8.dp, if (isBlackAndWhite) SpectrumBlue else LrHairlineBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                SpectrumHaptics.tap(view)
+                                isPointColorTab = false
+                                onToggleBlackAndWhite()
+                            }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_lr_bw_mode),
@@ -277,7 +280,7 @@ fun HslMixerPanel(
                                 tint = Color.White,
                                 modifier = Modifier.size(14.dp)
                             )
-                            Text("B&W", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("B&W", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -290,12 +293,15 @@ fun HslMixerPanel(
                 // Quick Color Grading jump button
                 if (onSwitchToGrading != null) {
                     Surface(
-                        color = SpectrumElevated,
+                        color = LrControlBg,
                         shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            onSwitchToGrading()
-                        }
+                        border = androidx.compose.foundation.BorderStroke(0.8.dp, LrHairlineBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                SpectrumHaptics.tap(view)
+                                onSwitchToGrading()
+                            }
                     ) {
                         Box(
                             modifier = Modifier.size(32.dp),
@@ -313,12 +319,15 @@ fun HslMixerPanel(
 
                 // TAT Target Adjustment Tool Toggle Button
                 Surface(
-                    color = if (isTatActive) SpectrumBlue else SpectrumElevated,
+                    color = if (isTatActive) SpectrumBlue else LrControlBg,
                     shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onToggleTat()
-                    }
+                    border = androidx.compose.foundation.BorderStroke(0.8.dp, if (isTatActive) SpectrumBlue else LrHairlineBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            SpectrumHaptics.tap(view)
+                            onToggleTat()
+                        }
                 ) {
                     Box(
                         modifier = Modifier.size(32.dp),
@@ -335,18 +344,22 @@ fun HslMixerPanel(
 
                 // Authentic Pro "DONE" Button
                 Surface(
-                    color = SpectrumElevated,
+                    color = LrControlBg,
                     shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onDone()
-                    }
+                    border = androidx.compose.foundation.BorderStroke(0.8.dp, LrHairlineBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            SpectrumHaptics.tap(view)
+                            onDone()
+                        }
                 ) {
                     Text(
                         text = "DONE",
                         color = Color.White,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.6.sp,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                     )
                 }
@@ -402,11 +415,14 @@ fun HslMixerPanel(
                         }
                     ) {
                         if (isSelected) {
-                            // Active: Filled color circle with white center dot (Screenshot 083551)
+                            // Active: Filled color circle with crisp outer halo & white center dot
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .border(1.5.dp, col.color.copy(alpha = 0.75f), CircleShape)
+                                    .padding(2.dp)
                                     .clip(CircleShape)
                                     .background(col.color)
                             ) {

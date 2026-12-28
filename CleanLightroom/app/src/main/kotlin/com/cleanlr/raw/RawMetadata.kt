@@ -15,7 +15,9 @@ data class RawMetadata(
     val iso: Int = 100,
     val exposureTimeSeconds: Float = 0.01f,
     val fNumber: Float = 2.8f,
-    val isDng: Boolean = true
+    val isDng: Boolean = true,
+    val orientation: Int = 1,
+    val dngVersion: String? = null
 ) {
     val bitDepth: Int = 14
     val megapixelCount: Double get() = (width.toDouble() * height.toDouble()) / 1_000_000.0
@@ -40,4 +42,45 @@ object ColorMatrices {
         0.2880402f, 0.7118741f, 0.0000857f,
         0.0000000f, 0.0000000f, 0.8252100f
     )
+
+    // Display P3 D65 reference matrix
+    val DISPLAY_P3 = floatArrayOf(
+        0.4865709f, 0.2656677f, 0.1982173f,
+        0.2289746f, 0.6917385f, 0.0792869f,
+        0.0000000f, 0.0451134f, 1.0439444f
+    )
+
+    // Camera-family baseline D65 calibration matrices (XYZ -> Camera Native approximations)
+    private val SONY_ALPHA = floatArrayOf(
+        0.5271f, -0.0712f, -0.0347f,
+        -0.6153f, 1.3653f, 0.2763f,
+        -0.1601f, 0.2366f, 0.7242f
+    )
+    private val CANON_EOS = floatArrayOf(
+        0.6420f, -0.0790f, -0.0680f,
+        -0.4950f, 1.2980f, 0.2190f,
+        -0.1050f, 0.1980f, 0.6910f
+    )
+    private val NIKON_Z = floatArrayOf(
+        0.6010f, -0.1020f, -0.0490f,
+        -0.5120f, 1.3210f, 0.2130f,
+        -0.1180f, 0.2140f, 0.7080f
+    )
+    private val FUJIFILM_X = floatArrayOf(
+        0.5840f, -0.0880f, -0.0420f,
+        -0.4680f, 1.2640f, 0.2280f,
+        -0.0920f, 0.1840f, 0.6750f
+    )
+
+    fun forCameraMake(make: String?): FloatArray {
+        val m = make?.lowercase() ?: return D65_SRGB
+        return when {
+            "sony" in m -> SONY_ALPHA
+            "canon" in m -> CANON_EOS
+            "nikon" in m -> NIKON_Z
+            "fuji" in m -> FUJIFILM_X
+            "apple" in m || "google" in m || "samsung" in m -> DISPLAY_P3
+            else -> D65_SRGB
+        }
+    }
 }

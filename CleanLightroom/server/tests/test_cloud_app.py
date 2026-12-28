@@ -265,14 +265,21 @@ def test_refresh_and_local_media_storage_roundtrip(tmp_path):
     assert up.status_code == 200
     obj_key = up.json()["object_key"]
     bucket = up.json()["bucket"]
+    upload_query = up.json()["upload_url"].split("?", 1)[1]
 
-    put_res = client.request("PUT", f"/storage/{bucket}/{obj_key}", content=b"RAW_TEST_DNG")
+    unsigned_put = client.request("PUT", f"/storage/{bucket}/{obj_key}", content=b"RAW_TEST_DNG")
+    assert unsigned_put.status_code == 403
+
+    put_res = client.request("PUT", f"/storage/{bucket}/{obj_key}?{upload_query}", content=b"RAW_TEST_DNG")
     assert put_res.status_code == 200
     assert put_res.json()["bytes"] == 12
 
     dl = client.get("/v1/media/presign-download?asset_id=asset-m1", headers=hdr)
     assert dl.status_code == 200
-    get_res = client.get(f"/storage/{bucket}/{obj_key}")
+    download_query = dl.json()["download_url"].split("?", 1)[1]
+    unsigned_get = client.get(f"/storage/{bucket}/{obj_key}")
+    assert unsigned_get.status_code == 403
+    get_res = client.get(f"/storage/{bucket}/{obj_key}?{download_query}")
     assert get_res.status_code == 200
     assert get_res.content == b"RAW_TEST_DNG"
 

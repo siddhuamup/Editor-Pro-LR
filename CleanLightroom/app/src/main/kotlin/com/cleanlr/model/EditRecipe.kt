@@ -451,12 +451,15 @@ sealed class SubMask {
     abstract val isInverted: Boolean
     abstract val combineMode: MaskCombineMode
 
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @Serializable
     data class Brush(
         override val id: String,
         override val isInverted: Boolean = false,
         override val combineMode: MaskCombineMode = MaskCombineMode.ADD,
-        val points: List<BrushStrokePoint> = emptyList()
+        val points: List<BrushStrokePoint> = emptyList(),
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val autoMask: Boolean = false
     ) : SubMask()
 
     @Serializable

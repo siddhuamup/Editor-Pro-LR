@@ -108,15 +108,19 @@ void main() {
     float logLum = log2(lum + kFlareOffset);
     float normLum = clamp((logLum + 12.0) / 12.0, 0.0, 1.5); // maps [-12..0] to [0..1]
 
-    // 5. Positive Highlights Boost (if uHighlights > 0)
+    // 5. Highlights Recovery & Boost (symmetric smooth log2 roll-off for both negative recovery and positive boost)
     float highMod = (uHighlights / 100.0);
     float adjLogLum = logLum;
     if (highMod > 0.0) {
         float highFactor = smoothstep(0.45, 1.0, normLum);
         adjLogLum += highMod * highFactor * 1.2;
+    } else if (highMod < 0.0) {
+        // Recover upper-midtones & bright skies smoothly below the 0.85 knee too
+        float recBand = smoothstep(0.42, 0.96, normLum);
+        adjLogLum += highMod * recBand * 0.95;
     }
 
-    // 6. Shadows Lift / Darkening
+    // 6. Shadows Lift / Darkening (toe-protected so true blacks stay anchored)
     float shadowFactor = (1.0 - smoothstep(0.0, 0.55, normLum)) * smoothstep(0.0, 0.15, normLum);
     float shadowMod = (uShadows / 100.0);
     adjLogLum += shadowMod * shadowFactor * 1.6;
@@ -128,7 +132,7 @@ void main() {
     float blacksFactor = 1.0 - smoothstep(0.0, 0.35, normLum);
     adjLogLum += (uBlacks / 100.0) * blacksFactor * 0.8;
 
-    // 8. Contrast (S-Curve in Log space around mid-gray)
+    // 8. Contrast (S-Curve in Log space around 18% mid-gray)
     if (abs(uContrast) > 0.01) {
         float contrastRatio = 1.0 + (uContrast / 100.0) * 0.5;
         float midGrayLog = -2.47; // log2(0.18)
@@ -151,9 +155,16 @@ void main() {
         }
     }
 
-    // 10. Apply luminance adjustment ratio to RGB channels
+    // 10. Apply luminance adjustment ratio to RGB channels with filmic highlight chroma roll-off
     float lumScale = newLum / max(lum, 0.00001);
     vec3 outRgb = col * lumScale;
+    float outMax = max(max(outRgb.r, outRgb.g), outRgb.b);
+    if (outMax > 1.0 && uIsHdrEnabled == 0) {
+        // Gentle luminance-preserving highlight desaturation prevents harsh neon channel clipping
+        float outLum = dot(outRgb, PROPHOTO_LUMA);
+        float roll = smoothstep(1.0, 2.2, outMax) * 0.38;
+        outRgb = mix(outRgb, vec3(outLum), roll);
+    }
 
     // Output is in wide-gamut ProPhoto linear space
     fragColor = vec4(outRgb, src.a);

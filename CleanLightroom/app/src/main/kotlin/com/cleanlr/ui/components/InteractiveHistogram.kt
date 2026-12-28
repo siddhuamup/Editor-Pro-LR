@@ -135,13 +135,13 @@ object ClippingIndicatorMath {
     }
 
     fun getShadowClippedPercent(data: HistogramData): Float {
-        val total = 25000f // sample point baseline
+        val total = data.lumaBins.sum().coerceAtLeast(1).toFloat()
         val count = if (data.lumaBins.isNotEmpty()) data.lumaBins[0] else 0
         return (count / total * 100f).coerceIn(0f, 100f)
     }
 
     fun getHighlightClippedPercent(data: HistogramData): Float {
-        val total = 25000f
+        val total = data.lumaBins.sum().coerceAtLeast(1).toFloat()
         val count = if (data.lumaBins.size > 255) data.lumaBins[255] else 0
         return (count / total * 100f).coerceIn(0f, 100f)
     }
@@ -247,8 +247,9 @@ fun InteractiveHistogram(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(SpectrumElevated)
-            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .background(Color(0xFF161618))
+            .darkroomTopRim()
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         // Tip 144: Integrated EXIF Strip & Mode Selector Header
         Row(
@@ -258,7 +259,7 @@ fun InteractiveHistogram(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // EXIF summary strip
+            // EXIF summary strip with tabular numerals
             val exifText = remember(exifInfo) {
                 if (exifInfo != null && (exifInfo.iso.isNotEmpty() || exifInfo.shutterSpeed.isNotEmpty())) {
                     listOfNotNull(
@@ -275,11 +276,13 @@ fun InteractiveHistogram(
                 text = exifText,
                 color = SpectrumTextSecondary,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.4.sp,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Tip 154: Color Cast Indicator Dot
+                // Tip 154: Color Cast Indicator Dot with crisp hairline rim
                 val castColor = remember(histogramData) {
                     val rAvg = histogramData.redBins.take(256).average().toFloat()
                     val gAvg = histogramData.greenBins.take(256).average().toFloat()
@@ -298,24 +301,30 @@ fun InteractiveHistogram(
                         .size(8.dp)
                         .clip(CircleShape)
                         .background(castColor)
+                        .border(0.75.dp, Color(0x55FFFFFF), CircleShape)
                 )
 
                 Spacer(modifier = Modifier.width(6.dp))
 
                 // Tip 147: Log / Linear Toggle Chip
                 Surface(
-                    color = if (useLogScale) SpectrumBlue else Color(0xFF333333),
-                    shape = RoundedCornerShape(3.dp),
+                    color = if (useLogScale) SpectrumBlue else LrControlBg,
+                    shape = RoundedCornerShape(4.dp),
+                    border = androidx.compose.foundation.BorderStroke(0.75.dp, if (useLogScale) SpectrumBlue else LrHairlineBorder),
                     modifier = Modifier
-                        .clickable { useLogScale = !useLogScale }
-                        .padding(horizontal = 2.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable {
+                            SpectrumHaptics.tick(view)
+                            useLogScale = !useLogScale
+                        }
                 ) {
                     Text(
                         text = if (useLogScale) "LOG" else "LIN",
                         color = Color.White,
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                     )
                 }
 
@@ -323,28 +332,31 @@ fun InteractiveHistogram(
 
                 // Tip 138: Mode Cycle Tag (RGB -> LUMA -> PARADE)
                 Surface(
-                    color = Color(0xFF333333),
-                    shape = RoundedCornerShape(3.dp),
+                    color = LrControlBg,
+                    shape = RoundedCornerShape(4.dp),
+                    border = androidx.compose.foundation.BorderStroke(0.75.dp, LrHairlineBorder),
                     modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
                         .clickable {
+                            SpectrumHaptics.tick(view)
                             displayMode = when (displayMode) {
                                 HistogramDisplayMode.RGB_OVERLAP -> HistogramDisplayMode.LUMA_ONLY
                                 HistogramDisplayMode.LUMA_ONLY -> HistogramDisplayMode.RGB_PARADE
                                 HistogramDisplayMode.RGB_PARADE -> HistogramDisplayMode.RGB_OVERLAP
                             }
                         }
-                        .padding(horizontal = 2.dp)
                 ) {
                     Text(
                         text = displayMode.label,
                         color = SpectrumTextPrimary,
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
                 // Tip 131: Expand/Collapse button
                 Icon(
@@ -354,7 +366,10 @@ fun InteractiveHistogram(
                     modifier = Modifier
                         .size(16.dp)
                         .rotate(if (isCompact) 0f else 180f)
-                        .clickable { isCompact = !isCompact }
+                        .clickable {
+                            SpectrumHaptics.tap(view)
+                            isCompact = !isCompact
+                        }
                 )
             }
         }

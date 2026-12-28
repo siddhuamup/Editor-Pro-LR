@@ -113,24 +113,27 @@ fun RampedSlider(
     val onValueChangeStartState = rememberUpdatedState(onValueChangeStart)
     val onValueChangeEndState = rememberUpdatedState(onValueChangeEnd)
 
-    // --- Tip 76: Smooth animated value for undo/redo ---
-    val animatedValue by animateFloatAsState(
-        targetValue = value,
-        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
-        label = "sliderValue"
-    )
-
-    // Normalized position for drawing
-    val normalizedPos = remember(animatedValue, minVal, maxVal, isBipolar) {
-        if (isBipolar) {
-            ColorScience.inverseRampedValue(animatedValue, maxAbsRange)
-        } else {
-            ((animatedValue - minVal) / (maxVal - minVal)).coerceIn(0.0f, 1.0f)
-        }
-    }
-
     // --- Adobe Spectrum Slider Handle Dimensions (Lightroom v11.8.15) ---
     var isThumbPressed by remember { mutableStateOf(false) }
+
+    // --- Tip 76: Zero-latency 1:1 tracking while dragging; smooth 150ms tween on undo/redo/reset ---
+    val animatedExternalValue by animateFloatAsState(
+        targetValue = value,
+        animationSpec = tween(durationMillis = SpectrumMotion.SliderResetMs, easing = FastOutSlowInEasing),
+        label = "sliderValue"
+    )
+    val renderedValue = if (isThumbPressed) value else animatedExternalValue
+
+    // Normalized position for drawing (division-by-zero safe)
+    val normalizedPos = remember(renderedValue, minVal, maxVal, isBipolar) {
+        if (isBipolar) {
+            val safeMaxAbs = maxAbsRange.coerceAtLeast(1e-5f)
+            ColorScience.inverseRampedValue(renderedValue, safeMaxAbs)
+        } else {
+            val span = (maxVal - minVal).coerceAtLeast(1e-5f)
+            ((renderedValue - minVal) / span).coerceIn(0.0f, 1.0f)
+        }
+    }
     val thumbDiameter by animateFloatAsState(
         targetValue = if (isThumbPressed) 22f else 20f,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 800f),
@@ -209,46 +212,50 @@ fun RampedSlider(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // ── Label with hold-to-preview-zero (Tip 50) and double-tap reset ──
-            Text(
-                text = label,
-                color = SpectrumSliderLabel,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Normal,
-                letterSpacing = 0.sp,
+            // ── Label + Active Modification Dot with hold-to-preview-zero (Tip 50) and double-tap reset ──
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.pointerInput(Unit) {
                     detectTapGestures(
                         onDoubleTap = {
-                            // Tip 48: Double-tap reset
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            onValueChangeStart()
-                            onValueChange(defaultValue)
-                            onValueChangeEnd()
+                            // Tip 48: Double-tap reset (uses rememberUpdatedState to avoid stale closures)
+                            SpectrumHaptics.tap(view)
+                            onValueChangeStartState.value()
+                            onValueChangeState.value(defaultValueState.value)
+                            onValueChangeEndState.value()
                         },
                         onPress = {
                             // Tip 50: Hold to preview zero
-                            savedValueForPreview = value
+                            savedValueForPreview = currentValueState.value
                             val startTime = System.currentTimeMillis()
                             try {
                                 awaitRelease()
                             } finally {
                                 val elapsed = System.currentTimeMillis() - startTime
                                 if (elapsed > 350 && isPreviewingZero) {
-                                    // Restore original
-                                    onValueChange(savedValueForPreview)
+                                    onValueChangeState.value(savedValueForPreview)
                                     isPreviewingZero = false
                                 }
                             }
                         },
                         onLongPress = {
-                            // Preview zero while held
                             isPreviewingZero = true
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            onValueChange(defaultValue)
+                            SpectrumHaptics.endpoint(view)
+                            onValueChangeState.value(defaultValueState.value)
                         }
                     )
                 }
-            )
+            ) {
+                Text(
+                    text = label,
+                    color = if (isThumbPressed || isModified) Color.White else SpectrumSliderLabel,
+                    fontSize = 14.sp,
+                    fontWeight = if (isThumbPressed) FontWeight.Medium else FontWeight.Normal,
+                    letterSpacing = 0.sp
+                )
+                ModifiedAccentDot(visible = isModified, size = 4.5.dp)
+            }
 
             // ── Value + Unit suffix (Tips 27, 28, 29, 30, 46, 77) ──
             Row(
@@ -347,11 +354,11 @@ fun RampedSlider(
                             val curVal = currentValueState.value
                             val minV = minValState.value
                             val maxV = maxValState.value
-                            val maxRange = if (isBipolar) maxOf(abs(minV), abs(maxV)) else (maxV - minV)
+                            val maxRange = (if (isBipolar) maxOf(abs(minV), abs(maxV)) else (maxV - minV)).coerceAtLeast(1e-5f)
                             dragNorm = if (isBipolar) {
                                 (ColorScience.inverseRampedValue(curVal, maxRange) + 1f) / 2f
                             } else {
-                                ((curVal - minV) / (maxV - minV)).coerceIn(0f, 1f)
+                                ((curVal - minV) / maxRange).coerceIn(0f, 1f)
                             }
                         },
                         onDragEnd = {

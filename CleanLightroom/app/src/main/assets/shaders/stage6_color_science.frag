@@ -229,8 +229,9 @@ void main() {
             float skinDegDist = hueDistance(h, 30.0 / 360.0) * 360.0;
             float skinDist = skinDegDist / 25.0;
             float skinWeight = clamp(1.0 - skinDist * skinDist, 0.0, 1.0);
-
-            float baseBoost = (uVibrance / 100.0) * (1.0 - s);
+            // Protect deep shadow floor from chroma noise amplification when boosting vibrance
+            float shadowNoiseGuard = smoothstep(0.02, 0.12, l);
+            float baseBoost = (uVibrance / 100.0) * (1.0 - s) * (uVibrance > 0.0 ? shadowNoiseGuard : 1.0);
             float boostFinal = baseBoost * (1.0 - 0.75 * skinWeight);
 
             s = clamp(s + boostFinal, 0.0, 1.0);
@@ -289,8 +290,8 @@ void main() {
     vec3 tintHigh   = wheelToRgb(uGradeHighlights.x, uGradeHighlights.y) * wHigh;
     vec3 tintGlobal = wheelToRgb(uGradeGlobal.x, uGradeGlobal.y);
 
-    // Apply luminance offsets from the 4 wheels in perceptual tone scale (prevents milky linear shadow washout)
-    float perceptualWeight = pow(clamp(lum, 0.0, 1.0), 0.72) * smoothstep(0.0, 0.04, lum);
+    // Apply luminance offsets from the 4 wheels in HDR-safe perceptual tone scale
+    float perceptualWeight = pow(clamp(lum, 0.0, 2.0), 0.72) * smoothstep(0.0, 0.04, lum);
     float lumOffset = (uGradeShadows.z * wShadow + uGradeMidtones.z * wMid + uGradeHighlights.z * wHigh + uGradeGlobal.z) * 0.22;
     vec3 gradeTint = (tintShadow + tintMid + tintHigh + tintGlobal) * perceptualWeight * 0.45;
     col = max(col + gradeTint + vec3(lumOffset * perceptualWeight), vec3(0.0));

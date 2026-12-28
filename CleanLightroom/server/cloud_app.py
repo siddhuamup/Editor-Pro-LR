@@ -88,13 +88,35 @@ def _seed_showcase_community_posts(conn: Any) -> None:
 
 
 def create_app(db_path: Optional[str] = None) -> FastAPI:
+    from contextlib import asynccontextmanager
+
     resolved_db = db_path or os.environ.get("CLEANLR_DB_PATH", "./cleanlr_cloud.db")
     conn = init_db(resolved_db)
     _seed_showcase_community_posts(conn)
     auth_limiter = SlidingWindowRateLimiter(max_requests=40, window_seconds=60)
+    public_write_limiter = SlidingWindowRateLimiter(max_requests=60, window_seconds=60)
 
-    app = FastAPI(title="StudioRAW Cloud & Sync API", version="1.0.0")
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI):
+        yield
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    app = FastAPI(title="StudioRAW Cloud & Sync API", version="1.1.0", lifespan=_lifespan)
     app.state.db = conn
+
+    @app.middleware("http")
+    async def _security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        if request.url.path.startswith("/v1/auth/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
     models_dir = os.environ.get(
         "CLEANLR_MODELS_DIR",
         os.path.join(os.path.dirname(os.path.dirname(__file__)), "hosted_ai_models"),
@@ -185,7 +207,10 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         return {"status": "ok", "service": "studioraw-cloud"}
 
     @app.post("/v1/community/posts/{post_id}/like")
-    def like_community_post(post_id: str, delta: int = 1):
+    def like_community_post(post_id: str, request: Request, delta: int = 1):
+        client_ip = request.client.host if request.client else "unknown"
+        if not public_write_limiter.allow(f"like:{client_ip}"):
+            raise HTTPException(status_code=429, detail="Rate limit exceeded")
         step = 1 if delta >= 0 else -1
         with db_tx(conn):
             row = conn.execute("SELECT likes_count FROM community_posts WHERE id = ?", (post_id,)).fetchone()
@@ -312,8 +337,14 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         applied = []
         conflicts = []
 
+        valid_flags = {"unflagged", "pick", "reject"}
         with db_tx(conn):
             for op in req.ops:
+                if op.entity_type not in ("asset", "recipe"):
+                    raise HTTPException(status_code=400, detail=f"Unsupported entity_type: {op.entity_type}")
+                if op.operation not in ("upsert", "delete"):
+                    raise HTTPException(status_code=400, detail=f"Unsupported operation: {op.operation}")
+
                 dup = conn.execute(
                     "SELECT 1 FROM sync_applied_ops WHERE user_id = ? AND op_id = ?",
                     (uid, op.op_id),
@@ -333,6 +364,10 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
                             (now, now, op.entity_id, uid),
                         )
                     elif existing is None:
+                        raw_rating = max(0, min(5, int(op.payload.get("rating", 0))))
+                        raw_flag = str(op.payload.get("flag", "unflagged"))
+                        if raw_flag not in valid_flags:
+                            raw_flag = "unflagged"
                         conn.execute(
                             """
                             INSERT INTO catalog_assets (id, user_id, media_type, file_name, mime_type, size_bytes, rating, flag, revision, updated_at)
@@ -344,13 +379,19 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
                                 str(op.payload.get("media_type", "photo")),
                                 str(op.payload.get("file_name", "asset.jpg")),
                                 str(op.payload.get("mime_type", "image/jpeg")),
-                                int(op.payload.get("size_bytes", 0)),
-                                int(op.payload.get("rating", 0)),
-                                str(op.payload.get("flag", "unflagged")),
+                                max(0, int(op.payload.get("size_bytes", 0))),
+                                raw_rating,
+                                raw_flag,
                                 now,
                             ),
                         )
                     else:
+                        upd_rating = op.payload.get("rating")
+                        if upd_rating is not None:
+                            upd_rating = max(0, min(5, int(upd_rating)))
+                        upd_flag = op.payload.get("flag")
+                        if upd_flag is not None and str(upd_flag) not in valid_flags:
+                            upd_flag = "unflagged"
                         conn.execute(
                             """
                             UPDATE catalog_assets
@@ -363,8 +404,8 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
                             """,
                             (
                                 op.payload.get("file_name"),
-                                op.payload.get("rating"),
-                                op.payload.get("flag"),
+                                upd_rating,
+                                upd_flag,
                                 now,
                                 op.entity_id,
                                 uid,
@@ -448,7 +489,12 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
                 (uid,),
             ).fetchall()
         ]
-        max_rev = max([since_rev] + [a["revision"] for a in assets] + [rc["revision"] for rc in recipes])
+        max_rev = max(
+            [since_rev]
+            + [a["revision"] for a in assets]
+            + [rc["revision"] for rc in recipes]
+            + [c["revision"] for c in copies]
+        )
         return {"next_rev": max_rev, "assets": assets, "recipes": recipes, "virtual_copies": copies}
 
     # ------------------------------------------------------------------
@@ -468,17 +514,41 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         if not sig or not hmac.compare_digest(sig, expected):
             raise HTTPException(status_code=403, detail="Invalid storage signature")
 
+    def _safe_storage_path(bucket: str, object_key: str) -> tuple[str, str]:
+        norm = os.path.normpath(object_key).replace("\\", "/")
+        if norm in ("", ".", "..") or norm.startswith("../") or norm.startswith("/"):
+            raise HTTPException(status_code=400, detail="Invalid object key")
+        safe_bucket = os.path.basename(bucket)
+        if not safe_bucket or safe_bucket in (".", ".."):
+            raise HTTPException(status_code=400, detail="Invalid bucket")
+        root = os.path.realpath(os.path.join(local_storage_dir, safe_bucket))
+        target = os.path.realpath(os.path.join(root, norm))
+        if os.path.commonpath([root, target]) != root:
+            raise HTTPException(status_code=400, detail="Path traversal rejected")
+        return norm, target
+
     @app.post("/v1/media/presign-upload")
     def presign_upload(req: PresignUploadReq, user=Depends(get_current_user)):
+        safe_asset_id = os.path.basename(req.asset_id.strip())
+        if not safe_asset_id or safe_asset_id != req.asset_id.strip() or safe_asset_id in (".", ".."):
+            raise HTTPException(status_code=400, detail="Invalid asset_id")
+        used_row = conn.execute(
+            "SELECT COALESCE(SUM(size_bytes), 0) AS used FROM catalog_assets WHERE user_id = ? AND deleted_at IS NULL AND id != ?",
+            (user["id"], safe_asset_id),
+        ).fetchone()
+        used_bytes = int(used_row["used"]) if used_row else 0
+        if used_bytes + req.size_bytes > int(user["storage_quota_bytes"]):
+            raise HTTPException(status_code=413, detail="Storage quota exceeded")
+
         bucket = os.environ.get("CLEANLR_S3_BUCKET") or "local-dev-bucket"
         endpoint = os.environ.get("CLEANLR_S3_ENDPOINT") or os.environ.get("CLEANLR_PUBLIC_BASE_URL", "http://localhost:8000")
-        object_key = f"users/{user['id']}/assets/{req.asset_id}/{os.path.basename(req.file_name)}"
+        object_key = f"users/{user['id']}/assets/{safe_asset_id}/{os.path.basename(req.file_name)}"
         exp = int(time.time()) + 900
         sig = _sign_storage_token("PUT", bucket, object_key, exp)
         with db_tx(conn):
             conn.execute(
                 "UPDATE catalog_assets SET object_key = ?, size_bytes = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-                (object_key, req.size_bytes, int(time.time()), req.asset_id, user["id"]),
+                (object_key, req.size_bytes, int(time.time()), safe_asset_id, user["id"]),
             )
         return {
             "bucket": bucket,
@@ -508,26 +578,35 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
 
     @app.put("/storage/{bucket}/{object_key:path}")
     async def dev_storage_put(bucket: str, object_key: str, request: Request, sig: str = "", exp: int = 0):
-        norm = os.path.normpath(object_key).replace("\\", "/")
-        if norm.startswith("..") or norm.startswith("/"):
-            raise HTTPException(status_code=400, detail="Invalid object key")
+        norm, dest = _safe_storage_path(bucket, object_key)
         _verify_storage_request("PUT", bucket, norm, sig, exp)
-        dest = os.path.join(local_storage_dir, os.path.basename(bucket), norm)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        raw = await request.body()
-        if len(raw) > 500 * 1024 * 1024:
-            raise HTTPException(status_code=413, detail="Object too large")
-        with open(dest, "wb") as fh:
-            fh.write(raw)
-        return {"stored": True, "bytes": len(raw)}
+        max_bytes = 500 * 1024 * 1024
+        total = 0
+        tmp_dest = f"{dest}.{uuid.uuid4().hex}.tmp"
+        try:
+            with open(tmp_dest, "wb") as fh:
+                async for chunk in request.stream():
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise HTTPException(status_code=413, detail="Object too large")
+                    fh.write(chunk)
+            os.replace(tmp_dest, dest)
+        except Exception:
+            if os.path.exists(tmp_dest):
+                try:
+                    os.remove(tmp_dest)
+                except OSError:
+                    pass
+            raise
+        return {"stored": True, "bytes": total}
 
     @app.get("/storage/{bucket}/{object_key:path}")
     def dev_storage_get(bucket: str, object_key: str, sig: str = "", exp: int = 0):
-        norm = os.path.normpath(object_key).replace("\\", "/")
-        if norm.startswith("..") or norm.startswith("/"):
-            raise HTTPException(status_code=400, detail="Invalid object key")
+        norm, src = _safe_storage_path(bucket, object_key)
         _verify_storage_request("GET", bucket, norm, sig, exp)
-        src = os.path.join(local_storage_dir, os.path.basename(bucket), norm)
         if not os.path.isfile(src):
             raise HTTPException(status_code=404, detail="Stored object not found")
         return FileResponse(src)
@@ -596,7 +675,10 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         return HTMLResponse(content=page)
 
     @app.post("/gallery/{slug}/feedback", status_code=201)
-    def post_gallery_feedback(slug: str, req: FeedbackReq):
+    def post_gallery_feedback(slug: str, req: FeedbackReq, request: Request):
+        client_ip = request.client.host if request.client else "unknown"
+        if not public_write_limiter.allow(f"fb:{client_ip}"):
+            raise HTTPException(status_code=429, detail="Rate limit exceeded")
         share = conn.execute("SELECT id, allow_comments, is_active FROM share_links WHERE slug = ?", (slug,)).fetchone()
         if not share or not share["is_active"]:
             raise HTTPException(status_code=404, detail="Shared gallery not found")
@@ -680,12 +762,19 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         if not wh_secret or not verify_stripe_signature(raw, stripe_signature or "", wh_secret):
             raise HTTPException(status_code=400, detail="Invalid Stripe signature")
 
-        event = json.loads(raw.decode("utf-8"))
+        try:
+            event = json.loads(raw.decode("utf-8"))
+        except Exception:
+            raise HTTPException(status_code=400, detail="Malformed webhook JSON")
         event_id = event.get("id")
+        if not event_id or not isinstance(event_id, str):
+            raise HTTPException(status_code=400, detail="Missing Stripe event id")
         event_type = event.get("type", "")
         data_obj = event.get("data", {}).get("object", {})
         user_id = data_obj.get("client_reference_id")
         plan_tier = data_obj.get("metadata", {}).get("plan_tier", "pro")
+        if plan_tier not in ("free", "pro", "studio"):
+            raise HTTPException(status_code=400, detail="Invalid plan_tier in webhook metadata")
 
         with db_tx(conn):
             seen = conn.execute("SELECT 1 FROM billing_events WHERE stripe_event_id = ?", (event_id,)).fetchone()
@@ -693,7 +782,7 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
                 return {"status": "duplicate_ignored"}
 
             if event_type == "checkout.session.completed" and user_id:
-                credits = 500 if plan_tier == "pro" else 2000
+                credits = 500 if plan_tier == "pro" else (2000 if plan_tier == "studio" else 25)
                 conn.execute(
                     "UPDATE users SET plan_tier = ?, ai_credits = ai_credits + ?, updated_at = ? WHERE id = ?",
                     (plan_tier, credits, int(time.time()), user_id),

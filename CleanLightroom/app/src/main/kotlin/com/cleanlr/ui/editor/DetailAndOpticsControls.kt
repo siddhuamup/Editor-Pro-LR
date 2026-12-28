@@ -44,12 +44,14 @@ internal fun AiDenoiseControlCard(
     var isDenoiseEnabled by remember(canRestore) { mutableStateOf(canRestore) }
 
     Surface(
-        color = Color(0xFF1E1E20),
+        color = Color(0xFF1B1B1E),
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(0.9.dp, if (isDenoiseEnabled) SpectrumBlue.copy(alpha = 0.6f) else SpectrumInnerBorder),
+        border = BorderStroke(0.9.dp, if (isDenoiseEnabled) SpectrumBlue.copy(alpha = 0.72f) else com.cleanlr.ui.components.LrHairlineBorder),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .darkroomTopRim()
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -153,10 +155,12 @@ internal fun OpticsLensProfilePickerRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF1F1F22))
-                .clickable { expanded = true }
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .darkroomCardSurface(shape = RoundedCornerShape(8.dp), isSelected = expanded)
+                .clickable {
+                    SpectrumHaptics.tap(view)
+                    expanded = true
+                }
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {

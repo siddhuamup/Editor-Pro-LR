@@ -24,6 +24,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -252,8 +253,8 @@ class GoogleDriveSyncClient(private val context: Context) {
     suspend fun syncRecipesDelta(store: LocalDocumentStore): DriveSyncOutcome = withContext(Dispatchers.IO) {
         val cfg = loadConfig()
         if (!cfg.syncEnabled) return@withContext DriveSyncOutcome.Success(0, 0, cfg.usedBytes)
-        var token = resolveValidToken()
-        if (token.isNullOrBlank()) {
+        var token: String = resolveValidToken().orEmpty()
+        if (token.isBlank()) {
             return@withContext DriveSyncOutcome.AuthRequired("Tap Connect Google Drive in Settings to sign in.")
         }
 
@@ -284,6 +285,10 @@ class GoogleDriveSyncClient(private val context: Context) {
             when (upRes) {
                 is ApiResult.Ok -> {
                     completedIds.add(op.opId)
+                    runCatching {
+                        val pushedRecipe = json.decodeFromString<com.cleanlr.model.EditRecipe>(op.payloadJson)
+                        saveSyncBaseRecipe(op.entityId, pushedRecipe)
+                    }
                     pushed++
                 }
                 is ApiResult.QuotaExceeded -> {
@@ -571,23 +576,104 @@ class GoogleDriveSyncClient(private val context: Context) {
         }
         var applied = 0
         val files = runCatching { json.parseToJsonElement(body).jsonObject["files"]?.jsonArray }.getOrNull()
-        files?.forEach { el ->
-            val o = el as? JsonObject ?: return@forEach
-            val fileId = o["id"]?.jsonPrimitive?.content.orEmpty()
-            val name = o["name"]?.jsonPrimitive?.content.orEmpty()
-            if (fileId.isNotBlank() && name.startsWith("recipe_") && name.endsWith(".json")) {
-                val assetId = name.removePrefix("recipe_").removeSuffix(".json")
-                val (dc, content) = requestWithBackoff("GET", "$DRIVE_API_BASE/files/$fileId?alt=media", null, token)
-                if (dc in 200..299 && content.isNotBlank()) {
-                    runCatching {
-                        val recipe = json.decodeFromString<com.cleanlr.model.EditRecipe>(content)
-                        store.saveRecipeDirect(assetId, recipe)
+        if (files != null) {
+            for (el in files) {
+                val o = el as? JsonObject ?: continue
+                val fileId = o["id"]?.jsonPrimitive?.content.orEmpty()
+                val name = o["name"]?.jsonPrimitive?.content.orEmpty()
+                if (fileId.isNotBlank() && name.startsWith("recipe_") && name.endsWith(".json")) {
+                    val assetId = name.removePrefix("recipe_").removeSuffix(".json")
+                    val (dc, content) = requestWithBackoff("GET", "$DRIVE_API_BASE/files/$fileId?alt=media", null, token)
+                    if (dc == 401) return ApiResult.Unauthorized
+                    if (dc in 200..299 && content.isNotBlank()) {
+                        val remoteRecipe = runCatching {
+                            json.decodeFromString<com.cleanlr.model.EditRecipe>(content)
+                        }.getOrNull() ?: continue
+                        val mergeRes = mergeRemoteRecipeWithBase(store, assetId, remoteRecipe)
+                        val normalizedRemote = remoteRecipe.syncLegacyFields().copy(
+                            assetId = mergeRes.merged.assetId,
+                            version = mergeRes.merged.version,
+                            updatedAt = mergeRes.merged.updatedAt
+                        )
+                        val shouldPushBack = mergeRes.hadSectionConflicts ||
+                            (mergeRes.merged != remoteRecipe && mergeRes.merged != normalizedRemote)
+                        if (shouldPushBack) {
+                            val mergedJson = json.encodeToString(com.cleanlr.model.EditRecipe.serializer(), mergeRes.merged)
+                            when (upsertAppDataJson(token, name, mergedJson)) {
+                                is ApiResult.Ok -> saveSyncBaseRecipe(assetId, mergeRes.merged)
+                                is ApiResult.Unauthorized -> {
+                                    store.enqueueSyncOperation("recipe", assetId, "UPSERT", mergedJson)
+                                    return ApiResult.Unauthorized
+                                }
+                                is ApiResult.QuotaExceeded -> {
+                                    store.enqueueSyncOperation("recipe", assetId, "UPSERT", mergedJson)
+                                    return ApiResult.QuotaExceeded
+                                }
+                                is ApiResult.Error -> {
+                                    store.enqueueSyncOperation("recipe", assetId, "UPSERT", mergedJson)
+                                }
+                            }
+                        }
                         applied++
                     }
                 }
             }
         }
         return ApiResult.Ok(applied)
+    }
+
+    /**
+     * Resolves remote recipe syncs non-destructively against local edits and the last-synced
+     * ancestor using [RecipeDeltaMerger.merge], then persists the merged recipe and updates the
+     * synced baseline snapshot.
+     */
+    internal fun mergeRemoteRecipeWithBase(
+        store: LocalDocumentStore,
+        assetId: String,
+        remote: com.cleanlr.model.EditRecipe
+    ): RecipeDeltaMerger.MergeResult {
+        val local = store.loadRecipeDirect(assetId)
+        if (local == null) {
+            store.saveRecipeDirect(assetId, remote)
+            saveSyncBaseRecipe(assetId, remote)
+            return RecipeDeltaMerger.MergeResult(
+                merged = remote,
+                hadSectionConflicts = false,
+                mergedSectionsFromRemote = listOf("all")
+            )
+        }
+        val base = loadSyncBaseRecipe(assetId) ?: com.cleanlr.model.EditRecipe(assetId = assetId)
+        val mergeResult = RecipeDeltaMerger.merge(base = base, local = local, remote = remote)
+        store.saveRecipeDirect(assetId, mergeResult.merged)
+        saveSyncBaseRecipe(assetId, mergeResult.merged)
+        if (mergeResult.hadSectionConflicts || mergeResult.mergedSectionsFromRemote.isNotEmpty()) {
+            android.util.Log.d(
+                "GoogleDriveSyncClient",
+                "Merged remote recipe for $assetId (conflicts=${mergeResult.hadSectionConflicts}, remoteSections=${mergeResult.mergedSectionsFromRemote})"
+            )
+        }
+        return mergeResult
+    }
+
+    private fun syncBaseFile(assetId: String): File {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(assetId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val dir = File(context.filesDir, "drive_sync_base")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "$digest.json")
+    }
+
+    private fun loadSyncBaseRecipe(assetId: String): com.cleanlr.model.EditRecipe? = runCatching {
+        val file = syncBaseFile(assetId)
+        if (!file.exists()) return null
+        json.decodeFromString<com.cleanlr.model.EditRecipe>(file.readText())
+    }.getOrNull()
+
+    private fun saveSyncBaseRecipe(assetId: String, recipe: com.cleanlr.model.EditRecipe) {
+        runCatching {
+            syncBaseFile(assetId).writeText(json.encodeToString(recipe))
+        }
     }
 
     private suspend fun initiateResumableSession(

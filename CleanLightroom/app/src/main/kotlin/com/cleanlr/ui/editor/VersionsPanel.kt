@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -74,15 +75,18 @@ fun VersionsPanel(
             // Create Version Button
             Surface(
                 color = SpectrumBlue,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.clickable {
-                    newVersionName = "Version ${versions.size}"
-                    showCreateDialog = true
-                }
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable {
+                        SpectrumHaptics.tap(view)
+                        newVersionName = "Version ${versions.size}"
+                        showCreateDialog = true
+                    }
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_lr_create_preset),
@@ -95,7 +99,7 @@ fun VersionsPanel(
                         text = "Create",
                         color = Color.White,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -112,13 +116,15 @@ fun VersionsPanel(
         ) {
             items(versions) { version ->
                 Surface(
-                    color = SpectrumElevated,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, SpectrumBorder),
+                    color = Color(0xFF1D1D20),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.85.dp, LrHairlineBorder),
                     modifier = Modifier
-                        .width(150.dp)
+                        .width(154.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .darkroomTopRim()
                         .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            SpectrumHaptics.tap(view)
                             onApplyVersion(version.id)
                         }
                 ) {
@@ -161,9 +167,10 @@ fun VersionsPanel(
                         Text(
                             text = version.name,
                             color = SpectrumTextPrimary,
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
@@ -171,7 +178,8 @@ fun VersionsPanel(
                         Text(
                             text = dateFormat.format(Date(version.createdAt)),
                             color = SpectrumTextSecondary,
-                            fontSize = 9.sp
+                            fontSize = 9.5.sp,
+                            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                         )
                     }
                 }

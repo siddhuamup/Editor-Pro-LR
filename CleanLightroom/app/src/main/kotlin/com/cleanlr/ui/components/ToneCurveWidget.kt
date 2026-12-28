@@ -143,18 +143,24 @@ fun ToneCurveWidget(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF222222))
-                    .padding(2.dp)
+                    .background(LrRecessedBg)
+                    .border(0.75.dp, LrHairlineBorder, RoundedCornerShape(8.dp))
+                    .padding(2.5.dp)
             ) {
                 CurveSubMode.entries.forEach { mode ->
                     val isSelected = selectedSubMode == mode
+                    val tabBg by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (isSelected) LrControlBg else Color.Transparent,
+                        animationSpec = tween(SpectrumMotion.MicroFadeMs),
+                        label = "curveSubModeBg"
+                    )
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (isSelected) SpectrumElevated else Color.Transparent)
+                            .background(tabBg)
                             .clickable {
                                 selectedSubMode = mode
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                SpectrumHaptics.tap(view)
                             }
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center
@@ -286,14 +292,14 @@ fun ToneCurveWidget(
             }
         }
 
-        // Tip 172: Exact Square 1:1 Aspect Ratio Curve Box (220.dp x 220.dp)
+        // Tip 172: Exact Square 1:1 Aspect Ratio Curve Box with high-contrast recessed darkroom bed
         // Tip 189: Prevents parent vertical scroll interception
         Box(
             modifier = Modifier
                 .size(240.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(SpectrumElevated)
-                .border(1.dp, SpectrumInnerBorder, RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(10.dp))
+                .background(LrRecessedBg)
+                .border(1.dp, LrHairlineBorder, RoundedCornerShape(10.dp))
                 .pointerInput(selectedSubMode) {
                     if (selectedSubMode != CurveSubMode.POINT) return@pointerInput
 

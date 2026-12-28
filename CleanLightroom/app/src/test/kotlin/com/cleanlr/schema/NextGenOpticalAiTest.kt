@@ -32,11 +32,13 @@ class NextGenOpticalAiTest {
     @Test
     fun testOnDemandModelRegistryLightweightConfigAndSha256() {
         val ids = ModelRegistry.ALL_MODELS.map { it.id }.toSet()
-        assertEquals(16, ModelRegistry.ALL_MODELS.size)
+        assertEquals(17, ModelRegistry.ALL_MODELS.size)
         val bundledIds = ModelRegistry.BUNDLED_MOBILE_MODELS.map { it.id }.toSet()
         assertEquals(
             setOf(
+                ModelRegistry.ID_BIREFNET_LITE,
                 ModelRegistry.ID_MOBILESAM,
+                ModelRegistry.ID_MOBILESAM_DECODER,
                 ModelRegistry.ID_DEPTH_ANYTHING_V2,
                 ModelRegistry.ID_LAMA,
                 ModelRegistry.ID_TEED_EDGE,
@@ -47,6 +49,7 @@ class NextGenOpticalAiTest {
         assertTrue(ModelRegistry.EXPAND_DOWNLOAD_IDS.none { ModelRegistry.byId(it)?.bundledInApk == true })
         assertTrue(ModelRegistry.ID_BIREFNET_LITE in ids)
         assertTrue(ModelRegistry.ID_MOBILESAM in ids)
+        assertTrue(ModelRegistry.ID_MOBILESAM_DECODER in ids)
         assertTrue(ModelRegistry.ID_SEGFORMER_SKY in ids)
         assertTrue(ModelRegistry.ID_DEPTH_ANYTHING_V2 in ids)
         assertTrue(ModelRegistry.ID_LAMA in ids)

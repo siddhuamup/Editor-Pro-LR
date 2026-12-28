@@ -98,10 +98,12 @@ fun AuthenticUndoRedoPopup(
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp, 40.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .size(72.dp, 36.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(if (canUndo) LrControlBg else Color(0xFF17171A))
+                    .border(0.75.dp, if (canUndo) LrHairlineBorder else Color(0xFF26262A), RoundedCornerShape(7.dp))
                     .clickable(enabled = canUndo) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        SpectrumHaptics.tap(view)
                         onUndo()
                     },
                 contentAlignment = Alignment.Center
@@ -109,16 +111,18 @@ fun AuthenticUndoRedoPopup(
                 Icon(
                     painter = painterResource(R.drawable.ic_lr_undo),
                     contentDescription = "Undo",
-                    tint = if (canUndo) Color.White else Color(0xFF5A5A5E),
-                    modifier = Modifier.size(22.dp)
+                    tint = if (canUndo) Color.White else Color(0xFF55555C),
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(44.dp, 40.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .size(72.dp, 36.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(if (canRedo) LrControlBg else Color(0xFF17171A))
+                    .border(0.75.dp, if (canRedo) LrHairlineBorder else Color(0xFF26262A), RoundedCornerShape(7.dp))
                     .clickable(enabled = canRedo) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        SpectrumHaptics.tap(view)
                         onRedo()
                     },
                 contentAlignment = Alignment.Center
@@ -126,8 +130,8 @@ fun AuthenticUndoRedoPopup(
                 Icon(
                     painter = painterResource(R.drawable.ic_lr_redo),
                     contentDescription = "Redo",
-                    tint = if (canRedo) Color.White else Color(0xFF5A5A5E),
-                    modifier = Modifier.size(22.dp)
+                    tint = if (canRedo) Color.White else Color(0xFF55555C),
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -215,32 +219,28 @@ fun AuthenticUndoRedoPopup(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (isLatest) SpectrumAccentContainer else Color.Transparent)
                             .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                SpectrumHaptics.tap(view)
                                 onRestoreHistoryStep(realIdx)
                                 onDismiss()
                             }
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = desc,
-                            color = if (isLatest) SpectrumBlue else Color(0xFFD6D6DA),
+                            color = if (isLatest) Color.White else Color(0xFFD6D6DA),
                             fontSize = 12.sp,
                             fontWeight = if (isLatest) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        if (isLatest) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(SpectrumBlue)
-                            )
-                        }
+                        ModifiedAccentDot(visible = isLatest, size = 5.5.dp)
                     }
                 }
             }

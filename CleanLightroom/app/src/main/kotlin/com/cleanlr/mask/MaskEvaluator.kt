@@ -1,7 +1,9 @@
 package com.cleanlr.mask
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import com.cleanlr.ai.AiVisionPipeline
+import com.cleanlr.model.BrushStrokePoint
 import com.cleanlr.model.MaskCombineMode
 import com.cleanlr.model.MaskLayer
 import com.cleanlr.model.SubMask
@@ -103,7 +105,43 @@ object MaskEvaluator {
     ): FloatArray {
         return when (subMask) {
             is SubMask.Brush -> {
-                BrushRasterizer.rasterizeBrushPoints(subMask.points, width, height)
+                val points = subMask.points
+                if (points.isEmpty()) {
+                    return if (subMask.isInverted) FloatArray(width * height) { 1.0f } else FloatArray(width * height)
+                }
+                val isNormalized = width > 4 && height > 4 && points.all { it.x in 0f..1.05f && it.y in 0f..1.05f }
+                val minDim = minOf(width, height).coerceAtLeast(1)
+                val rasterPoints = if (isNormalized) {
+                    points.map { pt ->
+                        BrushStrokePoint(
+                            x = pt.x * width,
+                            y = pt.y * height,
+                            radius = ((pt.radius / 400f) * minDim).coerceAtLeast(1.5f),
+                            feather = pt.feather,
+                            flow = pt.flow
+                        )
+                    }
+                } else {
+                    points
+                }
+                val raw = BrushRasterizer.rasterizeBrushPoints(rasterPoints, width, height)
+                val refined = if (subMask.autoMask && sourceBitmap != null && width >= 4 && height >= 4) {
+                    val rawBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    val px = IntArray(width * height) { i ->
+                        val v = (raw[i].coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
+                        Color.argb(v, v, v, v)
+                    }
+                    rawBmp.setPixels(px, 0, width, 0, 0, width, height)
+                    val guidedBmp = EdgeAwareBrushRefiner.refineMask(sourceBitmap, rawBmp)
+                    val outPx = IntArray(width * height)
+                    guidedBmp.getPixels(outPx, 0, width, 0, 0, width, height)
+                    if (!rawBmp.isRecycled) rawBmp.recycle()
+                    if (!guidedBmp.isRecycled) guidedBmp.recycle()
+                    FloatArray(width * height) { i -> (Color.alpha(outPx[i]) / 255f).coerceIn(0f, 1f) }
+                } else {
+                    raw
+                }
+                applyInversion(refined, subMask.isInverted)
             }
             is SubMask.LinearGradient -> {
                 GradientEvaluator.evaluateLinearGradient(subMask, width, height)

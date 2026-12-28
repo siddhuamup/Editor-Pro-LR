@@ -117,10 +117,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     private val _transientToast get() = viewportChromeState._transientToast
     val transientToast: StateFlow<String?> get() = viewportChromeState.transientToast
+    private var transientToastJob: kotlinx.coroutines.Job? = null
 
     fun showTransientToast(msg: String) {
+        transientToastJob?.cancel()
         _transientToast.value = msg
-        viewModelScope.launch {
+        transientToastJob = viewModelScope.launch {
             kotlinx.coroutines.delay(2500)
             if (_transientToast.value == msg) {
                 _transientToast.value = null
@@ -129,6 +131,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     fun clearTransientToast() {
+        transientToastJob?.cancel()
+        transientToastJob = null
         _transientToast.value = null
     }
 
@@ -380,7 +384,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _opticalStageStatus get() = removeAiState._opticalStageStatus
     val opticalStageStatus: StateFlow<String?> get() = removeAiState.opticalStageStatus
 
-    private val bitmapUndoStack = ArrayDeque<Bitmap>()
+    private val bitmapUndoStack = com.cleanlr.ui.editor.state.BitmapUndoDiskStack(application.applicationContext, maxInMemory = 2, maxTotal = 5)
     private var imageLoadJob: kotlinx.coroutines.Job? = null
     private var filmstripLoadJob: kotlinx.coroutines.Job? = null
 
@@ -511,6 +515,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     fun loadFromUri(uri: Uri) {
         _sourceUri.value = uri
         _isCleanScreenMode.value = false
+        bitmapUndoStack.clear()
         imageLoadJob?.cancel()
         lensBlurDepthJob?.cancel()
         lensBlurDepthJob = null
@@ -518,6 +523,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         imageLoadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val context = getApplication<Application>()
+                val mimeType = context.contentResolver.getType(uri).orEmpty().lowercase()
+                val pathLower = uri.toString().lowercase()
+                val isRawLike = mimeType.contains("dng") || mimeType.contains("raw") ||
+                    listOf(".dng", ".arw", ".cr2", ".cr3", ".nef", ".raf", ".orf", ".rw2", ".raw").any { pathLower.endsWith(it) }
 
                 // Tip 84: Smart Preview Downsampling (inJustDecodeBounds)
                 val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -534,25 +543,33 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     sampleSize *= 2
                 }
 
-                // Decode preview bitmap with sampleSize
-                val decodeOptions = BitmapFactory.Options().apply {
-                    inSampleSize = sampleSize
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-                val rawDecoded = context.contentResolver.openInputStream(uri)?.use { inStream ->
-                    BitmapFactory.decodeStream(inStream, null, decodeOptions)
+                // Route RAW/DNG through Display P3 wide-gamut ImageDecoder path first, with safe BitmapFactory fallback
+                val rawPathBitmap = if (isRawLike) {
+                    com.cleanlr.raw.RawDecoder.decodeHighBitDepthRaw(context, uri, maxEdgePx = targetMaxEdge)
+                } else null
+                val alreadyOrientedByRawDecoder = rawPathBitmap != null
+                val rawDecoded = rawPathBitmap ?: run {
+                    val decodeOptions = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    context.contentResolver.openInputStream(uri)?.use { inStream ->
+                        BitmapFactory.decodeStream(inStream, null, decodeOptions)
+                    }
                 }
 
                 if (rawDecoded != null) {
                     // Tip 83: EXIF Auto-Rotate & Tip 98: Metadata Extraction
+                    val effW = if (origW > 0) origW else rawDecoded.width
+                    val effH = if (origH > 0) origH else rawDecoded.height
                     var rotationDegrees = 0f
                     var flipHorizontal = false
                     val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "Photo"
                     var exifInfo = PhotoExifInfo(
                         fileName = fileName,
-                        width = origW,
-                        height = origH,
-                        megaPixels = if (origW > 0 && origH > 0) String.format(java.util.Locale.US, "%.1f", (origW * origH) / 1_000_000f) else ""
+                        width = effW,
+                        height = effH,
+                        megaPixels = if (effW > 0 && effH > 0) String.format(java.util.Locale.US, "%.1f", (effW * effH) / 1_000_000f) else ""
                     )
 
                     try {
@@ -597,10 +614,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
                     _photoExif.value = exifInfo
 
-                    // Apply rotation matrix
+                    // Apply rotation matrix only when not already oriented by ImageDecoder/RawDecoder
                     val matrix = Matrix()
-                    if (rotationDegrees != 0f) matrix.postRotate(rotationDegrees)
-                    if (flipHorizontal) matrix.postScale(-1f, 1f)
+                    if (!alreadyOrientedByRawDecoder) {
+                        if (rotationDegrees != 0f) matrix.postRotate(rotationDegrees)
+                        if (flipHorizontal) matrix.postScale(-1f, 1f)
+                    }
 
                     val finalBitmap = if (!matrix.isIdentity) {
                         Bitmap.createBitmap(rawDecoded, 0, 0, rawDecoded.width, rawDecoded.height, matrix, true)
@@ -2076,8 +2095,50 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    /**
+     * Beat-Lightroom Feature: Exports the current EditRecipe as a 33x33x33 Adobe / DaVinci Resolve .cube 3D LUT.
+     */
+    fun exportCube3dLut(title: String = "StudioRAW Look") {
+        val current = _recipe.value
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val context = getApplication<Application>()
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+                val fileName = "StudioRAW_LUT_$stamp.cube"
+                val lutText = com.cleanlr.engine.stage.CubeLutExporter.generateCubeString(current, title, size = 33)
+
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_DOWNLOADS}/StudioRAW_LUTs")
+                    }
+                    val resolver = context.contentResolver
+                    val outUri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (outUri != null) {
+                        resolver.openOutputStream(outUri)?.use { os ->
+                            os.write(lutText.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                } else {
+                    val dir = java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "StudioRAW_LUTs")
+                    com.cleanlr.engine.stage.CubeLutExporter.exportToCubeFile(current, java.io.File(dir, fileName), title, size = 33)
+                }
+                withContext(Dispatchers.Main) {
+                    showTransientToast("Exported 3D LUT: $fileName")
+                }
+            } catch (e: Throwable) {
+                withContext(Dispatchers.Main) {
+                    showTransientToast("LUT export failed: ${e.message ?: "Unknown error"}")
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        transientToastJob?.cancel()
+        bitmapUndoStack.clear()
         lanBridge.stopDiscovery()
     }
 
@@ -2350,13 +2411,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     private fun pushBitmapUndoSnapshot(bmp: Bitmap) {
-        if (bitmapUndoStack.size >= 5) bitmapUndoStack.removeFirst()
-        bitmapUndoStack.addLast(bmp)
+        bitmapUndoStack.push(bmp)
     }
 
     fun undoLastGenerativeEdit() {
         if (bitmapUndoStack.isEmpty()) return
-        val prev = bitmapUndoStack.removeLast()
+        val prev = bitmapUndoStack.pop() ?: return
         _bitmap.value = prev
         _removeVariations.value = emptyList()
         _selectedVariationIndex.value = 0
@@ -3928,6 +3988,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _isMaskBrushErasing = MutableStateFlow(false)
     val isMaskBrushErasing: StateFlow<Boolean> = _isMaskBrushErasing.asStateFlow()
 
+    @Volatile
+    private var isBrushStrokeActive = false
+
     // Live evaluated B&W silhouette bitmaps per MaskLayer.id (powers real Ruby Red canvas overlay + B&W dock thumbnails)
     private val _maskPreviewBitmaps = MutableStateFlow<Map<String, Bitmap>>(emptyMap())
     val maskPreviewBitmaps: StateFlow<Map<String, Bitmap>> = _maskPreviewBitmaps.asStateFlow()
@@ -3982,6 +4045,22 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     fun setMaskBrushFeather(v: Float) { _maskBrushFeather.value = v.coerceIn(0f, 100f) }
     fun setMaskBrushFlow(v: Float) { _maskBrushFlow.value = v.coerceIn(5f, 100f) }
     fun setMaskBrushErasing(erasing: Boolean) { _isMaskBrushErasing.value = erasing }
+
+    fun setMaskBrushAutoMask(enabled: Boolean) {
+        isBrushStrokeActive = false
+        updateActiveSubMask { sub ->
+            if (sub is SubMask.Brush) sub.copy(autoMask = enabled) else sub
+        }
+    }
+
+    fun onMaskBrushStrokeEnded() {
+        isBrushStrokeActive = false
+        val currentLayers = _recipe.value.masks
+        val idx = _activeMaskLayerIndex.value
+        if (idx in currentLayers.indices) {
+            evaluateMaskPreviewAsync(currentLayers[idx], allowAutoMaskRefine = true)
+        }
+    }
 
     fun selectMaskLayer(index: Int) {
         _activeMaskLayerIndex.value = index
@@ -4063,6 +4142,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     fun appendMaskBrushPoint(normX: Float, normY: Float, isNewStroke: Boolean) {
+        isBrushStrokeActive = true
         val cx = normX.coerceIn(0f, 1f)
         val cy = normY.coerceIn(0f, 1f)
         val rad = _maskBrushSize.value.coerceIn(4f, 100f)
@@ -4204,7 +4284,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
-    private fun evaluateMaskPreviewAsync(layer: MaskLayer) {
+    private fun evaluateMaskPreviewAsync(
+        layer: MaskLayer,
+        allowAutoMaskRefine: Boolean = !isBrushStrokeActive
+    ) {
         val src = _bitmap.value ?: return
         maskEvalJobs[layer.id]?.cancel()
         maskEvalJobs[layer.id] = viewModelScope.launch(Dispatchers.Default) {
@@ -4321,6 +4404,33 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                                 sourceBitmap = src,
                                 aiDepthAlpha = cachedDepthAlpha
                             )
+                        }
+                        sub is SubMask.Brush -> {
+                            if (sub.autoMask && allowAutoMaskRefine && sub.points.isNotEmpty() && w >= 4 && h >= 4) {
+                                val baseBrushAlpha = com.cleanlr.mask.MaskEvaluator.evaluateSubMask(
+                                    sub.copy(autoMask = false, isInverted = false),
+                                    w,
+                                    h,
+                                    src
+                                )
+                                val rawMaskBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                val rawPx = IntArray(w * h) { i ->
+                                    val v = (baseBrushAlpha[i].coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
+                                    android.graphics.Color.argb(v, v, v, v)
+                                }
+                                rawMaskBmp.setPixels(rawPx, 0, w, 0, 0, w, h)
+                                val refinedMaskBmp = com.cleanlr.mask.EdgeAwareBrushRefiner.refineMask(src, rawMaskBmp)
+                                val refinedPx = IntArray(w * h)
+                                refinedMaskBmp.getPixels(refinedPx, 0, w, 0, 0, w, h)
+                                if (!rawMaskBmp.isRecycled) rawMaskBmp.recycle()
+                                if (!refinedMaskBmp.isRecycled) refinedMaskBmp.recycle()
+                                FloatArray(w * h) { i ->
+                                    val a = (android.graphics.Color.alpha(refinedPx[i]) / 255f).coerceIn(0f, 1f)
+                                    if (sub.isInverted) 1f - a else a
+                                }
+                            } else {
+                                com.cleanlr.mask.MaskEvaluator.evaluateSubMask(sub.copy(autoMask = false), w, h, src)
+                            }
                         }
                         else -> com.cleanlr.mask.MaskEvaluator.evaluateSubMask(sub, w, h, src)
                     }

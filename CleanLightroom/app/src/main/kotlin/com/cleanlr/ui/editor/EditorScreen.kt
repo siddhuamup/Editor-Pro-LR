@@ -74,13 +74,66 @@ import com.cleanlr.profile.ProfileManager
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+@Composable
+private fun EditorLiveHistogramSlot(
+    viewModel: EditorViewModel,
+    basicAdjustments: com.cleanlr.model.BasicAdjustments,
+    photoExif: PhotoExifInfo?,
+    altClippingMode: Int
+) {
+    val histogramData by viewModel.histogramData.collectAsState()
+    InteractiveHistogram(
+        histogramData = histogramData,
+        basicAdjustments = basicAdjustments,
+        exifInfo = photoExif,
+        onAdjustBlacks = { delta ->
+            viewModel.updateRecipe { it.copy(basic = it.basic.copy(blacks = (it.basic.blacks + delta).coerceIn(-100f, 100f))) }
+        },
+        onAdjustShadows = { delta ->
+            viewModel.updateRecipe { it.copy(basic = it.basic.copy(shadows = (it.basic.shadows + delta).coerceIn(-100f, 100f))) }
+        },
+        onAdjustExposure = { delta ->
+            viewModel.updateRecipe { it.copy(basic = it.basic.copy(exposure = (it.basic.exposure + delta).coerceIn(-5f, 5f))) }
+        },
+        onAdjustHighlights = { delta ->
+            viewModel.updateRecipe { it.copy(basic = it.basic.copy(highlights = (it.basic.highlights + delta).coerceIn(-100f, 100f))) }
+        },
+        onAdjustWhites = { delta ->
+            viewModel.updateRecipe { it.copy(basic = it.basic.copy(whites = (it.basic.whites + delta).coerceIn(-100f, 100f))) }
+        },
+        onResetZone = { zone ->
+            when (zone) {
+                com.cleanlr.ui.components.HistogramZone.BLACKS -> viewModel.updateRecipe("Reset Blacks") { it.copy(basic = it.basic.copy(blacks = 0f)) }
+                com.cleanlr.ui.components.HistogramZone.SHADOWS -> viewModel.updateRecipe("Reset Shadows") { it.copy(basic = it.basic.copy(shadows = 0f)) }
+                com.cleanlr.ui.components.HistogramZone.EXPOSURE -> viewModel.updateRecipe("Reset Exposure") { it.copy(basic = it.basic.copy(exposure = 0f)) }
+                com.cleanlr.ui.components.HistogramZone.HIGHLIGHTS -> viewModel.updateRecipe("Reset Highlights") { it.copy(basic = it.basic.copy(highlights = 0f)) }
+                com.cleanlr.ui.components.HistogramZone.WHITES -> viewModel.updateRecipe("Reset Whites") { it.copy(basic = it.basic.copy(whites = 0f)) }
+                else -> {}
+            }
+        },
+        onJumpToZone = {
+            viewModel.setActiveTab(EditorToolTab.LIGHT)
+        },
+        onDragStart = { viewModel.onSliderTouchStart() },
+        onDragEnd = { zoneName -> viewModel.onSliderTouchEnd("Histogram $zoneName") },
+        onToggleShadowClipping = {
+            viewModel.setAltClippingMode(if (altClippingMode == 2) 0 else 2)
+        },
+        onToggleHighlightClipping = {
+            viewModel.setAltClippingMode(if (altClippingMode == 1) 0 else 1)
+        },
+        isShadowClippingActive = altClippingMode == 2,
+        isHighlightClippingActive = altClippingMode == 1
+    )
+}
+
 // Tip 22: 12.dp fading edge on scrollable panels using CompositingStrategy.Offscreen
 fun Modifier.fadingEdge(
     scrollState: ScrollState,
     topEdgeHeight: Dp = 12.dp,
     bottomEdgeHeight: Dp = 12.dp
 ): Modifier = this
-    .graphicsLayer(compositingStrategy = CompositingStrategy.Auto)
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
         val topFadingPx = topEdgeHeight.toPx()
@@ -118,13 +171,11 @@ fun EditorScreen(
     onOpenCamera: (() -> Unit)? = null
 ) {
     val view = LocalView.current
-    BackHandler(enabled = onBack != null) { onBack?.invoke() }
     val coroutineScope = rememberCoroutineScope()
     val toolScrollState = rememberScrollState()
 
     val recipe by viewModel.recipe.collectAsState()
     val bitmap by viewModel.bitmap.collectAsState()
-    val histogramData by viewModel.histogramData.collectAsState()
     val canUndo by viewModel.canUndo.collectAsState()
     val canRedo by viewModel.canRedo.collectAsState()
     val altClippingMode by viewModel.altClippingMode.collectAsState()
@@ -216,6 +267,34 @@ fun EditorScreen(
     var showPublishCommunityDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var selectedMobileTool by rememberSaveable { mutableStateOf<String?>("Edit") }
+
+    // Layered system Back behaviour: dismiss open sheets/dialogs/sub-modes before leaving editor
+    val hasDismissibleOverlayOrMode = showHistoryMenu || showViewOptionsMenu || showEditorOverflowMenu ||
+        showContextualHelpSheet || showCopySettingsDialog || showShareSheet || showExportConfigSheet ||
+        showAddToAlbumDialog || showYourProfileDialog || showPublishCommunityDialog || showResetDialog ||
+        showGenAiSettingsDialog || showModelManagerSheet || isCleanScreenMode || isCropActive ||
+        (selectedMobileTool != null && selectedMobileTool != "Edit")
+    BackHandler(enabled = hasDismissibleOverlayOrMode || onBack != null) {
+        when {
+            showHistoryMenu -> showHistoryMenu = false
+            showViewOptionsMenu -> showViewOptionsMenu = false
+            showEditorOverflowMenu -> showEditorOverflowMenu = false
+            showContextualHelpSheet -> showContextualHelpSheet = false
+            showCopySettingsDialog -> showCopySettingsDialog = false
+            showShareSheet -> showShareSheet = false
+            showExportConfigSheet -> showExportConfigSheet = false
+            showAddToAlbumDialog -> showAddToAlbumDialog = false
+            showYourProfileDialog -> showYourProfileDialog = false
+            showPublishCommunityDialog -> showPublishCommunityDialog = false
+            showResetDialog -> showResetDialog = false
+            showGenAiSettingsDialog -> viewModel.dismissGenAiSettingsDialog()
+            showModelManagerSheet -> viewModel.dismissModelManagerSheet()
+            isCleanScreenMode -> viewModel.setCleanScreenMode(false)
+            isCropActive -> viewModel.cancelCrop()
+            selectedMobileTool != null && selectedMobileTool != "Edit" -> selectedMobileTool = "Edit"
+            else -> onBack?.invoke()
+        }
+    }
     if (showContextualHelpSheet) {
         val initialHelpTopic = when (selectedMobileTool) {
             "Masking" -> "masking"
@@ -1039,7 +1118,6 @@ fun EditorScreen(
                         isPointColorSampling = isPointColorSampling,
                         isParametricCurveMode = isParametricCurveMode,
                         selectedCurveChannel = selectedCurveChannel,
-                        histogramData = histogramData,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -1177,53 +1255,14 @@ fun EditorScreen(
                 }
             }
 
-            if (!isCleanScreenMode) {
-                // Interactive Live Histogram with 5 drag zones (Tips 126–160) — visible in Info Overlay mode
-                if (isInfoOverlayVisible) {
-                    InteractiveHistogram(
-                        histogramData = histogramData,
-                        basicAdjustments = recipe.basic,
-                        exifInfo = photoExif,
-                        onAdjustBlacks = { delta ->
-                            viewModel.updateRecipe { it.copy(basic = it.basic.copy(blacks = (it.basic.blacks + delta).coerceIn(-100f, 100f))) }
-                        },
-                        onAdjustShadows = { delta ->
-                            viewModel.updateRecipe { it.copy(basic = it.basic.copy(shadows = (it.basic.shadows + delta).coerceIn(-100f, 100f))) }
-                        },
-                        onAdjustExposure = { delta ->
-                            viewModel.updateRecipe { it.copy(basic = it.basic.copy(exposure = (it.basic.exposure + delta).coerceIn(-5f, 5f))) }
-                        },
-                        onAdjustHighlights = { delta ->
-                            viewModel.updateRecipe { it.copy(basic = it.basic.copy(highlights = (it.basic.highlights + delta).coerceIn(-100f, 100f))) }
-                        },
-                        onAdjustWhites = { delta ->
-                            viewModel.updateRecipe { it.copy(basic = it.basic.copy(whites = (it.basic.whites + delta).coerceIn(-100f, 100f))) }
-                        },
-                        onResetZone = { zone ->
-                            when (zone) {
-                                com.cleanlr.ui.components.HistogramZone.BLACKS -> viewModel.updateRecipe("Reset Blacks") { it.copy(basic = it.basic.copy(blacks = 0f)) }
-                                com.cleanlr.ui.components.HistogramZone.SHADOWS -> viewModel.updateRecipe("Reset Shadows") { it.copy(basic = it.basic.copy(shadows = 0f)) }
-                                com.cleanlr.ui.components.HistogramZone.EXPOSURE -> viewModel.updateRecipe("Reset Exposure") { it.copy(basic = it.basic.copy(exposure = 0f)) }
-                                com.cleanlr.ui.components.HistogramZone.HIGHLIGHTS -> viewModel.updateRecipe("Reset Highlights") { it.copy(basic = it.basic.copy(highlights = 0f)) }
-                                com.cleanlr.ui.components.HistogramZone.WHITES -> viewModel.updateRecipe("Reset Whites") { it.copy(basic = it.basic.copy(whites = 0f)) }
-                                else -> {}
-                            }
-                        },
-                        onJumpToZone = {
-                            viewModel.setActiveTab(EditorToolTab.LIGHT)
-                        },
-                        onDragStart = { viewModel.onSliderTouchStart() },
-                        onDragEnd = { zoneName -> viewModel.onSliderTouchEnd("Histogram $zoneName") },
-                        onToggleShadowClipping = {
-                            viewModel.setAltClippingMode(if (altClippingMode == 2) 0 else 2)
-                        },
-                        onToggleHighlightClipping = {
-                            viewModel.setAltClippingMode(if (altClippingMode == 1) 0 else 1)
-                        },
-                        isShadowClippingActive = altClippingMode == 2,
-                        isHighlightClippingActive = altClippingMode == 1
-                    )
-                }
+            if (!isCleanScreenMode && isInfoOverlayVisible) {
+                // Isolated live histogram slot so 15fps GPU histogram ticks never recompose EditorScreen
+                EditorLiveHistogramSlot(
+                    viewModel = viewModel,
+                    basicAdjustments = recipe.basic,
+                    photoExif = photoExif,
+                    altClippingMode = altClippingMode
+                )
             }
 
                 // Panel Height Animation (Clean seamless transition from #000000 canvas to #1A1A1A panel)
@@ -2931,6 +2970,9 @@ fun EditorScreen(
                 onBatchExportRequested = { config ->
                     pendingBatchConfig = config
                     batchPickerLauncher.launch("image/*")
+                },
+                onExportCubeLutRequested = {
+                    viewModel.exportCube3dLut()
                 },
                 initialConfig = com.cleanlr.export.ExportConfig(includeContentCredentials = exportInitialC2pa)
             )
@@ -4730,9 +4772,9 @@ private fun PortraitLoupeCanvasHost(
     isPointColorSampling: Boolean,
     isParametricCurveMode: Boolean,
     selectedCurveChannel: CurveChannel,
-    histogramData: com.cleanlr.engine.HistogramData,
     modifier: Modifier = Modifier
 ) {
+    val histogramData by viewModel.histogramData.collectAsState()
     val showGrid by viewModel.showGrid.collectAsState()
     val gridOverlayType by viewModel.gridOverlayType.collectAsState()
     val infoOverlayMode by viewModel.infoOverlayMode.collectAsState()

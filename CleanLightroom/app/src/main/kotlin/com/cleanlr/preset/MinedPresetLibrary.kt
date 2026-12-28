@@ -694,7 +694,8 @@ object MinedPresetLibrary {
      * to the 60-item CURATED_MINED_PRESETS subset.
      */
     fun init(context: Context) {
-        if (cachedPresets != null && cachedPresets!!.size > CURATED_MINED_PRESETS.size) return
+        val existing = cachedPresets
+        if (existing != null && existing.size > CURATED_MINED_PRESETS.size) return
         val loaded = loadAll(context)
         if (loaded.isNotEmpty()) {
             cachedPresets = loaded

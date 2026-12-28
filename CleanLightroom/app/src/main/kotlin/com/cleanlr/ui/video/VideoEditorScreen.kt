@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,12 +71,15 @@ fun VideoEditorScreen(
     var trimEndMs by remember { mutableLongStateOf(10000L) }
     var selectedTab by remember { mutableStateOf("Light") }
     var isExporting by remember { mutableStateOf(false) }
+    var isExportingLut by remember { mutableStateOf(false) }
+    var isComparingOriginal by remember { mutableStateOf(false) }
 
     val latestRecipe by rememberUpdatedState(recipe)
+    val latestComparingOriginal by rememberUpdatedState(isComparingOriginal)
 
     val player = remember(videoUri) {
         ExoPlayer.Builder(context).build().apply {
-            setVideoEffects(listOf(VideoRecipeEffect { latestRecipe }))
+            setVideoEffects(listOf(VideoRecipeEffect { if (latestComparingOriginal) EditRecipe() else latestRecipe }))
             setMediaItem(MediaItem.fromUri(videoUri))
             repeatMode = Player.REPEAT_MODE_ALL
             prepare()
@@ -85,14 +90,22 @@ fun VideoEditorScreen(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                val dur = player.duration.coerceAtLeast(1000L)
-                if (dur > 0 && durationMs != dur) {
-                    durationMs = dur
-                    if (trimEndMs == 10000L || trimEndMs > dur) trimEndMs = dur
+                val rawDur = player.duration
+                if (rawDur > 0L && rawDur != androidx.media3.common.C.TIME_UNSET) {
+                    val dur = rawDur.coerceAtLeast(1000L)
+                    if (durationMs != dur) {
+                        durationMs = dur
+                        if (trimEndMs == 10000L || trimEndMs > dur) trimEndMs = dur
+                    }
                 }
             }
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                player.seekTo(trimStartMs.coerceAtLeast(0L))
+                player.prepare()
+                player.playWhenReady = true
             }
         }
         player.addListener(listener)
@@ -103,11 +116,15 @@ fun VideoEditorScreen(
         }
     }
 
-    LaunchedEffect(player, isPlaying, trimStartMs, trimEndMs) {
+    LaunchedEffect(player, isPlaying, trimStartMs, trimEndMs, durationMs) {
+        var lastLoopSeekMs = 0L
         while (true) {
-            val pos = player.currentPosition
+            val pos = player.currentPosition.coerceAtLeast(0L)
             positionMs = pos
-            if (isPlaying && trimEndMs > trimStartMs + 250L && pos >= trimEndMs) {
+            val hasCustomTrim = trimStartMs > 50L || (durationMs > 1000L && trimEndMs < durationMs - 250L)
+            val nowMs = System.currentTimeMillis()
+            if (hasCustomTrim && isPlaying && trimEndMs > trimStartMs + 250L && pos >= trimEndMs && (nowMs - lastLoopSeekMs) > 450L) {
+                lastLoopSeekMs = nowMs
                 player.seekTo(trimStartMs)
             }
             delay(80L)
@@ -146,6 +163,56 @@ fun VideoEditorScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            TextButton(
+                enabled = !isExporting && !isExportingLut,
+                onClick = {
+                    val activeRecipe = recipe
+                    isExportingLut = true
+                    scope.launch {
+                        val lutSaved = try {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching {
+                                    val baseName = fileName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9_\\-]"), "_").ifBlank { "VideoLook" }
+                                    val lutFileName = "${baseName}_StudioRAW.cube"
+                                    val cubeText = com.cleanlr.engine.stage.CubeLutExporter.generateCubeString(
+                                        recipe = activeRecipe,
+                                        title = "$baseName StudioRAW Look",
+                                        size = 33
+                                    )
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                        val values = android.content.ContentValues().apply {
+                                            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, lutFileName)
+                                            put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                                            put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_DOWNLOADS}/StudioRAW_LUTs")
+                                        }
+                                        val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                                            ?: error("Could not create LUT file")
+                                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                                            out.write(cubeText.toByteArray(Charsets.UTF_8))
+                                        } ?: error("Could not open LUT output stream")
+                                    } else {
+                                        val dir = java.io.File(
+                                            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                                            "StudioRAW_LUTs"
+                                        ).apply { mkdirs() }
+                                        java.io.File(dir, lutFileName).writeText(cubeText, Charsets.UTF_8)
+                                    }
+                                    lutFileName
+                                }
+                            }
+                        } finally {
+                            isExportingLut = false
+                        }
+                        val msg = lutSaved.fold(
+                            onSuccess = { "3D LUT saved: Downloads/StudioRAW_LUTs/$it" },
+                            onFailure = { "LUT export failed: ${it.message}" }
+                        )
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }
+                }
+            ) {
+                Text(if (isExportingLut) "LUT..." else "LUT", color = SpectrumBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
             TextButton(
                 enabled = !isExporting,
                 onClick = {
@@ -195,12 +262,24 @@ fun VideoEditorScreen(
             }
         }
 
-        // Video Preview Viewport
+        // Video Preview Viewport (Hold anywhere to compare Original vs Graded in real time)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .background(Color.Black),
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            isComparingOriginal = true
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                isComparingOriginal = false
+                            }
+                        }
+                    )
+                },
             contentAlignment = Alignment.Center
         ) {
             AndroidView(
@@ -212,6 +291,24 @@ fun VideoEditorScreen(
                     }
                 }
             )
+            if (isComparingOriginal) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
+                ) {
+                    Text(
+                        text = "ORIGINAL",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+            }
         }
 
         // Transport + Trim Strip
@@ -367,6 +464,22 @@ fun VideoEditorScreen(
                             defaultValue = 0f,
                             onValueChange = { recipe = recipe.copy(basic = recipe.basic.copy(shadows = it)) }
                         )
+                        RampedSlider(
+                            label = "Whites",
+                            value = recipe.basic.whites,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            onValueChange = { recipe = recipe.copy(basic = recipe.basic.copy(whites = it)) }
+                        )
+                        RampedSlider(
+                            label = "Blacks",
+                            value = recipe.basic.blacks,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            onValueChange = { recipe = recipe.copy(basic = recipe.basic.copy(blacks = it)) }
+                        )
                     }
                     "Color" -> {
                         RampedSlider(
@@ -404,6 +517,14 @@ fun VideoEditorScreen(
                         )
                     }
                     "Effects" -> {
+                        RampedSlider(
+                            label = "Dehaze",
+                            value = recipe.effects.dehaze,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            onValueChange = { recipe = recipe.copy(effects = recipe.effects.copy(dehaze = it)) }
+                        )
                         RampedSlider(
                             label = "Vignette",
                             value = recipe.effects.vignetteAmount,

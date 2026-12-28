@@ -247,6 +247,13 @@ object MediaStoreWriter {
             c.drawText(config.watermarkText, x, y, p)
             working = out
         }
+        if (config.borderStyle != ExportBorderStyle.NONE) {
+            val framed = GalleryFrameRenderer.applyFrame(working, config)
+            if (framed !== working && working !== source && !working.isRecycled) {
+                working.recycle()
+            }
+            working = framed
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && config.colorSpace != ExportColorSpace.SRGB) {
             runCatching {
                 val targetCs = when (config.colorSpace) {
