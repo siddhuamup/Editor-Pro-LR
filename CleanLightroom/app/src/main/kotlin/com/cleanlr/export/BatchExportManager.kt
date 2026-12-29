@@ -212,7 +212,7 @@ class BatchExportManager {
         items: List<BatchExportItem>,
         processor: BatchItemProcessor,
         onProgressUpdate: (suspend (BatchExportProgress) -> Unit)? = null
-    ): BatchExportProgress {
+    ): BatchExportProgress = kotlinx.coroutines.coroutineScope {
         val total = items.size
         val itemStates = items.map {
             BatchItemProgress(id = it.id, sourceUriString = it.sourceUriString, status = BatchItemStatus.QUEUED)
@@ -228,12 +228,12 @@ class BatchExportManager {
             )
         }
 
-        suspend fun emitProgress(
+        fun buildAndPublishProgress(
             currentItemIndex: Int,
             itemProgress: Int,
             isCancelled: Boolean = false,
             isFinished: Boolean = false
-        ) {
+        ): BatchExportProgress {
             val completed = itemStates.count { it.status == BatchItemStatus.COMPLETED }
             val failed = itemStates.count { it.status == BatchItemStatus.FAILED }
             val cancelled = itemStates.count { it.status == BatchItemStatus.CANCELLED }
@@ -261,6 +261,16 @@ class BatchExportManager {
             )
 
             flow.value = progress
+            return progress
+        }
+
+        suspend fun emitProgress(
+            currentItemIndex: Int,
+            itemProgress: Int,
+            isCancelled: Boolean = false,
+            isFinished: Boolean = false
+        ) {
+            val progress = buildAndPublishProgress(currentItemIndex, itemProgress, isCancelled, isFinished)
             onProgressUpdate?.invoke(progress)
         }
 
@@ -270,7 +280,7 @@ class BatchExportManager {
                 itemStates[idx] = itemStates[idx].copy(status = BatchItemStatus.CANCELLED)
             }
             emitProgress(0, 0, isCancelled = true, isFinished = true)
-            return flow.value
+            return@coroutineScope flow.value
         }
 
         for (index in items.indices) {
@@ -298,8 +308,11 @@ class BatchExportManager {
                     item = item,
                     onItemProgress = { percent ->
                         itemStates[index] = itemStates[index].copy(progressPercent = percent)
-                        kotlinx.coroutines.runBlocking {
-                            emitProgress(itemIndex1Based, percent)
+                        val progress = buildAndPublishProgress(itemIndex1Based, percent)
+                        if (onProgressUpdate != null) {
+                            launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                onProgressUpdate.invoke(progress)
+                            }
                         }
                     },
                     isCancelled = { cancelledBatchIds.contains(batchId) }
@@ -341,6 +354,6 @@ class BatchExportManager {
             emitProgress(total, 100, isCancelled = false, isFinished = true)
         }
 
-        return flow.value
+        flow.value
     }
 }

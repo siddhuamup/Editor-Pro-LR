@@ -2416,7 +2416,7 @@ private fun LibraryNavigationDrawerContent(
         }
 
         Text(
-            text = "StudioRAW v1.0.0",
+            text = "StudioRAW v1.3.0",
             color = Color(0xFF666666),
             fontSize = 11.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
