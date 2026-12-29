@@ -97,8 +97,11 @@ fun ToneCurveWidget(
     var hudText by remember { mutableStateOf<String?>(null) }
     var deltaPercentage by remember { mutableStateOf<String?>(null) }
 
+    // Synchronous drag buffer eliminates 1-frame Compose recomposition lag/jump during curve drag
+    var liveDragPoints by remember(selectedChannel) { mutableStateOf<List<CurvePoint>?>(null) }
+
     // Active channel points helper
-    val currentPoints = when (selectedChannel) {
+    val currentPoints = liveDragPoints ?: when (selectedChannel) {
         CurveChannel.RGB -> curves.composite
         CurveChannel.RED -> curves.red
         CurveChannel.GREEN -> curves.green
@@ -403,22 +406,26 @@ fun ToneCurveWidget(
                                 if (pts.none { abs(it.x - newX) < 3.5f }) {
                                     val newY = ((1f - (offset.y - insetPx) / effectiveH) * 255f).coerceIn(0f, 255f)
                                     val newPoints = (pts + CurvePoint(newX, newY)).sortedBy { it.x }
+                                    liveDragPoints = newPoints
                                     latestOnTouchStart()
                                     updateCurrentPoints(newPoints)
                                     selectedPointIndex = newPoints.indexOfFirst { it.x == newX }
                                 }
                             } else if (selectedPointIndex != -1) {
+                                liveDragPoints = pts
                                 latestOnTouchStart()
                             }
                             isDraggingPoint = selectedPointIndex != -1
                         },
                         onDragEnd = {
+                            liveDragPoints = null
                             isDraggingPoint = false
                             hudText = null
                             deltaPercentage = null
                             latestOnTouchEnd("Tone Curve Drag")
                         },
                         onDragCancel = {
+                            liveDragPoints = null
                             isDraggingPoint = false
                             hudText = null
                             deltaPercentage = null
@@ -426,7 +433,7 @@ fun ToneCurveWidget(
                         },
                         onDrag = { change, _ ->
                             change.consume()
-                            val pts = latestPoints
+                            val pts = liveDragPoints ?: latestPoints
                             if (selectedPointIndex != -1 && selectedPointIndex in pts.indices) {
                                 val insetPx = 14.dp.toPx()
                                 val effectiveW = size.width - insetPx * 2f
@@ -436,6 +443,7 @@ fun ToneCurveWidget(
                                 val isOffCanvas = change.position.y < -28.dp.toPx() || change.position.y > size.height + 28.dp.toPx()
                                 if (isOffCanvas && selectedPointIndex > 0 && selectedPointIndex < pts.lastIndex) {
                                     val updated = pts.toMutableList().apply { removeAt(selectedPointIndex) }
+                                    liveDragPoints = updated
                                     updateCurrentPoints(updated, "Delete Point")
                                     selectedPointIndex = -1
                                     isDraggingPoint = false
@@ -470,6 +478,7 @@ fun ToneCurveWidget(
 
                                 val updated = pts.toMutableList()
                                 updated[selectedPointIndex] = CurvePoint(newX, newY)
+                                liveDragPoints = updated
                                 updateCurrentPoints(updated)
 
                                 val delta = ((newY - newX) / 255f * 100f).toInt()

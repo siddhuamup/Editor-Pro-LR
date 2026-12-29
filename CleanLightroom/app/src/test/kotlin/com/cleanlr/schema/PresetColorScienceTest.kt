@@ -5,6 +5,7 @@ import com.cleanlr.preset.MinedPresetLibrary
 import com.cleanlr.preset.Preset
 import com.cleanlr.preset.PresetManager
 import com.cleanlr.preset.PresetPreviewEngine
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -16,6 +17,12 @@ import java.io.File
  * 3. PresetManager.applyPresetWithAmount interpolates HSL, Tone Curves, Color Grading, Lens Blur & Optics accurately.
  */
 class PresetColorScienceTest {
+
+    private val testJson = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        coerceInputValues = true
+    }
 
     @Test
     fun testAll30AuthenticAdobePremiumThumbnailsExistInAssets() {
@@ -36,11 +43,7 @@ class PresetColorScienceTest {
             if (it.exists()) it else File("app/src/main/assets/mined_presets.json")
         }
         assertTrue("mined_presets.json must exist", jsonFile.exists())
-        val loaded = kotlinx.serialization.json.Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-            coerceInputValues = true
-        }.decodeFromString<List<Preset>>(jsonFile.readText())
+        val loaded = testJson.decodeFromString<List<Preset>>(jsonFile.readText())
 
         assertTrue("Expected 500+ mined presets, got ${loaded.size}", loaded.size >= 500)
 

@@ -1526,40 +1526,7 @@ fun MaskingSlidersPanel(
                     }
                 }
                 is SubMask.LinearGradient, is SubMask.RadialGradient, is SubMask.AISky, is SubMask.AIBackground -> {
-                    // Note: Subject Invert toggle removed above Amount slider per tasklist (still available in layer 3-dot menu)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = getSubMaskDisplayName(primarySub).uppercase(),
-                            color = Color(0xFFC0C0C4),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Invert", color = Color(0xFFAAAAAA), fontSize = 11.sp)
-                            Spacer(Modifier.width(6.dp))
-                            SpectrumSwitch(
-                                checked = primarySub.isInverted,
-                                onCheckedChange = { inv ->
-                                    val updatedSub = when (primarySub) {
-                                        is SubMask.LinearGradient -> primarySub.copy(isInverted = inv)
-                                        is SubMask.RadialGradient -> primarySub.copy(isInverted = inv)
-                                        is SubMask.AISky -> primarySub.copy(isInverted = inv)
-                                        is SubMask.AIBackground -> primarySub.copy(isInverted = inv)
-                                        else -> primarySub
-                                    }
-                                    val updatedSubs = currentLayer.subMasks.toMutableList().apply { set(targetSubIdx, updatedSub) }
-                                    onUpdateLayerAdjustments(currentLayer.copy(subMasks = updatedSubs))
-                                },
-                                modifier = Modifier.scale(0.85f)
-                            )
-                        }
-                    }
+                    // Invert toggle removed above sliders per user request (available in layer 3-dot menu)
                 }
                 else -> {}
             }

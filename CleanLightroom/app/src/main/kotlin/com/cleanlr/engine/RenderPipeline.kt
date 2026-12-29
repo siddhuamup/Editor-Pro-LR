@@ -522,10 +522,13 @@ class RenderPipeline(private val context: Context) {
             // -----------------------------------------------------------------
             // STAGE 4: Presence & Multi-Scale Filtering (Local Laplacian Clarity)
             // -----------------------------------------------------------------
+            val effClarity = if (activeRecipe.presence.clarity != 0f) activeRecipe.presence.clarity else activeRecipe.effects.clarity
+            val effTexture = if (activeRecipe.presence.texture != 0f) activeRecipe.presence.texture else activeRecipe.effects.texture
+            val effDehaze = if (activeRecipe.presence.dehaze != 0f) activeRecipe.presence.dehaze else activeRecipe.effects.dehaze
             stage4Presence.process(
-                clarity = activeRecipe.presence.clarity,
-                texture = activeRecipe.presence.texture,
-                dehaze = activeRecipe.presence.dehaze,
+                clarity = effClarity,
+                texture = effTexture,
+                dehaze = effDehaze,
                 pingPong = pingPong,
                 vaoId = vaoFboId
             )
@@ -575,11 +578,13 @@ class RenderPipeline(private val context: Context) {
             // (Section 2.1 Order of Operations: Step 9 HSL & Color Grading)
             // -----------------------------------------------------------------
             val effectiveHsl = if (activeRecipe.isBlackAndWhite) activeRecipe.grayMixer else activeRecipe.hsl
+            val effVibrance = if (activeRecipe.presence.vibrance != 0f) activeRecipe.presence.vibrance else activeRecipe.basic.vibrance
+            val effSaturation = if (activeRecipe.presence.saturation != 0f) activeRecipe.presence.saturation else activeRecipe.basic.saturation
             stage6ColorScience.process(
                 hsl = effectiveHsl,
                 grading = activeRecipe.colorGrading,
-                vibrance = activeRecipe.presence.vibrance,
-                saturation = activeRecipe.presence.saturation,
+                vibrance = effVibrance,
+                saturation = effSaturation,
                 pingPong = pingPong,
                 vaoId = vaoFboId,
                 isBlackAndWhite = activeRecipe.isBlackAndWhite,

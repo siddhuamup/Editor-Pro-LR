@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -131,10 +132,32 @@ fun ColorGradingWheelWidget(
             }
         }
 
-        // 2. Authentic 4-Target Switcher Row: Shadows ○ | Midtones ◎ | Highlights ● | Global ◐
+        // 2. Authentic 4-Target Switcher Row (with Lightroom horizontal swipe between Shadows/Midtones/Highlights/Global)
+        var swipeAccumPx by remember { mutableFloatStateOf(0f) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { swipeAccumPx = 0f },
+                        onDragEnd = {
+                            val threshold = 48.dp.toPx()
+                            val targets = GradingTarget.entries
+                            val idx = targets.indexOf(activeTarget)
+                            if (swipeAccumPx < -threshold && idx < targets.lastIndex) {
+                                is3UpMode = false
+                                activeTarget = targets[idx + 1]
+                                SpectrumHaptics.tick(view)
+                            } else if (swipeAccumPx > threshold && idx > 0) {
+                                is3UpMode = false
+                                activeTarget = targets[idx - 1]
+                                SpectrumHaptics.tick(view)
+                            }
+                            swipeAccumPx = 0f
+                        },
+                        onHorizontalDrag = { _, dragAmount -> swipeAccumPx += dragAmount }
+                    )
+                }
                 .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
@@ -306,10 +329,37 @@ fun ColorGradingWheelWidget(
                 GradingTarget.GLOBAL -> colorGrading.global
             }
 
+            var wheelCarouselDragAccum by remember(activeTarget) { mutableFloatStateOf(0f) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(166.dp)
+                    .pointerInput(activeTarget) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { wheelCarouselDragAccum = 0f },
+                            onDragCancel = { wheelCarouselDragAccum = 0f },
+                            onDragEnd = { wheelCarouselDragAccum = 0f },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                wheelCarouselDragAccum += dragAmount
+                                val threshold = 48.dp.toPx()
+                                if (wheelCarouselDragAccum <= -threshold) {
+                                    wheelCarouselDragAccum = 0f
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    activeTarget = nextTarget
+                                } else if (wheelCarouselDragAccum >= threshold) {
+                                    wheelCarouselDragAccum = 0f
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    activeTarget = when (activeTarget) {
+                                        GradingTarget.SHADOWS -> GradingTarget.GLOBAL
+                                        GradingTarget.MIDTONES -> GradingTarget.SHADOWS
+                                        GradingTarget.HIGHLIGHTS -> GradingTarget.MIDTONES
+                                        GradingTarget.GLOBAL -> GradingTarget.HIGHLIGHTS
+                                    }
+                                }
+                            }
+                        )
+                    }
             ) {
                 Row(
                     modifier = Modifier
@@ -363,6 +413,7 @@ fun ColorGradingWheelWidget(
                             wheel = nextWheel,
                             diameterDp = 144,
                             dimmedAlpha = 0.42f,
+                            interactive = false,
                             onWheelChanged = {},
                             onTouchStart = {},
                             onTouchEnd = {}
@@ -512,6 +563,7 @@ fun SingleColorGradingWheelCanvas(
     onTouchEnd: () -> Unit = {},
     dimmedAlpha: Float = 1f,
     precisionScale: Float = 1f,
+    interactive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
@@ -521,60 +573,67 @@ fun SingleColorGradingWheelCanvas(
     Box(
         modifier = modifier
             .size(diameterDp.dp)
-            .pointerInput(diameterDp, precisionScale) {
-                detectTapGestures(
-                    onDoubleTap = {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onTouchStart()
-                        onWheelChanged(currentWheel.copy(saturation = 0f))
-                        onTouchEnd()
-                    }
-                )
-            }
-            .pointerInput(diameterDp, precisionScale) {
-                detectDragGestures(
-                    onDragStart = { onTouchStart() },
-                    onDragEnd = { onTouchEnd() },
-                    onDragCancel = { onTouchEnd() },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        val w = size.width.toFloat()
-                        val h = size.height.toFloat()
-                        val cx = w / 2f
-                        val cy = h / 2f
-                        val radius = min(cx, cy) - 4.dp.toPx()
-
-                        if (precisionScale < 0.9f) {
-                            // Precision micro-step relative dragging
-                            val curAng = Math.toRadians(currentWheel.hue.toDouble())
-                            val curR = (currentWheel.saturation / 100f).coerceIn(0f, 1f).pow(1.0f / 1.3f) * radius
-                            val nx = (curR * cos(curAng).toFloat() + dragAmount.x * precisionScale)
-                            val ny = (curR * sin(curAng).toFloat() + dragAmount.y * precisionScale)
-                            val nDist = hypot(nx.toDouble(), ny.toDouble()).toFloat().coerceAtMost(radius)
-                            val sat = if (nDist < 3.dp.toPx()) 0f else (nDist / radius).coerceIn(0f, 1f).pow(1.3f) * 100f
-                            var ang = atan2(ny.toDouble(), nx.toDouble())
-                            if (ang < 0) ang += 2 * Math.PI
-                            onWheelChanged(currentWheel.copy(hue = Math.toDegrees(ang).toFloat(), saturation = sat))
-                        } else {
-                            val dx = change.position.x - cx
-                            val dy = change.position.y - cy
-                            val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtMost(radius)
-
-                            if (dist < 4.dp.toPx()) {
-                                onWheelChanged(currentWheel.copy(saturation = 0f))
-                            } else {
-                                val normalizedDist = (dist / radius).coerceIn(0f, 1f)
-                                val sat = normalizedDist.pow(1.3f) * 100f
-                                var angleRad = atan2(dy.toDouble(), dx.toDouble())
-                                if (angleRad < 0) angleRad += 2 * Math.PI
-                                val hueDeg = Math.toDegrees(angleRad).toFloat()
-                                cachedHue = hueDeg
-                                onWheelChanged(currentWheel.copy(hue = hueDeg, saturation = sat))
-                            }
+            .then(
+                if (interactive) {
+                    Modifier
+                        .pointerInput(diameterDp, precisionScale) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    onTouchStart()
+                                    onWheelChanged(currentWheel.copy(saturation = 0f))
+                                    onTouchEnd()
+                                }
+                            )
                         }
-                    }
-                )
-            }
+                        .pointerInput(diameterDp, precisionScale) {
+                            detectDragGestures(
+                                onDragStart = { onTouchStart() },
+                                onDragEnd = { onTouchEnd() },
+                                onDragCancel = { onTouchEnd() },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val w = size.width.toFloat()
+                                    val h = size.height.toFloat()
+                                    val cx = w / 2f
+                                    val cy = h / 2f
+                                    val radius = min(cx, cy) - 4.dp.toPx()
+
+                                    if (precisionScale < 0.9f) {
+                                        // Precision micro-step relative dragging
+                                        val curAng = Math.toRadians(currentWheel.hue.toDouble())
+                                        val curR = (currentWheel.saturation / 100f).coerceIn(0f, 1f).pow(1.0f / 1.3f) * radius
+                                        val nx = (curR * cos(curAng).toFloat() + dragAmount.x * precisionScale)
+                                        val ny = (curR * sin(curAng).toFloat() + dragAmount.y * precisionScale)
+                                        val nDist = hypot(nx.toDouble(), ny.toDouble()).toFloat().coerceAtMost(radius)
+                                        val sat = if (nDist < 3.dp.toPx()) 0f else (nDist / radius).coerceIn(0f, 1f).pow(1.3f) * 100f
+                                        var ang = atan2(ny.toDouble(), nx.toDouble())
+                                        if (ang < 0) ang += 2 * Math.PI
+                                        onWheelChanged(currentWheel.copy(hue = Math.toDegrees(ang).toFloat(), saturation = sat))
+                                    } else {
+                                        val dx = change.position.x - cx
+                                        val dy = change.position.y - cy
+                                        val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtMost(radius)
+
+                                        if (dist < 4.dp.toPx()) {
+                                            onWheelChanged(currentWheel.copy(saturation = 0f))
+                                        } else {
+                                            val normalizedDist = (dist / radius).coerceIn(0f, 1f)
+                                            val sat = normalizedDist.pow(1.3f) * 100f
+                                            var angleRad = atan2(dy.toDouble(), dx.toDouble())
+                                            if (angleRad < 0) angleRad += 2 * Math.PI
+                                            val hueDeg = Math.toDegrees(angleRad).toFloat()
+                                            cachedHue = hueDeg
+                                            onWheelChanged(currentWheel.copy(hue = hueDeg, saturation = sat))
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width / 2f

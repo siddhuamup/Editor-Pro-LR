@@ -272,7 +272,7 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
         if (surfaceWidth > 0 && surfaceHeight > 0) {
             GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
         }
-        GLES30.glClearColor(0.07f, 0.07f, 0.07f, 1.0f)
+        GLES30.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
         // Only recompute & upload 256-entry tone curve LUT when curves actually changed
@@ -601,8 +601,8 @@ fun LoupeCanvas(
         }
     }
 
-    // Update GLView when recipe, split view, comparison, crop mode, or 3D LUT changes
-    LaunchedEffect(recipe, altClippingMode, isComparingOriginal, isSplitView, splitPosition, isSplitHorizontal, isCropActive, film3dLut, film3dLutIntensity) {
+    // Update GLView when recipe, split view, comparison, crop mode, 3D LUT, or glView changes
+    LaunchedEffect(recipe, altClippingMode, isComparingOriginal, isSplitView, splitPosition, isSplitHorizontal, isCropActive, film3dLut, film3dLutIntensity, glView) {
         glView?.setFilm3dLut(film3dLut, film3dLutIntensity)
         glView?.updateRecipe(
             recipe = recipe,
@@ -719,8 +719,8 @@ fun LoupeCanvas(
                             }
                         )
                     }
-                } else if (isCropActive || isRemoveBrushActive) {
-                    // Let CropOverlayBrackets / GuidedUprightOverlay / RemoveBrushOverlay own pointer gestures
+                } else if (isCropActive || isRemoveBrushActive || isCurveActive) {
+                    // Let CropOverlayBrackets / GuidedUprightOverlay / RemoveBrushOverlay / ToneCurveCanvasOverlay own pointer gestures
                     Modifier
                 } else {
                     // Unified canvas gestures (also active on Detail tab so 1:1 / 400% zoom & pan work!)
@@ -2188,6 +2188,8 @@ private fun ToneCurveCanvasOverlay(
     var isDragging by remember { mutableStateOf(false) }
     var isCurveTatActive by remember { mutableStateOf(false) }
     var dragInOutReadout by remember { mutableStateOf<String?>(null) }
+    // Synchronous drag buffer so onDragStart -> onDrag -> Canvas never read stale points before Compose recomposes
+    var liveDragPoints by remember(isParametricMode, curveChannelColor) { mutableStateOf<List<CurvePoint>?>(null) }
 
     // Parametric 3 split-point handles synced with ToneCurves splits (defaults 64/128/192 -> 0.25/0.50/0.75)
     var splitLow by remember(fullCurves.splitShadow) { mutableFloatStateOf((fullCurves.splitShadow / 255f).coerceIn(0.10f, 0.45f)) }
@@ -2225,7 +2227,7 @@ private fun ToneCurveCanvasOverlay(
                                     val w = size.width
                                     val h = size.height
                                     val hitPx = 32.dp.toPx().toDouble()
-                                    val pts = currentCurvePoints
+                                    val pts = liveDragPoints ?: currentCurvePoints
                                     val hitIdx = pts.indices.minByOrNull { idx ->
                                         val pt = pts[idx]
                                         val px = (pt.x / 255f) * w
@@ -2257,7 +2259,7 @@ private fun ToneCurveCanvasOverlay(
                                     val w = size.width
                                     val h = size.height
                                     val hitPx = 32.dp.toPx().toDouble()
-                                    val pts = currentCurvePoints
+                                    val pts = liveDragPoints ?: currentCurvePoints
                                     val hitIdx = pts.indices.minByOrNull { idx ->
                                         val pt = pts[idx]
                                         val px = (pt.x / 255f) * w
@@ -2272,6 +2274,7 @@ private fun ToneCurveCanvasOverlay(
                                     if (hitIdx > 0 && hitIdx < pts.lastIndex) {
                                         currentOnTouchStart()
                                         val updated = pts.toMutableList().apply { removeAt(hitIdx) }
+                                        liveDragPoints = null
                                         currentOnCurvePointChanged(updated)
                                         selectedIndex = -1
                                         currentOnTouchEnd("Delete Curve Point")
@@ -2280,6 +2283,7 @@ private fun ToneCurveCanvasOverlay(
                                         currentOnTouchStart()
                                         val updated = pts.toMutableList()
                                         updated[hitIdx] = if (hitIdx == 0) CurvePoint(0f, 0f) else CurvePoint(255f, 255f)
+                                        liveDragPoints = null
                                         currentOnCurvePointChanged(updated)
                                         selectedIndex = -1
                                         currentOnTouchEnd("Reset Curve Endpoint")
@@ -2295,7 +2299,7 @@ private fun ToneCurveCanvasOverlay(
                                 val w = size.width
                                 val h = size.height
                                 val hitPx = 32.dp.toPx().toDouble()
-                                val pts = currentCurvePoints
+                                val pts = liveDragPoints ?: currentCurvePoints
                                 if (isParametricMode) {
                                     val nx = (offset.x / w).coerceIn(0f, 1f)
                                     activeParamZone = when {
@@ -2320,6 +2324,7 @@ private fun ToneCurveCanvasOverlay(
                                     } ?: -1
                                     if (existingIdx != -1) {
                                         selectedIndex = existingIdx
+                                        liveDragPoints = pts
                                         isDragging = true
                                         val pt = pts[existingIdx]
                                         dragInOutReadout = "${pt.x.toInt()} / ${pt.y.toInt()}"
@@ -2331,6 +2336,7 @@ private fun ToneCurveCanvasOverlay(
                                         val lutY = lut[normX.toInt().coerceIn(0, 255)]
                                         if (pts.none { kotlin.math.abs(it.x - normX) < 3f }) {
                                             val newPoints = (pts + CurvePoint(normX, lutY)).sortedBy { it.x }
+                                            liveDragPoints = newPoints
                                             currentOnTouchStart()
                                             currentOnCurvePointChanged(newPoints)
                                             selectedIndex = newPoints.indexOfFirst { it.x == normX }
@@ -2342,12 +2348,17 @@ private fun ToneCurveCanvasOverlay(
                                 }
                             },
                             onDragEnd = {
+                                if (!isParametricMode) {
+                                    liveDragPoints?.let { currentOnCurvePointChanged(it) }
+                                }
+                                liveDragPoints = null
                                 isDragging = false
                                 activeParamZone = -1
                                 dragInOutReadout = null
                                 currentOnTouchEnd(if (isParametricMode) "Parametric Curve" else "Curve Point")
                             },
                             onDragCancel = {
+                                liveDragPoints = null
                                 isDragging = false
                                 activeParamZone = -1
                                 dragInOutReadout = null
@@ -2357,7 +2368,7 @@ private fun ToneCurveCanvasOverlay(
                                 change.consume()
                                 val w = size.width
                                 val h = size.height
-                                val pts = currentCurvePoints
+                                val pts = liveDragPoints ?: currentCurvePoints
                                 if (isParametricMode && activeParamZone in 0..3) {
                                     val delta = (-dragAmount.y / h) * 140f
                                     val cur = currentFullCurves
@@ -2382,6 +2393,7 @@ private fun ToneCurveCanvasOverlay(
                                         (change.position.y < -28.dp.toPx() || change.position.y > h + 28.dp.toPx())
                                     ) {
                                         val updated = pts.toMutableList().apply { removeAt(selectedIndex) }
+                                        liveDragPoints = null
                                         currentOnCurvePointChanged(updated)
                                         selectedIndex = -1
                                         isDragging = false
@@ -2409,6 +2421,7 @@ private fun ToneCurveCanvasOverlay(
                                     dragInOutReadout = "${newX.toInt()} / ${newY.toInt()}"
                                     val updated = pts.toMutableList()
                                     updated[selectedIndex] = CurvePoint(newX, newY)
+                                    liveDragPoints = updated
                                     currentOnCurvePointChanged(updated)
                                 }
                             }
@@ -2461,50 +2474,53 @@ private fun ToneCurveCanvasOverlay(
                             color = Color.White,
                             style = Stroke(width = 1.8.dp.toPx())
                         )
-                    } else if (curvePoints.isNotEmpty()) {
-                        val lut = SplineInterpolator.evaluateSpline(curvePoints)
-                        val curvePath = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(0f, h - (lut[0] / 255f) * h)
-                            for (i in 1..255) {
-                                val px = (i / 255f) * w
-                                val py = h - (lut[i] / 255f) * h
-                                lineTo(px, py)
+                    } else {
+                        val displayCurvePoints = liveDragPoints ?: curvePoints
+                        if (displayCurvePoints.isNotEmpty()) {
+                            val lut = SplineInterpolator.evaluateSpline(displayCurvePoints)
+                            val curvePath = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(0f, h - (lut[0] / 255f) * h)
+                                for (i in 1..255) {
+                                    val px = (i / 255f) * w
+                                    val py = h - (lut[i] / 255f) * h
+                                    lineTo(px, py)
+                                }
                             }
-                        }
-                        drawPath(
-                            path = curvePath,
-                            color = Color.Black.copy(alpha = 0.55f),
-                            style = Stroke(width = 3.0.dp.toPx())
-                        )
-                        drawPath(
-                            path = curvePath,
-                            color = if (isParametricMode) Color.White else curveChannelColor,
-                            style = Stroke(width = 1.6.dp.toPx())
-                        )
+                            drawPath(
+                                path = curvePath,
+                                color = Color.Black.copy(alpha = 0.55f),
+                                style = Stroke(width = 3.0.dp.toPx())
+                            )
+                            drawPath(
+                                path = curvePath,
+                                color = if (isParametricMode) Color.White else curveChannelColor,
+                                style = Stroke(width = 1.6.dp.toPx())
+                            )
 
-                        if (!isParametricMode) {
-                            curvePoints.forEachIndexed { idx, pt ->
-                                val px = (pt.x / 255f) * w
-                                val py = h - (pt.y / 255f) * h
-                                val isSelected = idx == selectedIndex
-                                val radiusPx = if (isSelected) 6.5.dp.toPx() else 5.2.dp.toPx()
+                            if (!isParametricMode) {
+                                displayCurvePoints.forEachIndexed { idx, pt ->
+                                    val px = (pt.x / 255f) * w
+                                    val py = h - (pt.y / 255f) * h
+                                    val isSelected = idx == selectedIndex
+                                    val radiusPx = if (isSelected) 6.5.dp.toPx() else 5.2.dp.toPx()
 
-                                drawCircle(
-                                    color = Color.Black.copy(alpha = 0.45f),
-                                    radius = radiusPx + 1.2.dp.toPx(),
-                                    center = Offset(px, py)
-                                )
-                                drawCircle(
-                                    color = Color(0xFFE6E6E6),
-                                    radius = radiusPx,
-                                    center = Offset(px, py)
-                                )
-                                if (isSelected) {
                                     drawCircle(
-                                        color = curveChannelColor,
-                                        radius = 2.6.dp.toPx(),
+                                        color = Color.Black.copy(alpha = 0.45f),
+                                        radius = radiusPx + 1.2.dp.toPx(),
                                         center = Offset(px, py)
                                     )
+                                    drawCircle(
+                                        color = Color(0xFFE6E6E6),
+                                        radius = radiusPx,
+                                        center = Offset(px, py)
+                                    )
+                                    if (isSelected) {
+                                        drawCircle(
+                                            color = curveChannelColor,
+                                            radius = 2.6.dp.toPx(),
+                                            center = Offset(px, py)
+                                        )
+                                    }
                                 }
                             }
                         }

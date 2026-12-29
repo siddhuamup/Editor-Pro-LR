@@ -95,8 +95,8 @@ float sampleAlpha(vec2 mapUv) {
 // Stage 2: Physical Circle of Confusion with Focal Range Slab [uFocalRangeMin .. uFocalRangeMax]
 // Pixels inside the slab remain 100% razor sharp; blur ramps smoothly outside.
 float computeCoC(float z) {
-    float K = uBlurAmount * 0.034;
-    float maxR = 0.038;
+    float K = uBlurAmount * 0.072;
+    float maxR = 0.068;
     float rMin = min(uFocalRangeMin, uFocalRangeMax);
     float rMax = max(uFocalRangeMin, uFocalRangeMax);
     // Keep focal plane thickness around the selected range slab
@@ -106,8 +106,8 @@ float computeCoC(float z) {
     } else if (z > rMax) {
         slabDist = z - rMax;
     }
-    float dz = max(slabDist - 0.015, 0.0);
-    return clamp(K * dz / max(z, 0.05), 0.0, maxR);
+    float dz = max(slabDist - 0.008, 0.0);
+    return clamp(K * dz / max(z, 0.08), 0.0, maxR);
 }
 
 // Stage 4: Custom Aperture Blade & Cat's-Eye Shaping Weight

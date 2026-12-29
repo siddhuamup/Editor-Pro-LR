@@ -516,6 +516,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         _sourceUri.value = uri
         _isCleanScreenMode.value = false
         bitmapUndoStack.clear()
+        isAutoToneActive = false
+        preAutoToneRecipe = null
         imageLoadJob?.cancel()
         lensBlurDepthJob?.cancel()
         lensBlurDepthJob = null
@@ -835,7 +837,45 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     fun updateRecipe(actionName: String? = null, transform: (EditRecipe) -> EditRecipe) {
-        val updated = transform(_recipe.value)
+        val prev = _recipe.value
+        val raw = transform(prev)
+        // Two-way sync between basic/effects and legacy presence fields so NO slider can ever be overwritten to 0
+        val vib = when {
+            raw.presence.vibrance != prev.presence.vibrance -> raw.presence.vibrance
+            raw.basic.vibrance != prev.basic.vibrance -> raw.basic.vibrance
+            else -> raw.basic.vibrance
+        }
+        val sat = when {
+            raw.presence.saturation != prev.presence.saturation -> raw.presence.saturation
+            raw.basic.saturation != prev.basic.saturation -> raw.basic.saturation
+            else -> raw.basic.saturation
+        }
+        val tex = when {
+            raw.presence.texture != prev.presence.texture -> raw.presence.texture
+            raw.effects.texture != prev.effects.texture -> raw.effects.texture
+            else -> raw.effects.texture
+        }
+        val cla = when {
+            raw.presence.clarity != prev.presence.clarity -> raw.presence.clarity
+            raw.effects.clarity != prev.effects.clarity -> raw.effects.clarity
+            else -> raw.effects.clarity
+        }
+        val deh = when {
+            raw.presence.dehaze != prev.presence.dehaze -> raw.presence.dehaze
+            raw.effects.dehaze != prev.effects.dehaze -> raw.effects.dehaze
+            else -> raw.effects.dehaze
+        }
+        val updated = raw.copy(
+            basic = raw.basic.copy(vibrance = vib, saturation = sat),
+            effects = raw.effects.copy(texture = tex, clarity = cla, dehaze = deh),
+            presence = raw.presence.copy(
+                texture = tex,
+                clarity = cla,
+                dehaze = deh,
+                vibrance = vib,
+                saturation = sat
+            )
+        )
         _recipe.value = updated
         autoSaver.scheduleSave(currentPhotoKey(), updated)
         documentStore.saveLastEditedRecipe(currentPhotoKey(), updated)
@@ -1337,9 +1377,41 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         documentStore.saveVersions(currentPhotoKey(), versionManager.versions.value)
     }
 
+    private var preAutoToneRecipe: EditRecipe? = null
+    private var isAutoToneActive: Boolean = false
+
     fun autoTone() {
-        val auto = _recipe.value.copy(
-            basic = _recipe.value.basic.copy(
+        val current = _recipe.value
+        if (isAutoToneActive) {
+            val restored = preAutoToneRecipe?.let { prev ->
+                current.copy(
+                    basic = prev.basic,
+                    presence = current.presence.copy(vibrance = prev.basic.vibrance)
+                )
+            } ?: current.copy(
+                basic = current.basic.copy(
+                    exposure = 0f,
+                    contrast = 0f,
+                    highlights = 0f,
+                    shadows = 0f,
+                    whites = 0f,
+                    blacks = 0f,
+                    vibrance = 0f
+                ),
+                presence = current.presence.copy(vibrance = 0f)
+            )
+            isAutoToneActive = false
+            preAutoToneRecipe = null
+            _recipe.value = restored
+            historyManager.commitState(restored, "Reset Auto Tone")
+            autoSaver.scheduleSave(currentPhotoKey(), restored)
+            showTransientToast("Auto Tone Reset")
+            return
+        }
+        preAutoToneRecipe = current
+        isAutoToneActive = true
+        val auto = current.copy(
+            basic = current.basic.copy(
                 exposure = 0.20f,
                 contrast = 18.0f,
                 highlights = -25.0f,
@@ -1347,11 +1419,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 whites = 12.0f,
                 blacks = -8.0f,
                 vibrance = 15.0f
-            )
+            ),
+            presence = current.presence.copy(vibrance = 15.0f)
         )
         _recipe.value = auto
         historyManager.commitState(auto, "Auto Tone")
         autoSaver.scheduleSave(currentPhotoKey(), auto)
+        showTransientToast("Auto Tone Applied (tap again to reset)")
     }
 
     override fun undo() {
@@ -1396,6 +1470,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     override fun resetAll() {
         val reset = EditRecipe()
+        isAutoToneActive = false
+        preAutoToneRecipe = null
         historyManager.commitState(reset, "Reset All")
         _recipe.value = reset
         _maskPreviewBitmaps.value = emptyMap()
@@ -1411,6 +1487,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     // Tip 512: Reset sliders only (preserves masks and crop adjustments)
     fun resetSlidersOnly() {
         val current = _recipe.value
+        isAutoToneActive = false
+        preAutoToneRecipe = null
         val reset = EditRecipe(
             crop = current.crop,
             masks = current.masks

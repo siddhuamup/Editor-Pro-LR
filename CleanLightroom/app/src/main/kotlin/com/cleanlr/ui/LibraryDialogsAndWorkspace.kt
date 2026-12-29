@@ -377,26 +377,46 @@ fun LibraryDrawerDetailDialog(
                             }
                         }
 
-                        Surface(
-                            color = SpectrumElevated,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(0.8.dp, SpectrumBorder),
-                            modifier = Modifier.fillMaxWidth()
+                        // Authentic Lightroom Darkroom Flat Settings Section: Import & Cloud Sync
+                        var autoImportEnabled by remember { mutableStateOf(prefs.getBoolean("auto_import_photos", false)) }
+                        HorizontalDivider(color = Color(0xFF26262A), thickness = 0.5.dp, modifier = Modifier.padding(vertical = 6.dp))
+                        Text(
+                            text = "IMPORT & CLOUD SYNC",
+                            color = Color(0xFF8E8E93),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.0.sp
+                        )
+                        PreferenceToggleRow("Auto-Import New Camera Photos", autoImportEnabled) { enabled ->
+                            autoImportEnabled = enabled
+                            prefs.edit().putBoolean("auto_import_photos", enabled).apply()
+                            statusNote = if (enabled) "Auto-Import enabled for new photos" else "Auto-Import turned off"
+                        }
+                        Text(
+                            text = "Automatically adds newly captured device photos into StudioRAW Library.",
+                            color = Color(0xFF8E8E93),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp
+                        )
+                        HorizontalDivider(color = Color(0xFF26262A), thickness = 0.5.dp, modifier = Modifier.padding(vertical = 4.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = "Google Drive Backup (Optional)",
                                     color = SpectrumTextPrimary,
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    text = "Uses only drive.file (StudioRAW_Photos) & drive.appdata (hidden JSON edits/presets).",
-                                    color = SpectrumTextSecondary,
-                                    fontSize = 10.5.sp,
+                                    text = "Syncs only imported StudioRAW photos & non-destructive JSON edits via private appDataFolder.",
+                                    color = Color(0xFF8E8E93),
+                                    fontSize = 11.sp,
                                     lineHeight = 14.sp
                                 )
                                 PreferenceToggleRow("Enable Google Drive Sync", driveCfg.syncEnabled) { enabled ->
@@ -412,6 +432,14 @@ fun LibraryDrawerDetailDialog(
                                         } else {
                                             "Google Drive Sync turned off (100% local offline)"
                                         }
+                                    }
+                                }
+                                if (driveCfg.syncEnabled) {
+                                    PreferenceToggleRow("Sync Only Imported Photos", driveCfg.syncOnlyImportedPhotos) { onlyImp ->
+                                        val updated = driveCfg.copy(syncOnlyImportedPhotos = onlyImp)
+                                        driveCfg = updated
+                                        driveClient.saveConfig(updated)
+                                        statusNote = if (onlyImp) "Only imported photos will sync to Drive" else "All edited photos will sync to Drive"
                                     }
                                 }
                                 if (driveCfg.syncEnabled) {
@@ -1322,14 +1350,17 @@ fun InteractiveCommunityWorkspace(
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(liveRefreshCounter) {
-        isLiveLoading = true
-        val res = com.cleanlr.storage.CloudSyncClient(context).fetchCommunityPosts()
-        isLiveLoading = false
-        res.onSuccess { fetched ->
-            liveRemotePosts = fetched
-            isLiveServerConnected = true
-        }.onFailure {
-            isLiveServerConnected = false
+        while (true) {
+            isLiveLoading = true
+            val res = com.cleanlr.storage.CloudSyncClient(context).fetchCommunityPosts()
+            isLiveLoading = false
+            res.onSuccess { fetched ->
+                liveRemotePosts = fetched
+                isLiveServerConnected = true
+            }.onFailure {
+                isLiveServerConnected = false
+            }
+            kotlinx.coroutines.delay(60_000L)
         }
     }
 
@@ -1366,7 +1397,7 @@ fun InteractiveCommunityWorkspace(
                     vibrance = jFloat(pObj, "vibrance", 0f),
                     saturation = jFloat(pObj, "saturation", 0f)
                 )
-            )
+            ).syncLegacyFields()
             CommunityShowcasePost(
                 id = remote.id,
                 title = remote.title,
@@ -1423,7 +1454,7 @@ fun InteractiveCommunityWorkspace(
                     text = when {
                         isLiveLoading -> "Syncing live Community feed..."
                         isLiveServerConnected -> "Live Community • ${liveRemotePosts.size} server presets"
-                        else -> "Offline Community Showcase"
+                        else -> "StudioRAW Discover Feed • Auto-updating"
                     },
                     color = if (isLiveServerConnected) Color(0xFF9AE8B0) else Color(0xFFA0A0A8),
                     fontSize = 11.sp,

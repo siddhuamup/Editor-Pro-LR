@@ -11,7 +11,14 @@ class ProfileManagerTest {
 
     @Test
     fun testProfileCatalogContainsAllProfiles() {
-        assertEquals("Profile catalog must contain exactly 70 authentic profiles", 70, ProfileManager.ALL_PROFILES.size)
+        assertEquals("Profile catalog must contain 80 profiles (70 base + 10 iconic Film/Leica)", 80, ProfileManager.ALL_PROFILES.size)
+        assertNotNull(ProfileManager.findProfileByName("Kodak Portra 400"))
+        assertNotNull(ProfileManager.findProfileByName("Fujifilm Classic Chrome"))
+        assertNotNull(ProfileManager.findProfileByName("CineStill 800T"))
+        assertNotNull(ProfileManager.findProfileByName("Leica M11 Natural"))
+        val acros = ProfileManager.computeProfileMatrixSpec("Fujifilm Acros 100")
+        assertTrue("Fujifilm Acros 100 must compute monochrome matrix", acros.isMonochrome && !acros.isIdentity)
+        assertFalse(ProfileManager.computeProfileMatrixSpec("Kodak Portra 400").isIdentity)
     }
 
     @Test
@@ -32,16 +39,16 @@ class ProfileManagerTest {
         assertEquals(8, artistic.size)
 
         val bw = ProfileManager.getProfilesByGroup("B&W")
-        assertEquals(22, bw.size)
+        assertEquals(23, bw.size)
 
         val modern = ProfileManager.getProfilesByGroup("Modern")
-        assertEquals(10, modern.size)
+        assertEquals(11, modern.size)
 
         val vintage = ProfileManager.getProfilesByGroup("Vintage")
         assertEquals(10, vintage.size)
 
         val film = ProfileManager.getProfilesByGroup("Film")
-        assertEquals(12, film.size)
+        assertEquals(20, film.size)
 
         val adaptive = ProfileManager.getProfilesByGroup("Adaptive")
         assertEquals(2, adaptive.size)

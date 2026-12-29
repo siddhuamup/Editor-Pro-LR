@@ -59,6 +59,7 @@ data class DriveSyncConfig(
     val syncEnabled: Boolean = false,
     val wifiOnlyForPhotos: Boolean = true,
     val syncOriginalPhotos: Boolean = false,
+    val syncOnlyImportedPhotos: Boolean = true,
     val storageCap: DriveStorageCap = DriveStorageCap.GB_1_5,
     val usedBytes: Long = 0L,
     val accountEmail: String = "",
@@ -169,10 +170,24 @@ class GoogleDriveSyncClient(private val context: Context) {
         }.getOrDefault("")
     }
 
+    fun registerImportedAsset(assetId: String) {
+        if (assetId.isBlank()) return
+        val current = prefs.getStringSet("imported_asset_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (current.add(assetId)) {
+            prefs.edit().putStringSet("imported_asset_ids", current).apply()
+        }
+    }
+
+    fun isAssetImported(assetId: String): Boolean {
+        val current = prefs.getStringSet("imported_asset_ids", emptySet()).orEmpty()
+        return assetId in current
+    }
+
     fun loadConfig(): DriveSyncConfig = DriveSyncConfig(
         syncEnabled = prefs.getBoolean("sync_enabled", false),
         wifiOnlyForPhotos = prefs.getBoolean("wifi_only_photos", true),
         syncOriginalPhotos = prefs.getBoolean("sync_original_photos", false),
+        syncOnlyImportedPhotos = prefs.getBoolean("sync_only_imported", true),
         storageCap = DriveStorageCap.fromKey(prefs.getString("storage_cap", DriveStorageCap.GB_1_5.key)),
         usedBytes = prefs.getLong("used_bytes", 0L).coerceAtLeast(0L),
         accountEmail = prefs.getString("account_email", "").orEmpty(),
@@ -185,6 +200,7 @@ class GoogleDriveSyncClient(private val context: Context) {
             .putBoolean("sync_enabled", config.syncEnabled)
             .putBoolean("wifi_only_photos", config.wifiOnlyForPhotos)
             .putBoolean("sync_original_photos", config.syncOriginalPhotos)
+            .putBoolean("sync_only_imported", config.syncOnlyImportedPhotos)
             .putString("storage_cap", config.storageCap.key)
             .putLong("used_bytes", config.usedBytes.coerceAtLeast(0L))
             .putString("account_email", config.accountEmail)
@@ -262,9 +278,14 @@ class GoogleDriveSyncClient(private val context: Context) {
         var pushed = 0
         val completedIds = mutableListOf<String>()
 
+        val importedIds = prefs.getStringSet("imported_asset_ids", emptySet()).orEmpty()
         for (op in pendingOps) {
             if (op.entityType != "recipe") {
                 completedIds.add(op.opId)
+                continue
+            }
+            if (cfg.syncOnlyImportedPhotos && importedIds.isNotEmpty() && op.entityId !in importedIds) {
+                // Skip non-imported gallery photos so only StudioRAW imported photos sync to Drive
                 continue
             }
             val payloadBytes = op.payloadJson.toByteArray(Charsets.UTF_8)

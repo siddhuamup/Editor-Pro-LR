@@ -83,7 +83,7 @@ void main() {
     // When NOT in Crop editing mode, pixels outside the committed cropped DisplayRect are matte background
     if (uIsCropActive == 0) {
         if (localP.x < 0.0 || localP.x > 1.0 || localP.y < 0.0 || localP.y > 1.0) {
-            fragColor = vec4(0.07, 0.07, 0.07, 1.0);
+            fragColor = vec4(0.0, 0.0, 0.0, 1.0);
             return;
         }
         // Remap [0..1] into committed crop window
@@ -113,7 +113,7 @@ void main() {
     float hPersp = uPerspective.y * 0.45;
     float denom = 1.0 + vPersp * c.y + hPersp * c.x;
     if (denom <= 0.08) {
-        vec3 bg = (uIsExpandEnabled == 1) ? checkerboardColor(screenPx) : vec3(0.07, 0.07, 0.07);
+        vec3 bg = (uIsExpandEnabled == 1) ? checkerboardColor(screenPx) : vec3(0.0, 0.0, 0.0);
         fragColor = vec4(bg, 1.0);
         return;
     }
@@ -155,7 +155,7 @@ void main() {
 
     // Out-of-bounds check (rotated corners, perspective wedges, or Expand canvas area)
     if (srcTopDown.x < 0.0 || srcTopDown.x > 1.0 || srcTopDown.y < 0.0 || srcTopDown.y > 1.0) {
-        vec3 bg = (uIsExpandEnabled == 1) ? checkerboardColor(screenPx) : vec3(0.07, 0.07, 0.07);
+        vec3 bg = (uIsExpandEnabled == 1) ? checkerboardColor(screenPx) : vec3(0.0, 0.0, 0.0);
         fragColor = vec4(bg, 1.0);
         return;
     }

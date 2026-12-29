@@ -436,6 +436,103 @@ object PresetManager {
                     shadows = ColorGradingWheel(hue = 135f, saturation = 20f)
                 )
             )
+        ),
+        // World-Class Pro Film & Editorial Presets
+        Preset(
+            id = "preset_kodak_portra_400_pro",
+            name = "Kodak Portra 400 Pro",
+            group = "Film",
+            description = "Warm pastel skin tones, lifted matte shadows, and subtle analog grain",
+            recipe = EditRecipe(
+                profile = "Kodak Portra 400",
+                basic = BasicAdjustments(exposure = 0.15f, contrast = -6f, highlights = -28f, shadows = 24f, whites = 8f, blacks = 14f, temperature = 5950f, tint = 4f, vibrance = 12f, saturation = -6f),
+                effects = EffectsAdjustments(clarity = -6f, grainAmount = 22f, grainSize = 28f),
+                colorGrading = ColorGrading(
+                    shadows = ColorGradingWheel(hue = 42f, saturation = 10f, luminance = 4f),
+                    highlights = ColorGradingWheel(hue = 36f, saturation = 14f, luminance = 4f)
+                )
+            ).syncLegacyFields()
+        ),
+        Preset(
+            id = "preset_fuji_classic_chrome",
+            name = "Fuji Classic Chrome",
+            group = "Film",
+            description = "Documentary desaturated greens, rich shadow contrast, and cool cyan skies",
+            recipe = EditRecipe(
+                profile = "Fujifilm Classic Chrome",
+                basic = BasicAdjustments(exposure = 0.05f, contrast = 18f, highlights = -22f, shadows = -8f, whites = 10f, blacks = -6f, temperature = 5400f, vibrance = -10f, saturation = -12f),
+                effects = EffectsAdjustments(texture = 12f, clarity = 14f, grainAmount = 16f),
+                colorGrading = ColorGrading(
+                    shadows = ColorGradingWheel(hue = 205f, saturation = 16f, luminance = -4f),
+                    midtones = ColorGradingWheel(hue = 45f, saturation = 8f)
+                )
+            ).syncLegacyFields()
+        ),
+        Preset(
+            id = "preset_cinestill_800t_night",
+            name = "CineStill 800T Night",
+            group = "Film",
+            description = "Tungsten balanced night street photography with neon teal shadows",
+            recipe = EditRecipe(
+                profile = "CineStill 800T",
+                basic = BasicAdjustments(exposure = 0.10f, contrast = 22f, highlights = -18f, shadows = 18f, blacks = -10f, temperature = 4450f, tint = -6f, vibrance = 24f),
+                effects = EffectsAdjustments(dehaze = 12f, clarity = 12f, grainAmount = 28f, vignetteAmount = -18f),
+                colorGrading = ColorGrading(
+                    shadows = ColorGradingWheel(hue = 192f, saturation = 28f, luminance = -4f),
+                    highlights = ColorGradingWheel(hue = 24f, saturation = 22f, luminance = 4f)
+                )
+            ).syncLegacyFields()
+        ),
+        Preset(
+            id = "preset_leica_mono_street",
+            name = "Leica Mono Street",
+            group = "B&W",
+            description = "High-microcontrast documentary monochrome with deep velvety blacks",
+            recipe = EditRecipe(
+                profile = "Fujifilm Acros 100",
+                isBlackAndWhite = true,
+                basic = BasicAdjustments(exposure = 0.05f, contrast = 34f, highlights = -16f, shadows = -14f, whites = 22f, blacks = -18f),
+                effects = EffectsAdjustments(texture = 18f, clarity = 24f, grainAmount = 26f, vignetteAmount = -22f)
+            ).syncLegacyFields()
+        ),
+        Preset(
+            id = "preset_editorial_moody_dark",
+            name = "Editorial Moody Dark",
+            group = "Creative",
+            description = "Rich dark editorial tones with muted greens and warm amber skin",
+            recipe = EditRecipe(
+                basic = BasicAdjustments(exposure = -0.25f, contrast = 24f, highlights = -32f, shadows = -12f, whites = -6f, blacks = 10f, temperature = 5850f, vibrance = -8f, saturation = -14f),
+                effects = EffectsAdjustments(clarity = 16f, dehaze = 10f, vignetteAmount = -24f),
+                colorGrading = ColorGrading(
+                    shadows = ColorGradingWheel(hue = 210f, saturation = 18f, luminance = -8f),
+                    highlights = ColorGradingWheel(hue = 38f, saturation = 16f)
+                )
+            ).syncLegacyFields()
+        ),
+        Preset(
+            id = "preset_wedding_clean_airy",
+            name = "Wedding Clean Airy",
+            group = "Portrait",
+            description = "Luminous soft highlights, creamy whites, and flattering natural skin tones",
+            recipe = EditRecipe(
+                profile = "Adobe Portrait",
+                basic = BasicAdjustments(exposure = 0.35f, contrast = -10f, highlights = -26f, shadows = 36f, whites = 14f, blacks = 10f, temperature = 5750f, tint = 5f, vibrance = 8f, saturation = -6f),
+                effects = EffectsAdjustments(clarity = -8f, texture = -4f)
+            ).syncLegacyFields()
+        ),
+        Preset(
+            id = "preset_japan_minimal_pastel",
+            name = "Japan Minimal Pastel",
+            group = "Creative",
+            description = "Airy cyan-blue highlights, soft contrast, and delicate pastel palette",
+            recipe = EditRecipe(
+                basic = BasicAdjustments(exposure = 0.30f, contrast = -12f, highlights = -20f, shadows = 30f, whites = 12f, blacks = 12f, temperature = 5150f, tint = -4f, vibrance = 10f, saturation = -10f),
+                effects = EffectsAdjustments(clarity = -10f, dehaze = -6f),
+                colorGrading = ColorGrading(
+                    highlights = ColorGradingWheel(hue = 198f, saturation = 16f, luminance = 6f),
+                    shadows = ColorGradingWheel(hue = 215f, saturation = 10f, luminance = 6f)
+                )
+            ).syncLegacyFields()
         )
     )
 

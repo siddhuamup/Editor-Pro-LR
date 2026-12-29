@@ -786,7 +786,7 @@ internal fun ColorLandscapeAdjustmentPanel(
                     maxVal = 100f,
                     trackBrush = vibranceSatTrackBrush,
                     onValueChangeStart = { viewModel.onSliderTouchStart() },
-                    onValueChange = { viewModel.updateRecipe { r -> r.copy(presence = r.presence.copy(vibrance = it)).syncLegacyFields() } },
+                    onValueChange = { viewModel.updateRecipe { r -> r.copy(basic = r.basic.copy(vibrance = it), presence = r.presence.copy(vibrance = it)) } },
                     onValueChangeEnd = { viewModel.onSliderTouchEnd("Vibrance") }
                 )
 
@@ -797,7 +797,7 @@ internal fun ColorLandscapeAdjustmentPanel(
                     maxVal = 100f,
                     trackBrush = vibranceSatTrackBrush,
                     onValueChangeStart = { viewModel.onSliderTouchStart() },
-                    onValueChange = { viewModel.updateRecipe { r -> r.copy(presence = r.presence.copy(saturation = it)).syncLegacyFields() } },
+                    onValueChange = { viewModel.updateRecipe { r -> r.copy(basic = r.basic.copy(saturation = it), presence = r.presence.copy(saturation = it)) } },
                     onValueChangeEnd = { viewModel.onSliderTouchEnd("Saturation") }
                 )
             }

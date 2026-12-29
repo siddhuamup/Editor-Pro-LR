@@ -2515,7 +2515,6 @@ fun EditorScreen(
                                     .clickable(interactionSource = autoInteraction, indication = null) {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         viewModel.autoTone()
-                                        viewModel.showTransientToast("Auto applied")
                                     }
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                             ) {
@@ -4854,13 +4853,15 @@ private fun PortraitLoupeCanvasHost(
         curveChannelColor = if (isParametricCurveMode) Color.White else selectedCurveChannel.color,
         onCurvePointChanged = { updated ->
             val effectiveCh = if (isParametricCurveMode) CurveChannel.RGB else selectedCurveChannel
-            val updatedCurves = when (effectiveCh) {
-                CurveChannel.RGB -> recipe.curves.copy(composite = updated, pointCurve = updated)
-                CurveChannel.RED -> recipe.curves.copy(red = updated)
-                CurveChannel.GREEN -> recipe.curves.copy(green = updated)
-                CurveChannel.BLUE -> recipe.curves.copy(blue = updated)
+            viewModel.updateRecipe("Tone Curve") { currentRecipe ->
+                val updatedCurves = when (effectiveCh) {
+                    CurveChannel.RGB -> currentRecipe.curves.copy(composite = updated, pointCurve = updated)
+                    CurveChannel.RED -> currentRecipe.curves.copy(red = updated)
+                    CurveChannel.GREEN -> currentRecipe.curves.copy(green = updated)
+                    CurveChannel.BLUE -> currentRecipe.curves.copy(blue = updated)
+                }
+                currentRecipe.copy(curves = updatedCurves)
             }
-            viewModel.updateRecipe("Tone Curve") { it.copy(curves = updatedCurves) }
         },
         onParametricCurvesChanged = { updatedCurves ->
             viewModel.updateRecipe("Parametric Curve") { it.copy(curves = updatedCurves) }
