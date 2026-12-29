@@ -118,7 +118,7 @@ object VideoExportAndFrameHelper {
             .setEffects(Effects(emptyList<androidx.media3.common.audio.AudioProcessor>(), videoEffects))
             .build()
 
-        val exportResult = runTransformerSingle(context, Composition.Builder(listOf(EditedMediaItemSequence(listOf(editedItem)))).build(), tempOut)
+        val exportResult = runTransformerSingle(context, Composition.Builder(listOf(EditedMediaItemSequence.Builder(listOf(editedItem)).build())).build(), tempOut)
         if (exportResult.isFailure) {
             tempOut.delete()
             return@withContext Result.failure(exportResult.exceptionOrNull() ?: IllegalStateException("Video export failed"))
@@ -163,7 +163,7 @@ object VideoExportAndFrameHelper {
                 .build()
         }
 
-        val sequences = mutableListOf(EditedMediaItemSequence(editedItems))
+        val sequences = mutableListOf(EditedMediaItemSequence.Builder(editedItems).build())
         val totalSeconds = clips.sumOf { it.durationMs.coerceAtLeast(1500L) } / 1000f
         var wavFile: File? = null
         if (audioTrackId != "track_none") {
@@ -174,7 +174,7 @@ object VideoExportAndFrameHelper {
             val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(wavFile)))
                 .setRemoveVideo(true)
                 .build()
-            sequences.add(EditedMediaItemSequence(listOf(audioItem)))
+            sequences.add(EditedMediaItemSequence.Builder(listOf(audioItem)).build())
         }
 
         val tempOut = File(context.cacheDir, "reel_export_${System.currentTimeMillis()}.mp4")

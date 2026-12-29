@@ -82,7 +82,13 @@ object OnnxSessionManager {
     const val ORT_VERSION = "1.20.0"
 
     private val executionMutex = Mutex()
+    private val cacheLock = Any()
+    @Volatile
     private var cachedInactiveSession: NativeOrtHandle? = null
+
+    @Volatile
+    var trimMemoryReleaseCount: Int = 0
+        private set
 
     @Volatile
     var activeLoadedModelId: String? = null
@@ -127,9 +133,24 @@ object OnnxSessionManager {
      * Closes and evicts any lingering cached inactive `OrtSession` to reclaim native heap immediately.
      */
     fun releaseInactiveSessions() {
-        val stale = cachedInactiveSession ?: return
-        cachedInactiveSession = null
+        val stale = synchronized(cacheLock) {
+            val current = cachedInactiveSession
+            cachedInactiveSession = null
+            current
+        } ?: return
         runCatching { stale.close() }
+    }
+
+    /**
+     * Invoked from `Application.onTrimMemory` / `onLowMemory` to immediately evict cached
+     * native ONNX Runtime allocations under OS memory pressure.
+     */
+    fun onMemoryPressure(level: Int) {
+        releaseInactiveSessions()
+        trimMemoryReleaseCount++
+        runCatching {
+            Log.i(TAG, "Memory pressure (level=$level): evicted cached ONNX sessions (count=$trimMemoryReleaseCount)")
+        }
     }
 
     /**

@@ -160,12 +160,19 @@ class LoupeGLView(context: Context) : GLSurfaceView(context) {
             requestRender()
         }
     }
+
+    fun releaseGL() {
+        queueEvent {
+            renderer.release()
+        }
+        onPause()
+    }
 }
 
 class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
     private var pipeline: RenderPipeline? = null
-    private var pendingBitmap: Bitmap? = null
+    private var currentBitmap: Bitmap? = null
     private var currentRecipe = EditRecipe()
     private var altClippingMode = 0
     private var showOriginal = false
@@ -174,10 +181,12 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private var isCropActive = false
     private var film3dLut = com.cleanlr.engine.stage.Film3dLut.NONE
     private var film3dLutIntensity = 1.0f
-    private var pendingOpticalPack: com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack? = null
-    private var pendingActiveMaskBitmap: Bitmap? = null
-    private var hasPendingActiveMask = false
-    private var pendingLayerMaskBitmaps: Map<String, Bitmap>? = null
+    private var currentOpticalPack: com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack? = null
+    private var currentActiveMaskBitmap: Bitmap? = null
+    private var currentLayerMaskBitmaps: Map<String, Bitmap>? = null
+    private var currentVisualizeDepth = false
+    private var currentPointColorVisualize = false
+    private var currentZoomNearest = false
     private var lastCurves: ToneCurves? = null
     private var lastHistogramExtractMs: Long = 0L
     private var surfaceWidth = 0
@@ -191,67 +200,83 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
         pipeline = RenderPipeline(context).apply {
             initGL()
             setFilm3dLut(film3dLut, film3dLutIntensity)
+            setZoomFilter(currentZoomNearest)
+            isLensBlurVisualizeDepth = currentVisualizeDepth
+            isPointColorVisualizeActive = currentPointColorVisualize
             if (surfaceWidth > 0 && surfaceHeight > 0) {
                 setSurfaceSize(surfaceWidth, surfaceHeight)
             }
         }
-        pendingBitmap?.let {
+        // Re-upload all retained GPU textures seamlessly if Android recreated the EGL context after pause/background
+        currentBitmap?.takeIf { !it.isRecycled }?.let {
             pipeline?.loadBitmap(it)
-            pendingBitmap = null
         }
-        pendingOpticalPack?.let {
+        currentOpticalPack?.takeIf {
+            !it.decontaminatedForeground.isRecycled &&
+                !it.cleanBackgroundPlate.isRecycled &&
+                !it.alphaMatte.isRecycled &&
+                !it.depthMap16Bit.isRecycled
+        }?.let {
             pipeline?.uploadOpticalBlurPack(it)
-            pendingOpticalPack = null
         }
-        if (hasPendingActiveMask) {
-            val mask = pendingActiveMaskBitmap
-            if (mask != null) pipeline?.uploadMaskBitmap(mask) else pipeline?.clearMaskTexture()
-            pendingActiveMaskBitmap = null
-            hasPendingActiveMask = false
+        val activeMask = currentActiveMaskBitmap
+        if (activeMask != null && !activeMask.isRecycled) {
+            pipeline?.uploadMaskBitmap(activeMask)
+        } else {
+            pipeline?.clearMaskTexture()
         }
-        pendingLayerMaskBitmaps?.let {
-            pipeline?.uploadLayerMaskBitmaps(it)
-            pendingLayerMaskBitmaps = null
+        currentLayerMaskBitmaps?.let { layers ->
+            val validLayers = layers.filterValues { !it.isRecycled }
+            if (validLayers.isNotEmpty()) {
+                pipeline?.uploadLayerMaskBitmaps(validLayers)
+            }
         }
     }
 
     fun setOpticalBlurPack(pack: com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack?) {
+        currentOpticalPack = pack
         val p = pipeline
         if (p != null) {
-            if (pack != null) p.uploadOpticalBlurPack(pack) else p.clearOpticalBlurPack()
-        } else {
-            pendingOpticalPack = pack
+            if (pack != null &&
+                !pack.decontaminatedForeground.isRecycled &&
+                !pack.cleanBackgroundPlate.isRecycled &&
+                !pack.alphaMatte.isRecycled &&
+                !pack.depthMap16Bit.isRecycled
+            ) {
+                p.uploadOpticalBlurPack(pack)
+            } else {
+                p.clearOpticalBlurPack()
+            }
         }
     }
 
     fun setVisualizeDepth(active: Boolean) {
+        currentVisualizeDepth = active
         pipeline?.isLensBlurVisualizeDepth = active
     }
 
     fun setActiveMaskBitmap(bitmap: Bitmap?) {
+        currentActiveMaskBitmap = bitmap
         val p = pipeline
         if (p != null) {
-            if (bitmap != null) {
+            if (bitmap != null && !bitmap.isRecycled) {
                 p.uploadMaskBitmap(bitmap)
             } else {
                 p.clearMaskTexture()
             }
-        } else {
-            pendingActiveMaskBitmap = bitmap
-            hasPendingActiveMask = true
         }
     }
 
     fun setLayerMaskBitmaps(bitmaps: Map<String, Bitmap>) {
+        currentLayerMaskBitmaps = bitmaps
         val p = pipeline
         if (p != null) {
-            p.uploadLayerMaskBitmaps(bitmaps)
-        } else {
-            pendingLayerMaskBitmaps = bitmaps
+            p.uploadLayerMaskBitmaps(bitmaps.filterValues { !it.isRecycled })
         }
     }
 
     fun setPointColorVisualize(active: Boolean) {
+        currentPointColorVisualize = active
         pipeline?.isPointColorVisualizeActive = active
     }
 
@@ -262,6 +287,7 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
         surfaceWidth = width
         surfaceHeight = height
         pipeline?.setSurfaceSize(width, height)
@@ -295,10 +321,9 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
     }
 
     fun loadBitmap(bitmap: Bitmap) {
-        if (pipeline != null) {
+        currentBitmap = bitmap
+        if (pipeline != null && !bitmap.isRecycled) {
             pipeline?.loadBitmap(bitmap)
-        } else {
-            pendingBitmap = bitmap
         }
     }
 
@@ -319,7 +344,14 @@ class LoupeRenderer(private val context: Context) : GLSurfaceView.Renderer {
     }
 
     fun setZoomFilter(isNearest: Boolean) {
+        currentZoomNearest = isNearest
         pipeline?.setZoomFilter(isNearest)
+    }
+
+    fun release() {
+        pipeline?.release()
+        pipeline = null
+        lastCurves = null
     }
 }
 
@@ -461,6 +493,7 @@ fun LoupeCanvas(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            glView?.releaseGL()
         }
     }
 

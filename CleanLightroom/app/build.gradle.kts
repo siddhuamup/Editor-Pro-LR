@@ -95,7 +95,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:21.2.0")
 
     // Media3 (ExoPlayer + Transformer + GLSL Effects for Video & Reels Editing)
-    val media3Version = "1.4.1"
+    val media3Version = "1.5.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-transformer:$media3Version")
     implementation("androidx.media3:media3-effect:$media3Version")

@@ -37,11 +37,16 @@ import androidx.media3.ui.PlayerView
 import com.cleanlr.engine.video.VideoExportAndFrameHelper
 import com.cleanlr.engine.video.VideoRecipeEffect
 import com.cleanlr.model.EditRecipe
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cleanlr.preset.PresetManager
 import com.cleanlr.storage.LocalDocumentStore
 import com.cleanlr.ui.components.RampedSlider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Clean-Room Video Player, Non-Destructive GLSL Grading, Trim & Frame Grab Screen.
@@ -87,9 +92,15 @@ fun VideoEditorScreen(
         }
     }
 
-    DisposableEffect(player) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(player, lifecycleOwner) {
+        var errorRetryCount = 0
+        var wasPlayingBeforePause = false
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    errorRetryCount = 0
+                }
                 val rawDur = player.duration
                 if (rawDur > 0L && rawDur != androidx.media3.common.C.TIME_UNSET) {
                     val dur = rawDur.coerceAtLeast(1000L)
@@ -103,13 +114,34 @@ fun VideoEditorScreen(
                 isPlaying = playing
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                player.seekTo(trimStartMs.coerceAtLeast(0L))
-                player.prepare()
-                player.playWhenReady = true
+                if (errorRetryCount < 2) {
+                    errorRetryCount++
+                    player.seekTo(trimStartMs.coerceAtLeast(0L))
+                    player.prepare()
+                    player.playWhenReady = true
+                } else {
+                    player.playWhenReady = false
+                    isPlaying = false
+                    Toast.makeText(context, "Video playback error: ${error.errorCodeName}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    wasPlayingBeforePause = player.playWhenReady
+                    player.playWhenReady = false
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (wasPlayingBeforePause) player.playWhenReady = true
+                }
+                else -> {}
             }
         }
         player.addListener(listener)
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             docStore.saveRecipeDirect(recipeKey, latestRecipe)
             player.removeListener(listener)
             player.release()
@@ -132,7 +164,10 @@ fun VideoEditorScreen(
     }
 
     LaunchedEffect(recipe) {
-        docStore.saveRecipeDirect(recipeKey, recipe)
+        delay(350L)
+        withContext(Dispatchers.IO) {
+            docStore.saveRecipeDirect(recipeKey, recipe)
+        }
     }
 
     Column(

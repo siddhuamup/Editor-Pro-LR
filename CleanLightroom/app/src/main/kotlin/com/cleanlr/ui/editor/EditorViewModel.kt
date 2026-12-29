@@ -325,6 +325,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     private val _isLensBlurDetecting get() = removeAiState._isLensBlurDetecting
     val isLensBlurDetecting: StateFlow<Boolean> get() = removeAiState.isLensBlurDetecting
     private var lensBlurDepthJob: kotlinx.coroutines.Job? = null
+    // Monotonic token incremented on every photo switch to discard stale async mask/depth/decode emissions
+    private val photoGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     private val _showGenAiSettingsDialog get() = removeAiState._showGenAiSettingsDialog
     val showGenAiSettingsDialog: StateFlow<Boolean> get() = removeAiState.showGenAiSettingsDialog
     private val _removeBrushPoints get() = removeAiState._removeBrushPoints
@@ -513,6 +515,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     fun loadFromUri(uri: Uri) {
+        val loadGen = photoGeneration.incrementAndGet()
         _sourceUri.value = uri
         _isCleanScreenMode.value = false
         bitmapUndoStack.clear()
@@ -521,6 +524,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         imageLoadJob?.cancel()
         lensBlurDepthJob?.cancel()
         lensBlurDepthJob = null
+        maskEvalJobs.values.forEach { it.cancel() }
+        maskEvalJobs.clear()
         _isLensBlurDetecting.value = false
         imageLoadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -627,8 +632,20 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                         Bitmap.createBitmap(rawDecoded, 0, 0, rawDecoded.width, rawDecoded.height, matrix, true)
                     } else rawDecoded
 
+                    if (photoGeneration.get() != loadGen) {
+                        if (!finalBitmap.isRecycled) finalBitmap.recycle()
+                        return@launch
+                    }
+
                     val photoKey = getRecipeKey(uri)
                     val persistedRetouch = documentStore.loadRetouchedBitmap(photoKey)
+                    if (photoGeneration.get() != loadGen) {
+                        if (!finalBitmap.isRecycled) finalBitmap.recycle()
+                        if (persistedRetouch != null && persistedRetouch !== finalBitmap && !persistedRetouch.isRecycled) {
+                            persistedRetouch.recycle()
+                        }
+                        return@launch
+                    }
                     _bitmap.value = persistedRetouch ?: finalBitmap
                     if (persistedRetouch != null && persistedRetouch !== finalBitmap && !finalBitmap.isRecycled) {
                         finalBitmap.recycle()
@@ -2112,6 +2129,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     fun buildOpticalCleanPlateAndDepth() {
         val bmp = _bitmap.value ?: return
         if (_isLensBlurDetecting.value || _opticalBlurPack.value != null) return
+        val gen = photoGeneration.get()
         _isLensBlurDetecting.value = true
         lensBlurDepthJob?.cancel()
         lensBlurDepthJob = viewModelScope.launch(Dispatchers.Default) {
@@ -2154,6 +2172,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     }
                 }
                 withContext(Dispatchers.Main) {
+                    if (photoGeneration.get() != gen) {
+                        _isLensBlurDetecting.value = false
+                        return@withContext
+                    }
                     _opticalBlurPack.value = pack
                     _depthHistogramBins.value = com.cleanlr.ai.AiVisionPipeline.computeDepthHistogramBins(pack.depthMap16Bit)
                     _opticalStageStatus.value = "Depth ready"
@@ -2215,9 +2237,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     override fun onCleared() {
         super.onCleared()
+        imageLoadJob?.cancel()
+        lensBlurDepthJob?.cancel()
+        maskEvalJobs.values.forEach { it.cancel() }
+        maskEvalJobs.clear()
         transientToastJob?.cancel()
         bitmapUndoStack.clear()
         lanBridge.stopDiscovery()
+        com.cleanlr.ai.OnnxSessionManager.releaseInactiveSessions()
     }
 
     fun saveGenAiConfig(config: com.cleanlr.engine.GenerativeAiConfig) {
@@ -4367,6 +4394,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         allowAutoMaskRefine: Boolean = !isBrushStrokeActive
     ) {
         val src = _bitmap.value ?: return
+        val gen = photoGeneration.get()
         maskEvalJobs[layer.id]?.cancel()
         maskEvalJobs[layer.id] = viewModelScope.launch(Dispatchers.Default) {
             try {
@@ -4531,6 +4559,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     setPixels(bwPixels, 0, w, 0, 0, w, h)
                 }
                 withContext(Dispatchers.Main) {
+                    if (photoGeneration.get() != gen) {
+                        if (!bmp.isRecycled) bmp.recycle()
+                        return@withContext
+                    }
                     val map = _maskPreviewBitmaps.value.toMutableMap()
                     map[layer.id] = bmp
                     _maskPreviewBitmaps.value = map
