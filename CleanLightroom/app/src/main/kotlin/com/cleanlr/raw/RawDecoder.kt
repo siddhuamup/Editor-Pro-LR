@@ -72,6 +72,12 @@ object RawDecoder {
         maxEdgePx: Int = 4096
     ): Bitmap? = withContext(Dispatchers.IO) {
         try {
+            // Priority 1: True 16-bit C++ LibRaw / Malvar-He-Cutler RGBA_F16 Display P3 decode when compiled
+            NativeRawDemosaic.decodeRawFileToHighBitDepthBitmap(context, uri, maxEdgePx)?.let {
+                return@withContext it
+            }
+
+            // Priority 2: Android API 28+ ImageDecoder with Display P3 wide color space
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val source = ImageDecoder.createSource(context.contentResolver, uri)
                 return@withContext ImageDecoder.decodeBitmap(source) { decoder, info, _ ->

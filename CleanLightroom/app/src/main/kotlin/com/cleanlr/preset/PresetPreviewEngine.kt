@@ -266,44 +266,170 @@ object PresetPreviewEngine {
     }
 
     /**
-     * Analyzes current photo statistics (exposure, contrast, skin/sky tones) and picks
-     * matching Recommended presets across All, Subtle, Strong, and B&W categories.
+     * Compact scene & tonal profile extracted from the active photo for Lightroom-style
+     * Recommended Presets ranking and Smart UI insight display.
+     */
+    data class PhotoSceneProfile(
+        val primaryCategory: String,
+        val sceneLabel: String,
+        val avgLuma: Float,
+        val contrastStd: Float,
+        val avgSat: Float,
+        val skinRatio: Float,
+        val skyRatio: Float,
+        val foliageRatio: Float,
+        val warmRatio: Float
+    )
+
+    /**
+     * Fast 64×64 spatial + YCbCr color-science analyzer identifying Portrait (skin tones),
+     * Sky/Landscape, Golden Hour, Nature/Foliage, Night/Low-Key, High-Key, and Contrast structure.
+     */
+    fun analyzePhotoScene(bitmap: Bitmap?): PhotoSceneProfile {
+        if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0 || bitmap.isRecycled) {
+            return PhotoSceneProfile(
+                primaryCategory = "BALANCED",
+                sceneLabel = "Balanced · Ready to Grade",
+                avgLuma = 0.5f,
+                contrastStd = 0.22f,
+                avgSat = 0.35f,
+                skinRatio = 0f,
+                skyRatio = 0f,
+                foliageRatio = 0f,
+                warmRatio = 0f
+            )
+        }
+        val w = bitmap.width
+        val h = bitmap.height
+        val stepX = max(1, w / 64)
+        val stepY = max(1, h / 64)
+
+        var sumL = 0f
+        var sumL2 = 0f
+        var sumS = 0f
+        var cnt = 0
+        var skinCnt = 0
+        var skyCnt = 0
+        var topCnt = 0
+        var foliageCnt = 0
+        var warmCnt = 0
+
+        var y = 0
+        while (y < h) {
+            val isTopHalf = y < (h * 0.45f)
+            val isCenterY = y in (h / 8)..(h * 7 / 8)
+            var x = 0
+            while (x < w) {
+                val px = bitmap.getPixel(x, y)
+                val ri = (px shr 16) and 0xFF
+                val gi = (px shr 8) and 0xFF
+                val bi = px and 0xFF
+                val r = ri / 255f
+                val g = gi / 255f
+                val b = bi / 255f
+
+                val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                sumL += luma
+                sumL2 += luma * luma
+
+                val mx = max(r, max(g, b))
+                val mn = min(r, min(g, b))
+                val sat = if (mx > 0.01f) (mx - mn) / mx else 0f
+                sumS += sat
+
+                // YCbCr skin-tone detection (center-weighted for portraits)
+                if (isCenterY && x in (w / 8)..(w * 7 / 8)) {
+                    val cb = 128f - 0.168736f * ri - 0.331264f * gi + 0.5f * bi
+                    val cr = 128f + 0.5f * ri - 0.418688f * gi - 0.081312f * bi
+                    if (cb in 77f..127f && cr in 133f..173f && luma in 0.18f..0.88f && ri > gi && gi > bi) {
+                        skinCnt++
+                    }
+                }
+
+                // Upper-frame sky detection (blue/cyan sky or bright open sky haze)
+                if (isTopHalf) {
+                    topCnt++
+                    val isBlueSky = b > r + 0.05f && b >= g - 0.02f && luma > 0.28f
+                    val isBrightSky = luma > 0.72f && sat < 0.24f
+                    if (isBlueSky || isBrightSky) skyCnt++
+                }
+
+                // Nature / foliage green detection
+                if (g > r + 0.04f && g > b + 0.04f && sat > 0.18f && luma in 0.12f..0.80f) {
+                    foliageCnt++
+                }
+
+                // Golden hour / warm sunset tones
+                if (r > g + 0.06f && g > b + 0.04f && sat > 0.25f && luma > 0.22f) {
+                    warmCnt++
+                }
+
+                cnt++
+                x += stepX
+            }
+            y += stepY
+        }
+
+        if (cnt == 0) {
+            return PhotoSceneProfile("BALANCED", "Balanced · Ready to Grade", 0.5f, 0.22f, 0.35f, 0f, 0f, 0f, 0f)
+        }
+
+        val avgLuma = (sumL / cnt).coerceIn(0f, 1f)
+        val variance = ((sumL2 / cnt) - avgLuma * avgLuma).coerceAtLeast(0f)
+        val contrastStd = kotlin.math.sqrt(variance)
+        val avgSat = (sumS / cnt).coerceIn(0f, 1f)
+        val skinRatio = skinCnt.toFloat() / cnt
+        val skyRatio = if (topCnt > 0) skyCnt.toFloat() / topCnt else 0f
+        val foliageRatio = foliageCnt.toFloat() / cnt
+        val warmRatio = warmCnt.toFloat() / cnt
+
+        val lightTag = when {
+            avgLuma < 0.32f -> "Low-Light"
+            avgLuma > 0.66f -> "High-Key"
+            contrastStd > 0.27f -> "High Contrast"
+            contrastStd < 0.15f -> "Soft Light"
+            else -> "Natural Light"
+        }
+
+        val (category, label) = when {
+            skinRatio >= 0.085f -> "PORTRAIT" to "Portrait · $lightTag"
+            avgLuma < 0.30f -> "NIGHT" to "Night · Moody"
+            warmRatio >= 0.22f && avgLuma in 0.30f..0.72f -> "GOLDEN_HOUR" to "Golden Hour · Warm"
+            skyRatio >= 0.32f && foliageRatio >= 0.12f -> "LANDSCAPE" to "Landscape · Nature"
+            skyRatio >= 0.34f -> "LANDSCAPE" to "Landscape · Bright Sky"
+            foliageRatio >= 0.20f -> "NATURE" to "Nature · Foliage"
+            contrastStd >= 0.26f && avgSat < 0.28f -> "URBAN" to "Urban · Dramatic"
+            else -> "BALANCED" to "Editorial · $lightTag"
+        }
+
+        return PhotoSceneProfile(
+            primaryCategory = category,
+            sceneLabel = label,
+            avgLuma = avgLuma,
+            contrastStd = contrastStd,
+            avgSat = avgSat,
+            skinRatio = skinRatio,
+            skyRatio = skyRatio,
+            foliageRatio = foliageRatio,
+            warmRatio = warmRatio
+        )
+    }
+
+    /**
+     * Analyzes current photo statistics (Portrait skin, Sky, Foliage, Golden Hour, Night, Contrast)
+     * and ranks the best matching Recommended presets across All, Subtle, Strong, and B&W categories
+     * with group diversity so the grid mirrors Adobe Lightroom's Recommended tab.
      */
     fun recommendPresets(bitmap: Bitmap?, allPresets: List<Preset>, filter: String): List<Preset> {
         if (allPresets.isEmpty()) return emptyList()
-
-        // Measure basic photo characteristics on a fast downsampled sample
-        var avgLuma = 0.5f
-        var avgSat = 0.35f
-        if (bitmap != null) {
-            val stepX = max(1, bitmap.width / 24)
-            val stepY = max(1, bitmap.height / 24)
-            var sumL = 0f; var sumS = 0f; var cnt = 0
-            var y = 0
-            while (y < bitmap.height) {
-                var x = 0
-                while (x < bitmap.width) {
-                    val px = bitmap.getPixel(x, y)
-                    val r = ((px shr 16) and 0xFF) / 255f
-                    val g = ((px shr 8) and 0xFF) / 255f
-                    val b = (px and 0xFF) / 255f
-                    sumL += 0.2126f * r + 0.7152f * g + 0.0722f * b
-                    val mx = max(r, max(g, b))
-                    val mn = min(r, min(g, b))
-                    sumS += if (mx > 0.01f) (mx - mn) / mx else 0f
-                    cnt++
-                    x += stepX
-                }
-                y += stepY
-            }
-            if (cnt > 0) {
-                avgLuma = sumL / cnt
-                avgSat = sumS / cnt
-            }
-        }
+        val scene = analyzePhotoScene(bitmap)
 
         fun isBw(p: Preset): Boolean =
-            p.recipe.basic.saturation <= -90f || p.group.contains("B&W", ignoreCase = true) || p.group.contains("Black & White", ignoreCase = true)
+            p.recipe.basic.saturation <= -90f ||
+                p.recipe.isBlackAndWhite ||
+                p.group.contains("B&W", ignoreCase = true) ||
+                p.group.contains("Black & White", ignoreCase = true) ||
+                p.name.contains("B&W", ignoreCase = true)
 
         fun intensityScore(p: Preset): Float {
             val b = p.recipe.basic
@@ -313,23 +439,90 @@ object PresetPreviewEngine {
                 p.recipe.colorGrading.shadows.saturation + p.recipe.colorGrading.highlights.saturation
         }
 
-        val activeOnly = allPresets.filter { intensityScore(it) >= 12f || it.recipe.blur.amount > 10f }
-        return when (filter) {
-            "B&W" -> activeOnly.filter { isBw(it) }.take(16)
-            "Subtle" -> activeOnly.filter { !isBw(it) && intensityScore(it) in 12f..65f }.take(16)
-            "Strong" -> activeOnly.filter { !isBw(it) && intensityScore(it) > 65f }.take(16)
-            else -> {
-                // "All": balanced photo-aware mix prioritizing dark/bright exposure match + curated styles
-                val sorted = activeOnly.sortedByDescending { p ->
-                    var score = 0f
-                    if (avgLuma < 0.42f && (p.recipe.basic.exposure > 0.05f || p.recipe.basic.shadows > 10f)) score += 30f
-                    if (avgLuma > 0.62f && p.recipe.basic.highlights < -10f) score += 30f
-                    if (avgSat < 0.30f && p.recipe.basic.vibrance > 10f) score += 20f
-                    if (p.group.startsWith("Style:") || p.group.startsWith("Adaptive:") || p.group == "Creative") score += 15f
-                    score
+        fun sceneMatchScore(p: Preset): Float {
+            var score = 0f
+            val g = p.group.lowercase()
+            val n = p.name.lowercase()
+            val b = p.recipe.basic
+            val e = p.recipe.effects
+
+            // 1. Tonal & exposure corrective fit
+            if (scene.avgLuma < 0.38f && (b.exposure > 0.05f || b.shadows > 12f)) score += 26f
+            if (scene.avgLuma > 0.62f && (b.highlights < -12f || b.exposure < 0f)) score += 26f
+            if (scene.avgSat < 0.28f && b.vibrance > 10f) score += 18f
+            if (scene.avgSat > 0.58f && b.saturation < -4f) score += 14f
+            if (scene.contrastStd < 0.16f && (b.contrast > 10f || e.clarity > 8f || e.dehaze > 8f)) score += 16f
+
+            // 2. Semantic scene-to-preset match
+            when (scene.primaryCategory) {
+                "PORTRAIT" -> {
+                    if (g.contains("portrait") || n.contains("portrait") || n.contains("skin") || n.contains("portra")) score += 45f
+                    if (g.contains("editorial") || n.contains("editorial") || g.contains("soft") || g.contains("vintage")) score += 22f
+                    if (e.clarity > 25f || e.texture > 25f) score -= 18f // Avoid harsh skin texture on portraits
                 }
-                sorted.take(20)
+                "LANDSCAPE" -> {
+                    if (g.contains("landscape") || g.contains("sky") || g.contains("travel") || n.contains("sky") || n.contains("chrome")) score += 45f
+                    if (e.dehaze > 5f || b.highlights < -10f) score += 16f
+                }
+                "GOLDEN_HOUR" -> {
+                    if (g.contains("cinematic") || g.contains("warm") || g.contains("sunset") || n.contains("golden") || n.contains("warm") || n.contains("gold")) score += 45f
+                    if (b.temperature > 5600f) score += 14f
+                }
+                "NIGHT" -> {
+                    if (g.contains("night") || g.contains("cinematic") || g.contains("urban") || n.contains("night") || n.contains("800t") || n.contains("neon") || n.contains("moody")) score += 45f
+                    if (b.shadows > 10f || b.blacks > 5f) score += 12f
+                }
+                "NATURE" -> {
+                    if (g.contains("landscape") || g.contains("nature") || g.contains("travel") || n.contains("forest") || n.contains("velvia") || n.contains("natural")) score += 42f
+                }
+                "URBAN" -> {
+                    if (g.contains("urban") || g.contains("street") || g.contains("architecture") || g.contains("cinematic") || n.contains("street") || n.contains("gritty")) score += 42f
+                }
+                else -> {
+                    if (g.startsWith("style:") || g.startsWith("adaptive:") || g.contains("editorial") || g.contains("cinematic") || g == "creative") score += 22f
+                }
             }
+
+            // 3. B&W nuance scoring
+            if (isBw(p)) {
+                if (scene.contrastStd > 0.24f && (b.contrast > 15f || e.clarity > 10f)) score += 20f
+                if (scene.primaryCategory == "PORTRAIT" && b.contrast in 0f..25f) score += 18f
+            }
+
+            // Slight bonus for curated Adaptive & Pro presets
+            if (g.startsWith("adaptive:") || g.contains("pro") || g.contains("editorial")) score += 10f
+            return score
+        }
+
+        fun selectWithGroupDiversity(candidates: List<Preset>, limit: Int): List<Preset> {
+            val ranked = candidates.sortedByDescending { sceneMatchScore(it) }
+            val result = ArrayList<Preset>(limit)
+            val groupCounts = HashMap<String, Int>()
+            for (preset in ranked) {
+                val count = groupCounts[preset.group] ?: 0
+                if (count < 2) {
+                    result.add(preset)
+                    groupCounts[preset.group] = count + 1
+                    if (result.size >= limit) break
+                }
+            }
+            if (result.size < limit) {
+                for (preset in ranked) {
+                    if (preset !in result) {
+                        result.add(preset)
+                        if (result.size >= limit) break
+                    }
+                }
+            }
+            return result
+        }
+
+        val activeOnly = allPresets.filter { intensityScore(it) >= 10f || it.recipe.blur.amount > 10f || isBw(it) }
+        return when (filter) {
+            "B&W" -> selectWithGroupDiversity(activeOnly.filter { isBw(it) }, 18)
+            "Subtle" -> selectWithGroupDiversity(activeOnly.filter { !isBw(it) && intensityScore(it) in 10f..68f }, 18)
+            "Strong" -> selectWithGroupDiversity(activeOnly.filter { !isBw(it) && intensityScore(it) > 68f }, 18)
+            else -> selectWithGroupDiversity(activeOnly, 21)
         }
     }
 }

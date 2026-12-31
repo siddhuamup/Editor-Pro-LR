@@ -107,7 +107,7 @@ class Stage5DeltaMask(private val context: Context) {
         GLES30.glUniform1i(locMaskTexture, 2)
 
         GLES30.glUniform1i(locHasActiveMask, 1)
-        GLES30.glUniform1f(locMaskIntensity, maskIntensity.coerceIn(0.0f, 1.0f))
+        GLES30.glUniform1f(locMaskIntensity, maskIntensity.coerceIn(0.0f, 2.0f))
 
         // Draw Quad
         GLES30.glBindVertexArray(vaoId)

@@ -274,5 +274,9 @@ void main() {
         return;
     }
 
-    fragColor = vec4(finalDisplayColor, 1.0);
+    // Triangular PDF Interleaved Gradient Noise (IGN) dithering (+/-0.5 LSB) to eliminate 8-bit sky/skin banding
+    float ign1 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float ign2 = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vec2(17.0, 31.0), vec2(0.06711056, 0.00583715))));
+    float tpdfDither = (ign1 + ign2 - 1.0) / 255.0;
+    fragColor = vec4(clamp(finalDisplayColor + vec3(tpdfDither), 0.0, 1.0), 1.0);
 }

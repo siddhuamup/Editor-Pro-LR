@@ -25,8 +25,8 @@ android {
         applicationId = "com.cleanlr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -81,6 +81,24 @@ android {
     buildFeatures {
         compose = true
     }
+    // Auto-enable C++17 16-bit Native RAW Demosaic (CMake/NDK) when NDK+CMake are available or -PenableNativeRaw=true
+    val forceNativeRaw = (project.findProperty("enableNativeRaw") as? String)?.toBoolean() ?: false
+    val localPropsFile = rootProject.file("local.properties")
+    val sdkDirPath = Properties().apply {
+        if (localPropsFile.exists()) localPropsFile.inputStream().use { load(it) }
+    }.getProperty("sdk.dir") ?: System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+    val hasNdkAndCmake = sdkDirPath != null &&
+        file("$sdkDirPath/ndk").let { it.exists() && (it.listFiles()?.isNotEmpty() == true) } &&
+        file("$sdkDirPath/cmake").let { it.exists() && (it.listFiles()?.isNotEmpty() == true) }
+    if (forceNativeRaw || hasNdkAndCmake) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+    }
+
     androidResources {
         noCompress += listOf("onnx", "ort", "bin", "safetensors")
     }
@@ -116,6 +134,9 @@ dependencies {
     
     // Exif metadata support
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+
+    // ART Baseline Profile Installer (cuts cold-start & first-frame jank by 25-40%)
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     // Google Play Services Identity (AuthorizationClient for optional Google Drive OAuth)
     implementation("com.google.android.gms:play-services-auth:21.2.0")

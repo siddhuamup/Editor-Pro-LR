@@ -1,8 +1,8 @@
 {
-  "suiteVersion": "3.1.0-hybrid-fixed",
+  "suiteVersion": "3.2.0-offline-first",
   "bundledInApk": true,
   "storageDir": "filesDir/ai_models",
-  "totalModels": 12,
+  "totalModels": 13,
   "models": [
     {
       "id": "mobilesam_int8",
@@ -111,6 +111,31 @@
               "1024",
               "1024"
             ],
+            "type": "tensor(float)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "segformer_b0_ade20k_int8",
+      "fileName": "segformer_b0_ade20k_int8.onnx",
+      "bundledInApk": true,
+      "quantization": "INT8",
+      "sizeBytes": 4418863,
+      "sha256": "9a98d6daf3d926869ab8cc4c2ed7374a2bc23b889bb7ca3b0915d15e3c4756bb",
+      "sourceRepo": "Xenova/segformer-b0-finetuned-ade-512-512 (onnx/model_quantized.onnx)",
+      "io": {
+        "inputs": [
+          {
+            "name": "pixel_values",
+            "shape": ["batch_size", "3", "512", "512"],
+            "type": "tensor(float)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "logits",
+            "shape": ["batch_size", "150", "128", "128"],
             "type": "tensor(float)"
           }
         ]

@@ -186,7 +186,7 @@ object ModelRegistry {
     const val URL_LDC_EDGE = "$DEFAULT_MODEL_BASE_URL/ldc_biped_fp32.onnx"
     const val SIDELOAD_DEVICE_DIR = "/sdcard/Download/cleanlr_ai_models"
     const val SIDELOAD_ADB_COMMAND = "adb push hosted_ai_models/. /sdcard/Download/cleanlr_ai_models/"
-    const val MISSING_SEGFORMER_NOTE = "segformer_b0_ade20k_int8.onnx is not present in hosted_ai_models/; upload it with your hosted release URLs or import a .onnx via Model Manager."
+    const val MISSING_SEGFORMER_NOTE = "segformer_b0_ade20k_int8.onnx is bundled in APK assets/models/ (4.2 MB INT8)."
 
     fun isPlaceholderUrl(url: String): Boolean {
         val trimmed = url.trim()
@@ -256,10 +256,10 @@ object ModelRegistry {
             approxSizeMb = 4,
             fileName = "segformer_b0_ade20k_int8.onnx",
             downloadUrl = URL_SEGFORMER_SKY,
-            expectedSha256 = null,
+            expectedSha256 = "9a98d6daf3d926869ab8cc4c2ed7374a2bc23b889bb7ca3b0915d15e3c4756bb",
             runsOnMobile = true,
-            bundledInApk = false,
-            description = "ADE20K sky semantic logit extractor refined through GPU GLSL Fast Guided Filter."
+            bundledInApk = true,
+            description = "Fixed built-in INT8 ADE20K sky semantic logit extractor (4.2 MB) refined through GPU GLSL Fast Guided Filter."
         ),
         ModelSpec(
             id = ID_DEPTH_ANYTHING_V2,
@@ -456,6 +456,7 @@ object ModelRegistry {
         ID_BIREFNET_LITE,
         ID_MOBILESAM,
         ID_MOBILESAM_DECODER,
+        ID_SEGFORMER_SKY,
         ID_DEPTH_ANYTHING_V2,
         ID_LAMA,
         ID_TEED_EDGE,

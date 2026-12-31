@@ -10,11 +10,14 @@ import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import com.cleanlr.model.EditRecipe
+import kotlin.math.cos
 import kotlin.math.pow
 
 /**
- * Clean-Room Media3 GlEffect applying non-destructive [EditRecipe] color & tone grading
- * in real time during ExoPlayer playback and during hardware Transformer video export.
+ * Clean-Room Media3 GlEffect applying full-precision (highp) non-destructive [EditRecipe]
+ * color, tone, 8-channel HSL, Texture/Clarity/Dehaze, Sharpening, Parametric Curve,
+ * 4-way Color Grading, Vignette & Film Grain in real time during ExoPlayer playback
+ * and hardware Transformer MP4 export.
  */
 @OptIn(UnstableApi::class)
 class VideoRecipeEffect(
@@ -56,6 +59,10 @@ private class VideoRecipeShaderProgram(
         val recipe = recipeProvider()
         val b = recipe.basic
         val fx = recipe.effects
+        val det = recipe.detail
+        val hsl = recipe.hsl
+        val cg = recipe.colorGrading
+        val curves = recipe.curves
 
         val exposureMul = 2.0f.pow(b.exposure.coerceIn(-4f, 4f))
         val contrastScale = 1.0f + (b.contrast / 100f) * 0.65f
@@ -63,17 +70,46 @@ private class VideoRecipeShaderProgram(
         val tintShift = (b.tint / 150f).coerceIn(-1f, 1f) * 0.18f
         val satScale = (1.0f + b.saturation / 100f).coerceIn(0f, 2f)
         val vibAmt = (b.vibrance / 100f).coerceIn(-1f, 1f) * 0.7f
-        val highlightsAdj = (b.highlights / 100f) * 0.35f
-        val shadowsAdj = (b.shadows / 100f) * 0.35f
-        val whitesAdj = (b.whites / 100f) * 0.25f
-        val blacksAdj = (b.blacks / 100f) * 0.25f
+        val highlightsAdj = (b.highlights / 100f) * 0.35f + (curves.parametricHighlights / 100f) * 0.18f
+        val shadowsAdj = (b.shadows / 100f) * 0.35f + (curves.parametricShadows / 100f) * 0.18f
+        val whitesAdj = (b.whites / 100f) * 0.25f + (curves.parametricLights / 100f) * 0.12f
+        val blacksAdj = (b.blacks / 100f) * 0.25f + (curves.parametricDarks / 100f) * 0.12f
         val vignetteAmt = (fx.vignetteAmount / 100f).coerceIn(-1f, 1f)
+        val dehazeAmt = (fx.dehaze / 100f).coerceIn(-1f, 1f) * 0.28f
+        val textureAmt = (fx.texture / 100f).coerceIn(-1f, 1f) * 0.45f
+        val clarityAmt = (fx.clarity / 100f).coerceIn(-1f, 1f) * 0.38f
+        val sharpenAmt = (det.sharpening / 150f).coerceIn(0f, 1f) * 0.85f
+        val grainAmt = (fx.grainAmount / 100f).coerceIn(0f, 1f) * 0.14f
         val isBw = if (recipe.isBlackAndWhite) 1.0f else 0.0f
-
         val profileBoost = (recipe.profileAmount / 100f).coerceIn(0f, 2f)
+        val timeSeed = ((presentationTimeUs / 33333L) % 1000L).toFloat() * 0.137f
+
+        val hslHue = floatArrayOf(
+            hsl.red.hue, hsl.orange.hue, hsl.yellow.hue, hsl.green.hue,
+            hsl.aqua.hue, hsl.blue.hue, hsl.purple.hue, hsl.magenta.hue
+        )
+        val hslSat = floatArrayOf(
+            hsl.red.saturation, hsl.orange.saturation, hsl.yellow.saturation, hsl.green.saturation,
+            hsl.aqua.saturation, hsl.blue.saturation, hsl.purple.saturation, hsl.magenta.saturation
+        )
+        val hslLum = floatArrayOf(
+            hsl.red.luminance, hsl.orange.luminance, hsl.yellow.luminance, hsl.green.luminance,
+            hsl.aqua.luminance, hsl.blue.luminance, hsl.purple.luminance, hsl.magenta.luminance
+        )
+        var hasHsl = 0.0f
+        for (i in 0 until 8) {
+            if (kotlin.math.abs(hslHue[i]) > 0.05f ||
+                kotlin.math.abs(hslSat[i]) > 0.05f ||
+                kotlin.math.abs(hslLum[i]) > 0.05f
+            ) {
+                hasHsl = 1.0f
+                break
+            }
+        }
 
         glProgram.use()
         glProgram.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
+        glProgram.setFloatsUniform("uTexelSize", floatArrayOf(1.0f / widthPx.toFloat(), 1.0f / heightPx.toFloat()))
         glProgram.setFloatUniform("uExposureMul", exposureMul)
         glProgram.setFloatUniform("uContrast", contrastScale)
         glProgram.setFloatUniform("uTempShift", tempShift)
@@ -87,41 +123,40 @@ private class VideoRecipeShaderProgram(
         glProgram.setFloatUniform("uVignette", vignetteAmt)
         glProgram.setFloatUniform("uIsBw", isBw)
         glProgram.setFloatUniform("uProfileAmt", profileBoost)
-
-        val shHue = Math.toRadians(recipe.colorGrading.shadows.hue.toDouble())
-        val shSat = (recipe.colorGrading.shadows.saturation / 100f).coerceIn(0f, 1f) * 0.25f
-        val midHue = Math.toRadians(recipe.colorGrading.midtones.hue.toDouble())
-        val midSat = (recipe.colorGrading.midtones.saturation / 100f).coerceIn(0f, 1f) * 0.18f
-        val hiHue = Math.toRadians(recipe.colorGrading.highlights.hue.toDouble())
-        val hiSat = (recipe.colorGrading.highlights.saturation / 100f).coerceIn(0f, 1f) * 0.25f
-        val dehazeAmt = (fx.dehaze / 100f).coerceIn(-1f, 1f) * 0.28f
-
-        // Exact 120-degree spaced RGB color wheel vectors (fixes prior cos/sin phase skew)
-        glProgram.setFloatsUniform(
-            "uShadowTint",
-            floatArrayOf(
-                (kotlin.math.cos(shHue) * shSat).toFloat(),
-                (kotlin.math.cos(shHue - 2.0943951) * shSat).toFloat(),
-                (kotlin.math.cos(shHue + 2.0943951) * shSat).toFloat()
-            )
-        )
-        glProgram.setFloatsUniform(
-            "uMidtoneTint",
-            floatArrayOf(
-                (kotlin.math.cos(midHue) * midSat).toFloat(),
-                (kotlin.math.cos(midHue - 2.0943951) * midSat).toFloat(),
-                (kotlin.math.cos(midHue + 2.0943951) * midSat).toFloat()
-            )
-        )
-        glProgram.setFloatsUniform(
-            "uHighlightTint",
-            floatArrayOf(
-                (kotlin.math.cos(hiHue) * hiSat).toFloat(),
-                (kotlin.math.cos(hiHue - 2.0943951) * hiSat).toFloat(),
-                (kotlin.math.cos(hiHue + 2.0943951) * hiSat).toFloat()
-            )
-        )
         glProgram.setFloatUniform("uDehaze", dehazeAmt)
+        glProgram.setFloatUniform("uTexture", textureAmt)
+        glProgram.setFloatUniform("uClarity", clarityAmt)
+        glProgram.setFloatUniform("uSharpen", sharpenAmt)
+        glProgram.setFloatUniform("uGrain", grainAmt)
+        glProgram.setFloatUniform("uTimeSeed", timeSeed)
+        glProgram.setFloatUniform("uHasHsl", hasHsl)
+        glProgram.setFloatsUniform("uHslHue", hslHue)
+        glProgram.setFloatsUniform("uHslSat", hslSat)
+        glProgram.setFloatsUniform("uHslLum", hslLum)
+
+        fun wheelToRgb(hueDeg: Float, satPct: Float, scale: Float): FloatArray {
+            val rad = Math.toRadians(hueDeg.toDouble())
+            val s = (satPct / 100f).coerceIn(0f, 1f) * scale
+            return floatArrayOf(
+                (cos(rad) * s).toFloat(),
+                (cos(rad - 2.0943951) * s).toFloat(),
+                (cos(rad + 2.0943951) * s).toFloat()
+            )
+        }
+
+        glProgram.setFloatsUniform("uShadowTint", wheelToRgb(cg.shadows.hue, cg.shadows.saturation, 0.25f))
+        glProgram.setFloatsUniform("uMidtoneTint", wheelToRgb(cg.midtones.hue, cg.midtones.saturation, 0.18f))
+        glProgram.setFloatsUniform("uHighlightTint", wheelToRgb(cg.highlights.hue, cg.highlights.saturation, 0.25f))
+        glProgram.setFloatsUniform("uGlobalTint", wheelToRgb(cg.global.hue, cg.global.saturation, 0.20f))
+        glProgram.setFloatsUniform(
+            "uGradeLuma",
+            floatArrayOf(
+                (cg.shadows.luminance / 100f) * 0.18f,
+                (cg.midtones.luminance / 100f) * 0.18f,
+                (cg.highlights.luminance / 100f) * 0.18f,
+                (cg.global.luminance / 100f) * 0.18f
+            )
+        )
 
         glProgram.bindAttributesAndUniforms()
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
@@ -145,8 +180,9 @@ private class VideoRecipeShaderProgram(
 
         private const val FRAGMENT_SHADER = """
             #version 100
-            precision mediump float;
+            precision highp float;
             uniform sampler2D uTexSampler;
+            uniform vec2 uTexelSize;
             uniform float uExposureMul;
             uniform float uContrast;
             uniform float uTempShift;
@@ -161,14 +197,81 @@ private class VideoRecipeShaderProgram(
             uniform float uIsBw;
             uniform float uProfileAmt;
             uniform float uDehaze;
+            uniform float uTexture;
+            uniform float uClarity;
+            uniform float uSharpen;
+            uniform float uGrain;
+            uniform float uTimeSeed;
+            uniform float uHasHsl;
+            uniform float uHslHue[8];
+            uniform float uHslSat[8];
+            uniform float uHslLum[8];
             uniform vec3 uShadowTint;
             uniform vec3 uMidtoneTint;
             uniform vec3 uHighlightTint;
+            uniform vec3 uGlobalTint;
+            uniform vec4 uGradeLuma;
             varying vec2 vTexSamplingCoord;
+
+            vec3 rgb2hsv(vec3 c) {
+                vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+                vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+                vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+                float d = q.x - min(q.w, q.y);
+                float e = 1.0e-6;
+                return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+            }
+
+            vec3 hsv2rgb(vec3 c) {
+                vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+                vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+                return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+            }
+
+            float hueWeight(float hDeg, float centerDeg, float widthDeg) {
+                float d = abs(hDeg - centerDeg);
+                d = min(d, 360.0 - d);
+                return clamp(1.0 - d / widthDeg, 0.0, 1.0);
+            }
+
+            float hash12(vec2 p) {
+                vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return fract((p3.x + p3.y) * p3.z);
+            }
 
             void main() {
                 vec4 src = texture2D(uTexSampler, vTexSamplingCoord);
-                vec3 rgb = src.rgb * uExposureMul;
+                vec3 rgb = src.rgb;
+
+                // Spatial Texture / Clarity / Sharpening pass (skipped when all 0)
+                if (abs(uTexture) > 0.002 || abs(uClarity) > 0.002 || uSharpen > 0.002) {
+                    vec3 cN = texture2D(uTexSampler, vTexSamplingCoord + vec2(0.0, uTexelSize.y)).rgb;
+                    vec3 cS = texture2D(uTexSampler, vTexSamplingCoord - vec2(0.0, uTexelSize.y)).rgb;
+                    vec3 cE = texture2D(uTexSampler, vTexSamplingCoord + vec2(uTexelSize.x, 0.0)).rgb;
+                    vec3 cW = texture2D(uTexSampler, vTexSamplingCoord - vec2(uTexelSize.x, 0.0)).rgb;
+                    vec3 blur1 = (cN + cS + cE + cW) * 0.25;
+                    vec3 highPass = rgb - blur1;
+
+                    if (uSharpen > 0.002) {
+                        rgb += highPass * uSharpen;
+                    }
+                    if (abs(uTexture) > 0.002) {
+                        rgb += highPass * uTexture;
+                    }
+                    if (abs(uClarity) > 0.002) {
+                        vec3 cNE = texture2D(uTexSampler, vTexSamplingCoord + uTexelSize * 2.5).rgb;
+                        vec3 cSW = texture2D(uTexSampler, vTexSamplingCoord - uTexelSize * 2.5).rgb;
+                        vec3 cNW = texture2D(uTexSampler, vTexSamplingCoord + vec2(-uTexelSize.x, uTexelSize.y) * 2.5).rgb;
+                        vec3 cSE = texture2D(uTexSampler, vTexSamplingCoord + vec2(uTexelSize.x, -uTexelSize.y) * 2.5).rgb;
+                        vec3 blurWide = (cNE + cSW + cNW + cSE) * 0.25;
+                        float lMid = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                        float midWeight = 4.0 * lMid * (1.0 - lMid);
+                        rgb += (rgb - blurWide) * uClarity * (0.35 + 0.65 * midWeight);
+                    }
+                }
+
+                rgb = max(rgb, vec3(0.0)) * uExposureMul;
 
                 // White balance Temp / Tint
                 rgb.r += uTempShift;
@@ -180,7 +283,7 @@ private class VideoRecipeShaderProgram(
                 rgb = max(rgb, vec3(0.0));
                 float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
 
-                // Whites / Blacks / Highlights / Shadows
+                // Whites / Blacks / Highlights / Shadows + Parametric Curve
                 float shadowMask = clamp(1.0 - smoothstep(0.0, 0.55, luma), 0.0, 1.0);
                 float highMask = smoothstep(0.45, 1.0, luma);
                 float midMask = clamp(1.0 - shadowMask - highMask, 0.0, 1.0);
@@ -197,9 +300,40 @@ private class VideoRecipeShaderProgram(
                 rgb = (rgb - 0.5) * uContrast + 0.5;
                 rgb = max(rgb, vec3(0.0));
 
-                // 3-Way Color Grading (Shadows / Midtones / Highlights)
-                rgb += shadowMask * uShadowTint + midMask * uMidtoneTint + highMask * uHighlightTint;
+                // 4-Way Color Grading (Shadows / Midtones / Highlights / Global + Luminance)
+                rgb += shadowMask * (uShadowTint + vec3(uGradeLuma.x))
+                     + midMask * (uMidtoneTint + vec3(uGradeLuma.y))
+                     + highMask * (uHighlightTint + vec3(uGradeLuma.z))
+                     + (uGlobalTint + vec3(uGradeLuma.w));
                 rgb = max(rgb, vec3(0.0));
+
+                // 8-Channel HSL Color Mixer
+                if (uHasHsl > 0.5) {
+                    vec3 clampedRgb = clamp(rgb, 0.0, 1.0);
+                    vec3 hsv = rgb2hsv(clampedRgb);
+                    float hDeg = hsv.x * 360.0;
+                    float w0 = hueWeight(hDeg, 0.0, 35.0);
+                    float w1 = hueWeight(hDeg, 30.0, 30.0);
+                    float w2 = hueWeight(hDeg, 60.0, 35.0);
+                    float w3 = hueWeight(hDeg, 120.0, 50.0);
+                    float w4 = hueWeight(hDeg, 180.0, 45.0);
+                    float w5 = hueWeight(hDeg, 240.0, 50.0);
+                    float w6 = hueWeight(hDeg, 285.0, 40.0);
+                    float w7 = hueWeight(hDeg, 325.0, 40.0);
+
+                    float dHue = (w0 * uHslHue[0] + w1 * uHslHue[1] + w2 * uHslHue[2] + w3 * uHslHue[3]
+                                + w4 * uHslHue[4] + w5 * uHslHue[5] + w6 * uHslHue[6] + w7 * uHslHue[7]) * (30.0 / 100.0) / 360.0;
+                    float dSat = (w0 * uHslSat[0] + w1 * uHslSat[1] + w2 * uHslSat[2] + w3 * uHslSat[3]
+                                + w4 * uHslSat[4] + w5 * uHslSat[5] + w6 * uHslSat[6] + w7 * uHslSat[7]) / 100.0;
+                    float dLum = (w0 * uHslLum[0] + w1 * uHslLum[1] + w2 * uHslLum[2] + w3 * uHslLum[3]
+                                + w4 * uHslLum[4] + w5 * uHslLum[5] + w6 * uHslLum[6] + w7 * uHslLum[7]) / 100.0;
+
+                    hsv.x = fract(hsv.x + dHue + 1.0);
+                    hsv.y = clamp(hsv.y * (1.0 + dSat), 0.0, 1.0);
+                    hsv.z = clamp(hsv.z * (1.0 + dLum * 0.5 * hsv.y), 0.0, 1.0);
+                    vec3 hslRgb = hsv2rgb(hsv);
+                    rgb = mix(rgb, hslRgb, smoothstep(0.02, 0.12, hsv.y));
+                }
 
                 // Shadow-guarded Vibrance & Saturation & B&W
                 float lum2 = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -232,6 +366,13 @@ private class VideoRecipeShaderProgram(
                     float dist = length(d) * 1.414;
                     float vig = smoothstep(0.42, 1.0, dist);
                     rgb *= clamp(1.0 + vig * uVignette, 0.0, 1.6);
+                }
+
+                // Organic Film Grain
+                if (uGrain > 0.002) {
+                    float g = hash12(vTexSamplingCoord * 512.0 + vec2(uTimeSeed, uTimeSeed * 1.7)) - 0.5;
+                    float midGrainMask = 0.45 + 0.55 * (1.0 - abs(lum2 * 2.0 - 1.0));
+                    rgb += vec3(g * uGrain * midGrainMask);
                 }
 
                 gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), src.a);

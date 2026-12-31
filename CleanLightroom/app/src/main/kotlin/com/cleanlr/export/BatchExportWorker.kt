@@ -71,7 +71,8 @@ class BatchExportWorker(
                     // Update notification
                     val notification = createForegroundInfo(progress.statusText, progress.overallProgressPercent)
                     runCatching { setForeground(notification) }
-                } catch (ignored: Exception) {
+                } catch (e: Exception) {
+                    android.util.Log.w("BatchExportWorker", "Foreground notification update skipped: ${e.message}")
                 }
 
                 // Update WorkManager progress data

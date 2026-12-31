@@ -429,20 +429,22 @@ fun VideoEditorScreen(
         }
 
         // Video Non-Destructive Develop Panel
+        var selectedHslChannel by remember { mutableStateOf("Red") }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(215.dp)
+                .height(225.dp)
                 .background(Color(0xFF1A1A1A))
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFF222222))
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                listOf("Light", "Color", "Effects", "Presets").forEach { tab ->
+                listOf("Light", "Color", "HSL", "Grading", "Effects", "Detail", "Presets").forEach { tab ->
                     val active = selectedTab == tab
                     Text(
                         text = tab,
@@ -453,7 +455,7 @@ fun VideoEditorScreen(
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (active) Color(0xFF2C2C2C) else Color.Transparent)
                             .clickable { selectedTab = tab }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -550,8 +552,167 @@ fun VideoEditorScreen(
                             defaultValue = 0f,
                             onValueChange = { recipe = recipe.copy(basic = recipe.basic.copy(saturation = it)) }
                         )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("B&W Look", color = Color.White, fontSize = 13.sp)
+                            Switch(
+                                checked = recipe.isBlackAndWhite,
+                                onCheckedChange = { recipe = recipe.copy(isBlackAndWhite = it) }
+                            )
+                        }
+                    }
+                    "HSL" -> {
+                        val channels = listOf("Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta")
+                        val chColor = mapOf(
+                            "Red" to Color(0xFFE53935), "Orange" to Color(0xFFFB8C00), "Yellow" to Color(0xFFFDD835),
+                            "Green" to Color(0xFF43A047), "Aqua" to Color(0xFF00ACC1), "Blue" to Color(0xFF1E88E5),
+                            "Purple" to Color(0xFF8E24AA), "Magenta" to Color(0xFFD81B60)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            channels.forEach { ch ->
+                                val sel = selectedHslChannel == ch
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (sel) 26.dp else 22.dp)
+                                        .clip(CircleShape)
+                                        .background(chColor[ch] ?: Color.Gray)
+                                        .clickable { selectedHslChannel = ch }
+                                )
+                            }
+                        }
+                        val cur = when (selectedHslChannel) {
+                            "Red" -> recipe.hsl.red
+                            "Orange" -> recipe.hsl.orange
+                            "Yellow" -> recipe.hsl.yellow
+                            "Green" -> recipe.hsl.green
+                            "Aqua" -> recipe.hsl.aqua
+                            "Blue" -> recipe.hsl.blue
+                            "Purple" -> recipe.hsl.purple
+                            else -> recipe.hsl.magenta
+                        }
+                        fun updateCh(fn: (com.cleanlr.model.HslChannel) -> com.cleanlr.model.HslChannel) {
+                            val h = recipe.hsl
+                            val next = when (selectedHslChannel) {
+                                "Red" -> h.copy(red = fn(h.red))
+                                "Orange" -> h.copy(orange = fn(h.orange))
+                                "Yellow" -> h.copy(yellow = fn(h.yellow))
+                                "Green" -> h.copy(green = fn(h.green))
+                                "Aqua" -> h.copy(aqua = fn(h.aqua))
+                                "Blue" -> h.copy(blue = fn(h.blue))
+                                "Purple" -> h.copy(purple = fn(h.purple))
+                                else -> h.copy(magenta = fn(h.magenta))
+                            }
+                            recipe = recipe.copy(hsl = next)
+                        }
+                        RampedSlider(
+                            label = "$selectedHslChannel Hue",
+                            value = cur.hue,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            onValueChange = { v -> updateCh { it.copy(hue = v) } }
+                        )
+                        RampedSlider(
+                            label = "$selectedHslChannel Sat",
+                            value = cur.saturation,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            onValueChange = { v -> updateCh { it.copy(saturation = v) } }
+                        )
+                        RampedSlider(
+                            label = "$selectedHslChannel Lum",
+                            value = cur.luminance,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            onValueChange = { v -> updateCh { it.copy(luminance = v) } }
+                        )
+                    }
+                    "Grading" -> {
+                        RampedSlider(
+                            label = "Shadows Hue",
+                            value = recipe.colorGrading.shadows.hue,
+                            minVal = 0f,
+                            maxVal = 360f,
+                            defaultValue = 0f,
+                            isBipolar = false,
+                            onValueChange = { v -> recipe = recipe.copy(colorGrading = recipe.colorGrading.copy(shadows = recipe.colorGrading.shadows.copy(hue = v))) }
+                        )
+                        RampedSlider(
+                            label = "Shadows Sat",
+                            value = recipe.colorGrading.shadows.saturation,
+                            minVal = 0f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            isBipolar = false,
+                            onValueChange = { v -> recipe = recipe.copy(colorGrading = recipe.colorGrading.copy(shadows = recipe.colorGrading.shadows.copy(saturation = v))) }
+                        )
+                        RampedSlider(
+                            label = "Highlights Hue",
+                            value = recipe.colorGrading.highlights.hue,
+                            minVal = 0f,
+                            maxVal = 360f,
+                            defaultValue = 0f,
+                            isBipolar = false,
+                            onValueChange = { v -> recipe = recipe.copy(colorGrading = recipe.colorGrading.copy(highlights = recipe.colorGrading.highlights.copy(hue = v))) }
+                        )
+                        RampedSlider(
+                            label = "Highlights Sat",
+                            value = recipe.colorGrading.highlights.saturation,
+                            minVal = 0f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            isBipolar = false,
+                            onValueChange = { v -> recipe = recipe.copy(colorGrading = recipe.colorGrading.copy(highlights = recipe.colorGrading.highlights.copy(saturation = v))) }
+                        )
+                        RampedSlider(
+                            label = "Global Hue",
+                            value = recipe.colorGrading.global.hue,
+                            minVal = 0f,
+                            maxVal = 360f,
+                            defaultValue = 0f,
+                            isBipolar = false,
+                            onValueChange = { v -> recipe = recipe.copy(colorGrading = recipe.colorGrading.copy(global = recipe.colorGrading.global.copy(hue = v))) }
+                        )
+                        RampedSlider(
+                            label = "Global Sat",
+                            value = recipe.colorGrading.global.saturation,
+                            minVal = 0f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            isBipolar = false,
+                            onValueChange = { v -> recipe = recipe.copy(colorGrading = recipe.colorGrading.copy(global = recipe.colorGrading.global.copy(saturation = v))) }
+                        )
                     }
                     "Effects" -> {
+                        RampedSlider(
+                            label = "Texture",
+                            value = recipe.effects.texture,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            onValueChange = { recipe = recipe.copy(effects = recipe.effects.copy(texture = it)) }
+                        )
+                        RampedSlider(
+                            label = "Clarity",
+                            value = recipe.effects.clarity,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            onValueChange = { recipe = recipe.copy(effects = recipe.effects.copy(clarity = it)) }
+                        )
                         RampedSlider(
                             label = "Dehaze",
                             value = recipe.effects.dehaze,
@@ -568,19 +729,42 @@ fun VideoEditorScreen(
                             defaultValue = 0f,
                             onValueChange = { recipe = recipe.copy(effects = recipe.effects.copy(vignetteAmount = it)) }
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("B&W Look", color = Color.White, fontSize = 13.sp)
-                            Switch(
-                                checked = recipe.isBlackAndWhite,
-                                onCheckedChange = { recipe = recipe.copy(isBlackAndWhite = it) }
-                            )
-                        }
+                        RampedSlider(
+                            label = "Grain",
+                            value = recipe.effects.grainAmount,
+                            minVal = 0f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            isBipolar = false,
+                            onValueChange = { recipe = recipe.copy(effects = recipe.effects.copy(grainAmount = it)) }
+                        )
+                    }
+                    "Detail" -> {
+                        RampedSlider(
+                            label = "Sharpening",
+                            value = recipe.detail.sharpening,
+                            minVal = 0f,
+                            maxVal = 150f,
+                            defaultValue = 0f,
+                            isBipolar = false,
+                            onValueChange = { recipe = recipe.copy(detail = recipe.detail.copy(sharpening = it)) }
+                        )
+                        RampedSlider(
+                            label = "Curve Highlights",
+                            value = recipe.curves.parametricHighlights,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            onValueChange = { recipe = recipe.copy(curves = recipe.curves.copy(parametricHighlights = it)) }
+                        )
+                        RampedSlider(
+                            label = "Curve Shadows",
+                            value = recipe.curves.parametricShadows,
+                            minVal = -100f,
+                            maxVal = 100f,
+                            defaultValue = 0f,
+                            onValueChange = { recipe = recipe.copy(curves = recipe.curves.copy(parametricShadows = it)) }
+                        )
                     }
                     "Presets" -> {
                         Row(
@@ -589,7 +773,7 @@ fun VideoEditorScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            PresetManager.STARTER_PACK.take(12).forEach { preset ->
+                            PresetManager.STARTER_PACK.take(16).forEach { preset ->
                                 Surface(
                                     color = Color(0xFF2C2C2C),
                                     shape = RoundedCornerShape(10.dp),

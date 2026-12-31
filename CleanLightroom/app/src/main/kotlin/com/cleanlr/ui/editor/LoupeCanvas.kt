@@ -482,18 +482,24 @@ fun LoupeCanvas(
 
     // Tip 104: GLSurfaceView Lifecycle Safety (pause on background, resume on foreground)
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, glView) {
+    // Snapshot glView into a local val so onDispose for the initial (lifecycleOwner, null) registration
+    // cannot read the newly assigned glView state and prematurely call releaseGL() on first mount.
+    val currentGlView = glView
+    DisposableEffect(lifecycleOwner, currentGlView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> glView?.onPause()
-                Lifecycle.Event.ON_RESUME -> glView?.onResume()
+                Lifecycle.Event.ON_PAUSE -> currentGlView?.onPause()
+                Lifecycle.Event.ON_RESUME -> {
+                    currentGlView?.onResume()
+                    currentGlView?.requestRender()
+                }
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            glView?.releaseGL()
+            currentGlView?.releaseGL()
         }
     }
 

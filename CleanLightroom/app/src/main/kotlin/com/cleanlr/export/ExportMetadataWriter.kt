@@ -118,7 +118,8 @@ object ExportMetadataWriter {
             if (xmpPacket.isNotBlank()) {
                 try {
                     target.setAttribute(ExifInterface.TAG_XMP, xmpPacket)
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    android.util.Log.w("ExportMetadataWriter", "XMP metadata-only write failed: ${e.message}")
                 }
             }
         }
@@ -266,7 +267,8 @@ object ExportMetadataWriter {
             val xmpPacket = buildXmpPacket(recipe)
             try {
                 target.setAttribute(ExifInterface.TAG_XMP, xmpPacket)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.w("ExportMetadataWriter", "Default XMP recipe write failed: ${e.message}")
             }
             return
         }
@@ -287,7 +289,8 @@ object ExportMetadataWriter {
         val xmpPacket = buildXmpPacket(recipe, config, signedC2pa)
         try {
             target.setAttribute(ExifInterface.TAG_XMP, xmpPacket.ifBlank { null })
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("ExportMetadataWriter", "Configured XMP recipe write failed: ${e.message}")
         }
         if (config.includeContentCredentials && target.getAttribute(ExifInterface.TAG_COPYRIGHT).isNullOrBlank()) {
             target.setAttribute(

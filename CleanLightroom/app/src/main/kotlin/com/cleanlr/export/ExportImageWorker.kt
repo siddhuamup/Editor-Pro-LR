@@ -87,7 +87,9 @@ class ExportImageWorker(
                         progressPercent = 30
                     )
                 )
-            } catch (ignored: Exception) {}
+            } catch (e: Exception) {
+                Log.w(TAG, "Foreground progress(30%) update skipped: ${e.message}")
+            }
             setProgress(workDataOf("progress" to 30))
 
             // Run Headless GL rendering
@@ -108,7 +110,9 @@ class ExportImageWorker(
                         progressPercent = 80
                     )
                 )
-            } catch (ignored: Exception) {}
+            } catch (e: Exception) {
+                Log.w(TAG, "Foreground progress(80%) update skipped: ${e.message}")
+            }
             setProgress(workDataOf("progress" to 80))
 
             // Save to MediaStore via MediaStoreWriter

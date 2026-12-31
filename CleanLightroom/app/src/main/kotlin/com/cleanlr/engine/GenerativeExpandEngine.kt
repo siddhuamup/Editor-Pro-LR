@@ -67,11 +67,38 @@ object GenerativeExpandEngine {
     }
 
     /**
-     * Default local stub provider until the AI outpainting backend is attached.
-     * Prepares the padded source canvas cleanly and returns a structured result.
+     * Built-in 100% Offline-First Generative Expand provider powered by the bundled
+     * LaMa FP16 ONNX model (`lama_fp16.onnx`) with mirror-context initialization,
+     * tiled 512×512 outpainting, cosine multi-band seam blending, and matched sensor grain.
+     */
+    class OfflineLamaExpandProvider(
+        private val context: android.content.Context
+    ) : GenerativeExpandProvider {
+        override val providerName: String = "Offline LaMa FP16 Outpaint (Built-in)"
+        override val isConfigured: Boolean = true
+
+        override suspend fun generateExpansion(
+            sourceBitmap: Bitmap,
+            outpaintMask: Bitmap,
+            region: ExpandRegion,
+            prompt: String?
+        ): Result<Bitmap> = runCatching {
+            val modelManager = com.cleanlr.ai.ModelManager(context.applicationContext)
+            val output = com.cleanlr.ai.AiVisionPipeline.runOfflineMobileExpand(
+                originalBitmap = sourceBitmap,
+                region = region,
+                modelManager = modelManager,
+                expandMode = ExpandAiMode.FAST_LAMA
+            )
+            output.bitmap
+        }
+    }
+
+    /**
+     * Fallback stub provider for JVM unit tests where no Android Context is available.
      */
     class UnconfiguredExpandProvider : GenerativeExpandProvider {
-        override val providerName: String = "Generative Expand (Pending AI Model Setup)"
+        override val providerName: String = "Generative Expand (Offline LaMa Ready on Device)"
         override val isConfigured: Boolean = false
 
         override suspend fun generateExpansion(
@@ -81,13 +108,19 @@ object GenerativeExpandEngine {
             prompt: String?
         ): Result<Bitmap> {
             return Result.failure(
-                IllegalStateException("Generative Expand backend is prepared and awaiting AI model configuration.")
+                IllegalStateException("Initialize OfflineLamaExpandProvider with Android Context for on-device outpainting.")
             )
         }
     }
 
     @Volatile
     var activeProvider: GenerativeExpandProvider = UnconfiguredExpandProvider()
+
+    fun initOfflineDefault(context: android.content.Context) {
+        if (activeProvider is UnconfiguredExpandProvider) {
+            activeProvider = OfflineLamaExpandProvider(context.applicationContext)
+        }
+    }
 
     /**
      * Computes exact pixel padding and output dimensions from normalized CropAdjustments

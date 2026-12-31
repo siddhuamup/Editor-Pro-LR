@@ -398,12 +398,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         if (savedClipboard != null) {
             _clipboardRecipe.value = savedClipboard
         }
-        // Register FLUX.1 Fill provider if already configured in SharedPreferences
+        // Register FLUX.1 Fill provider if configured, else default to 100% offline LaMa FP16 outpainting
         val savedCfg = _genAiConfig.value
-        if (savedCfg.isReady) {
-            com.cleanlr.engine.GenerativeExpandEngine.activeProvider =
-                com.cleanlr.engine.FluxFillExpandProvider(savedCfg)
-        }
+        com.cleanlr.engine.GenerativeExpandEngine.activeProvider =
+            if (savedCfg.isReady) com.cleanlr.engine.FluxFillExpandProvider(savedCfg)
+            else com.cleanlr.engine.GenerativeExpandEngine.OfflineLamaExpandProvider(getApplication<Application>())
         restorePersistedAssetMeta("current_photo")
     }
 
@@ -533,7 +532,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                 val mimeType = context.contentResolver.getType(uri).orEmpty().lowercase()
                 val pathLower = uri.toString().lowercase()
                 val isRawLike = mimeType.contains("dng") || mimeType.contains("raw") ||
-                    listOf(".dng", ".arw", ".cr2", ".cr3", ".nef", ".raf", ".orf", ".rw2", ".raw").any { pathLower.endsWith(it) }
+                    mimeType.contains("heic") || mimeType.contains("heif") ||
+                    listOf(".dng", ".arw", ".cr2", ".cr3", ".nef", ".raf", ".orf", ".rw2", ".raw", ".heic", ".heif").any { pathLower.endsWith(it) }
 
                 // Tip 84: Smart Preview Downsampling (inJustDecodeBounds)
                 val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -1089,7 +1089,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("EditorViewModel", "Failed to resolve display name for $uri: ${e.message}")
+        }
         return uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "Imported"
     }
 
@@ -2252,7 +2254,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         com.cleanlr.engine.GenerativeAiConfigStore.save(getApplication<Application>(), config)
         com.cleanlr.engine.GenerativeExpandEngine.activeProvider =
             if (config.isReady) com.cleanlr.engine.FluxFillExpandProvider(config)
-            else com.cleanlr.engine.GenerativeExpandEngine.UnconfiguredExpandProvider()
+            else com.cleanlr.engine.GenerativeExpandEngine.OfflineLamaExpandProvider(getApplication<Application>())
         _showGenAiSettingsDialog.value = false
         _exportStatus.value = "Saved AI Engine: ${config.backend.displayName}"
     }
@@ -3735,7 +3737,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
                     showTransientToast("Edit Replay MP4 saved!")
                     try {
                         com.cleanlr.export.MediaStoreWriter.launchShare(context, uri, "video/mp4")
-                    } catch (_: Exception) {}
+                    } catch (e: Exception) {
+                        android.util.Log.w("EditorViewModel", "Edit Replay share launch failed: ${e.message}")
+                    }
                 } else {
                     showTransientToast("Edit Replay generation failed")
                 }

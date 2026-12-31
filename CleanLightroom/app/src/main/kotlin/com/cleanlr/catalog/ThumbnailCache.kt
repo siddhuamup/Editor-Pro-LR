@@ -64,7 +64,9 @@ class ThumbnailCache(
             FileOutputStream(diskFile).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("ThumbnailCache", "Failed to write disk thumbnail for $id: ${e.message}")
+        }
     }
 
     /**

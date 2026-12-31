@@ -65,16 +65,8 @@ object AiVisionPipeline {
         }
     }
 
-    fun computeLetterbox(srcW: Int, srcH: Int, dstW: Int, dstH: Int): LetterboxTransform {
-        val sw = srcW.coerceAtLeast(1)
-        val sh = srcH.coerceAtLeast(1)
-        val scale = min(dstW.toFloat() / sw, dstH.toFloat() / sh)
-        val scaledW = (sw * scale).roundToInt().coerceIn(1, dstW)
-        val scaledH = (sh * scale).roundToInt().coerceIn(1, dstH)
-        val padLeft = (dstW - scaledW) / 2
-        val padTop = (dstH - scaledH) / 2
-        return LetterboxTransform(sw, sh, dstW, dstH, padLeft, padTop, scaledW, scaledH)
-    }
+    fun computeLetterbox(srcW: Int, srcH: Int, dstW: Int, dstH: Int): LetterboxTransform =
+        AiOpticalMath.computeLetterbox(srcW, srcH, dstW, dstH)
 
     /**
      * Aspect-preserving letterbox resize + ImageNet RGB NCHW normalization (`(c - mean) / std`)
@@ -120,43 +112,7 @@ object AiVisionPipeline {
         lb: LetterboxTransform,
         targetW: Int,
         targetH: Int
-    ): FloatArray {
-        val dst = FloatArray(targetW * targetH)
-        if (tensor2d.size < modelOutW * modelOutH || modelOutW <= 0 || modelOutH <= 0 || targetW <= 0 || targetH <= 0) {
-            return dst
-        }
-        val sX = modelOutW.toFloat() / lb.dstWidth.coerceAtLeast(1)
-        val sY = modelOutH.toFloat() / lb.dstHeight.coerceAtLeast(1)
-        val minX = (lb.padLeft * sX).coerceIn(0f, (modelOutW - 1).toFloat())
-        val minY = (lb.padTop * sY).coerceIn(0f, (modelOutH - 1).toFloat())
-        val maxX = ((lb.padLeft + lb.scaledWidth) * sX - 1f).coerceIn(minX, (modelOutW - 1).toFloat())
-        val maxY = ((lb.padTop + lb.scaledHeight) * sY - 1f).coerceIn(minY, (modelOutH - 1).toFloat())
-        val minXInt = minX.toInt()
-        val maxXInt = kotlin.math.ceil(maxX.toDouble()).toInt().coerceIn(minXInt, modelOutW - 1)
-        val minYInt = minY.toInt()
-        val maxYInt = kotlin.math.ceil(maxY.toDouble()).toInt().coerceIn(minYInt, modelOutH - 1)
-        val roiW = (maxX - minX).coerceAtLeast(0f)
-        val roiH = (maxY - minY).coerceAtLeast(0f)
-
-        for (y in 0 until targetH) {
-            val v = if (targetH > 1) y.toFloat() / (targetH - 1) else 0f
-            val fy = (minY + v * roiH).coerceIn(minY, maxY)
-            val y0 = fy.toInt().coerceIn(minYInt, maxYInt)
-            val y1 = (y0 + 1).coerceIn(minYInt, maxYInt)
-            val wy = (fy - y0).coerceIn(0f, 1f)
-            for (x in 0 until targetW) {
-                val u = if (targetW > 1) x.toFloat() / (targetW - 1) else 0f
-                val fx = (minX + u * roiW).coerceIn(minX, maxX)
-                val x0 = fx.toInt().coerceIn(minXInt, maxXInt)
-                val x1 = (x0 + 1).coerceIn(minXInt, maxXInt)
-                val wx = (fx - x0).coerceIn(0f, 1f)
-                val top = tensor2d[y0 * modelOutW + x0] * (1f - wx) + tensor2d[y0 * modelOutW + x1] * wx
-                val bot = tensor2d[y1 * modelOutW + x0] * (1f - wx) + tensor2d[y1 * modelOutW + x1] * wx
-                dst[y * targetW + x] = top * (1f - wy) + bot * wy
-            }
-        }
-        return dst
-    }
+    ): FloatArray = AiOpticalMath.unpadAndBilinearUpscale(tensor2d, modelOutW, modelOutH, lb, targetW, targetH)
 
     /**
      * Extracts class `2` (`sky`) softmax probability from SegFormer-B0 ADE20K `[1, C, H, W]` logits
@@ -166,41 +122,7 @@ object AiVisionPipeline {
         tensor: FloatArray,
         shape: LongArray,
         skyClassIndex: Int = 2
-    ): Triple<FloatArray, Int, Int>? {
-        val (channels, h, w) = when (shape.size) {
-            4 -> Triple(shape[1].toInt().coerceAtLeast(1), shape[2].toInt(), shape[3].toInt())
-            3 -> Triple(1, shape[1].toInt(), shape[2].toInt())
-            2 -> Triple(1, shape[0].toInt(), shape[1].toInt())
-            else -> return null
-        }
-        val plane = h * w
-        if (plane <= 0 || tensor.size < channels * plane) return null
-        val skyIdx = skyClassIndex.coerceIn(0, channels - 1)
-        val prob = FloatArray(plane)
-        if (channels == 1) {
-            for (i in 0 until plane) {
-                val v = tensor[i]
-                prob[i] = if (v in 0f..1f) v else sigmoid(v)
-            }
-            return Triple(prob, w, h)
-        }
-        for (i in 0 until plane) {
-            var maxLogit = -Float.MAX_VALUE
-            for (c in 0 until channels) {
-                val v = tensor[c * plane + i]
-                if (v > maxLogit) maxLogit = v
-            }
-            var sumExp = 0f
-            var skyExp = 0f
-            for (c in 0 until channels) {
-                val e = exp((tensor[c * plane + i] - maxLogit).coerceIn(-30f, 30f))
-                sumExp += e
-                if (c == skyIdx) skyExp = e
-            }
-            prob[i] = (skyExp / sumExp.coerceAtLeast(1e-7f)).coerceIn(0f, 1f)
-        }
-        return Triple(prob, w, h)
-    }
+    ): Triple<FloatArray, Int, Int>? = AiOpticalMath.extractSegFormerSkyProbability(tensor, shape, skyClassIndex)
 
     /**
      * Hairline-preserving Fast Guided Filter edge refinement for any continuous subject alpha matte.
@@ -242,6 +164,42 @@ object AiVisionPipeline {
             val g = guided[i]
             val edgeBand = (4f * a * (1f - a)).coerceIn(0f, 1f)
             (a * (1f - edgeBand * 0.65f) + g * (edgeBand * 0.65f)).coerceIn(0f, 1f)
+        }
+    }
+
+    /**
+     * Luminance-guided edge snapping for Depth Anything V2 maps so foreground/background
+     * depth boundaries align crisply with real hair, shoulders, and architectural edges.
+     */
+    fun refineDepthWithGuidedFilter(
+        bitmap: Bitmap,
+        rawDepth: FloatArray,
+        targetW: Int,
+        targetH: Int
+    ): FloatArray {
+        if (rawDepth.size != targetW * targetH) return rawDepth
+        val guideBmp = if (bitmap.width == targetW && bitmap.height == targetH) {
+            bitmap
+        } else {
+            Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+        }
+        val guidePx = IntArray(targetW * targetH)
+        guideBmp.getPixels(guidePx, 0, targetW, 0, 0, targetW, targetH)
+        if (guideBmp !== bitmap && !guideBmp.isRecycled) guideBmp.recycle()
+        val guideLuma = FloatArray(targetW * targetH) { i ->
+            val p = guidePx[i]
+            (0.2126f * ((p shr 16) and 0xFF) + 0.7152f * ((p shr 8) and 0xFF) + 0.0722f * (p and 0xFF)) / 255f
+        }
+        val guided = com.cleanlr.mask.LiteRTSegmentationHelper.fastGuidedFilter(
+            guideLuma = guideLuma,
+            srcMask = rawDepth,
+            width = targetW,
+            height = targetH,
+            radius = 5,
+            eps = 0.004f
+        )
+        return FloatArray(targetW * targetH) { i ->
+            (0.25f * rawDepth[i] + 0.75f * guided[i]).coerceIn(0.02f, 1f)
         }
     }
 
@@ -371,7 +329,8 @@ object AiVisionPipeline {
                 val outW = outTensor?.shape?.lastOrNull()?.toInt() ?: dw
                 if (data != null && data.size >= outW * outH) {
                     val normD = normalizeDepthArray(data, outW * outH)
-                    return@runSequential unpadAndBilinearUpscale(normD, outW, outH, lb, targetWidth, targetHeight)
+                    val upscaled = unpadAndBilinearUpscale(normD, outW, outH, lb, targetWidth, targetHeight)
+                    return@runSequential refineDepthWithGuidedFilter(bitmap, upscaled, targetWidth, targetHeight)
                 }
             }
             null
@@ -1637,7 +1596,7 @@ object AiVisionPipeline {
                 val nativeAlpha = runBiRefNetInference(session, sourceForBiRefNet, w, h)
                 if (nativeAlpha != null) {
                     usedNative.add(ModelRegistry.ID_BIREFNET_LITE)
-                    nativeAlpha
+                    refineHairlineAlpha(workBmp, nativeAlpha, w, h)
                 } else {
                     computeContinuousAlphaMatteFallback(workPixels, w, h)
                 }
@@ -1686,7 +1645,8 @@ object AiVisionPipeline {
                 if (data != null && data.size >= outW * outH) {
                     usedNative.add(ModelRegistry.ID_DEPTH_ANYTHING_V2)
                     val normD = normalizeDepthArray(data, outW * outH)
-                    return@runSequential unpadAndBilinearUpscale(normD, outW, outH, lb, w, h)
+                    val upscaled = unpadAndBilinearUpscale(normD, outW, outH, lb, w, h)
+                    return@runSequential refineDepthWithGuidedFilter(workBmp, upscaled, w, h)
                 }
             }
             computeGroundPlaneAwareDepthFallback(workPixels, alphaFloat, w, h)
@@ -1699,15 +1659,29 @@ object AiVisionPipeline {
         if (depthFloatCache.size > 4) depthFloatCache.clear()
         depthFloatCache[sig] = w to depthFloat
 
-        // ─── STEP 3: LaMa FP16 Clean-Plate Background Reconstruction (Subtract A > 0.05) ───
+        // ─── STEP 3: LaMa FP16 Clean-Plate Background Reconstruction (2px Dilated Mask) ───
         onProgress?.invoke("Stage 3/4: LaMa FP16 Clean-Plate Reconstruction...")
         val subjectMaskBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val subjMaskPixels = IntArray(w * h) { i ->
-            if (alphaFloat[i] > 0.05f) Color.WHITE else Color.BLACK
+        val subjMaskPixels = IntArray(w * h) { Color.BLACK }
+        val dilateR = 2
+        for (y in 0 until h) {
+            val rowOff = y * w
+            for (x in 0 until w) {
+                if (alphaFloat[rowOff + x] > 0.06f) {
+                    val y0 = (y - dilateR).coerceAtLeast(0)
+                    val y1 = (y + dilateR).coerceAtMost(h - 1)
+                    val x0 = (x - dilateR).coerceAtLeast(0)
+                    val x1 = (x + dilateR).coerceAtMost(w - 1)
+                    for (yy in y0..y1) {
+                        val rOff = yy * w
+                        for (xx in x0..x1) subjMaskPixels[rOff + xx] = Color.WHITE
+                    }
+                }
+            }
         }
         subjectMaskBmp.setPixels(subjMaskPixels, 0, w, 0, 0, w, h)
 
-        val cleanPlateBmp: Bitmap = SequentialOnnxRunner.runSequential(
+        val rawCleanPlateBmp: Bitmap = SequentialOnnxRunner.runSequential(
             modelId = ModelRegistry.ID_LAMA,
             source = modelManager.resolveModelSource(ModelRegistry.ID_LAMA),
             context = modelManager.context,
@@ -1728,6 +1702,17 @@ object AiVisionPipeline {
                 iterations = 140
             )
         }
+        // Preserve 100% original unblurred background high-frequency pixels outside the dilated subject mask
+        // so LaMa 512px upsampling never softens crisp background detail outside the subject silhouette.
+        val cleanPlateBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { composite ->
+            val lamaPx = IntArray(w * h)
+            rawCleanPlateBmp.getPixels(lamaPx, 0, w, 0, 0, w, h)
+            val outPx = IntArray(w * h) { i ->
+                if (Color.red(subjMaskPixels[i]) > 127) lamaPx[i] else workPixels[i]
+            }
+            composite.setPixels(outPx, 0, w, 0, 0, w, h)
+        }
+        if (!rawCleanPlateBmp.isRecycled) rawCleanPlateBmp.recycle()
         subjectMaskBmp.recycle()
 
         // ─── STEP 4: Foreground Color Decontamination + Subject Sensor Noise Sigma ───
@@ -2437,35 +2422,7 @@ object AiVisionPipeline {
         origRight: Int,
         origBottom: Int,
         featherPx: Int = 24
-    ): FloatArray {
-        val mask = FloatArray(fullW * fullH)
-        val f = featherPx.coerceAtLeast(1).toFloat()
-        for (y in 0 until fullH) {
-            val row = y * fullW
-            for (x in 0 until fullW) {
-                val insideX = x in origLeft until origRight
-                val insideY = y in origTop until origBottom
-                if (!insideX || !insideY) {
-                    mask[row + x] = 1.0f
-                } else {
-                    // Distance to nearest expanded border (ignore borders that were NOT expanded)
-                    var distToExpandedEdge = Float.MAX_VALUE
-                    if (origLeft > 0) distToExpandedEdge = min(distToExpandedEdge, (x - origLeft).toFloat())
-                    if (origRight < fullW) distToExpandedEdge = min(distToExpandedEdge, (origRight - 1 - x).toFloat())
-                    if (origTop > 0) distToExpandedEdge = min(distToExpandedEdge, (y - origTop).toFloat())
-                    if (origBottom < fullH) distToExpandedEdge = min(distToExpandedEdge, (origBottom - 1 - y).toFloat())
-
-                    mask[row + x] = if (distToExpandedEdge >= f) {
-                        0.0f
-                    } else {
-                        val t = (1f - (distToExpandedEdge / f)).coerceIn(0f, 1f)
-                        (0.5f * (1f - cos(PI.toFloat() * t))).coerceIn(0f, 1f)
-                    }
-                }
-            }
-        }
-        return mask
-    }
+    ): FloatArray = AiOpticalMath.computeCosineFeatherMask(fullW, fullH, origLeft, origTop, origRight, origBottom, featherPx)
 
     /**
      * Pure JVM-testable 512x512 Tile Partitioner returning only tiles that overlap expanded borders.
@@ -2512,47 +2469,22 @@ object AiVisionPipeline {
      * Pure JVM-testable physical Circle of Confusion equation (Spec Stage 2):
      * CoC(Z) = clamp(K * |Z - S| / max(Z, 0.05), 0.0, R_max)
      */
-    fun computePhysicalCoC(depthZ: Float, focalPlaneS: Float, apertureK: Float, maxRadius: Float): Float {
-        val safeZ = max(depthZ, 0.05f)
-        return (apertureK * abs(depthZ - focalPlaneS) / safeZ).coerceIn(0f, maxRadius)
-    }
+    fun computePhysicalCoC(depthZ: Float, focalPlaneS: Float, apertureK: Float, maxRadius: Float): Float =
+        AiOpticalMath.computePhysicalCoC(depthZ, focalPlaneS, apertureK, maxRadius)
 
     /**
      * Pure JVM-testable high-frequency luminance noise variance (sigma_noise) estimator
      * using mean absolute Laplacian response inside the sharp unblurred region.
      */
-    fun measureNoiseSigmaFromLuma(luma: FloatArray, alpha: FloatArray, w: Int, h: Int): Float {
-        var sumAbsLap = 0.0
-        var count = 0
-        for (y in 1 until h - 1) {
-            val row = y * w
-            for (x in 1 until w - 1) {
-                val idx = row + x
-                if (alpha[idx] < 0.7f) continue
-                val lap = abs(
-                    4f * luma[idx] - luma[idx - 1] - luma[idx + 1] - luma[idx - w] - luma[idx + w]
-                )
-                if (lap < 0.14f) {
-                    sumAbsLap += lap
-                    count++
-                }
-            }
-        }
-        if (count < 16) return 0.012f
-        val meanLap = (sumAbsLap / count).toFloat()
-        return (meanLap * 0.45f).coerceIn(0.004f, 0.055f)
-    }
+    fun measureNoiseSigmaFromLuma(luma: FloatArray, alpha: FloatArray, w: Int, h: Int): Float =
+        AiOpticalMath.measureNoiseSigmaFromLuma(luma, alpha, w, h)
 
     /**
      * Pure JVM-testable Foreground Color Decontamination (Spec Stage 1):
      * F = (C_observed - (1 - A) * B) / A
      */
-    fun decontaminatePixel(observed: Float, cleanBg: Float, alpha: Float): Float {
-        if (alpha >= 0.96f || alpha <= 0.05f) return observed
-        val rawFg = (observed - (1f - alpha) * cleanBg) / alpha
-        val conf = ((alpha - 0.05f) / 0.35f).coerceIn(0f, 1f)
-        return (observed * (1f - conf) + rawFg.coerceIn(0f, 255f) * conf).coerceIn(0f, 255f)
-    }
+    fun decontaminatePixel(observed: Float, cleanBg: Float, alpha: Float): Float =
+        AiOpticalMath.decontaminatePixel(observed, cleanBg, alpha)
 
     // ─── Internal Native Session & Image Processing Helpers ──────────────────
 
@@ -2583,9 +2515,14 @@ object AiVisionPipeline {
 
             val out = session.runFloatTensors(inputs) ?: return null
             if (out.size < sz * sz * 3) return null
-            // LaMa outputs either [0..1] or [0..255] depending on export; auto-detect scale
+            // LaMa outputs either [0..1] or [0..255] depending on export; sample across entire tensor
             var maxV = 0f
-            for (i in 0 until min(out.size, 4096)) if (out[i] > maxV) maxV = out[i]
+            val step = (out.size / 4096).coerceAtLeast(1)
+            var idx = 0
+            while (idx < out.size) {
+                if (out[idx] > maxV) maxV = out[idx]
+                idx += step
+            }
             val normScale = if (maxV > 2.0f) 1f / 255f else 1f
             val plane = sz * sz
             val outPx = IntArray(plane) { i ->
@@ -2960,8 +2897,12 @@ object AiVisionPipeline {
         targetH: Int
     ): FloatArray? {
         if (session == null) return null
-        val brSz = 1024 // birefnet_lite_fp16.onnx expects static [1, 3, 1024, 1024]
-        val (tensor, lb) = bitmapToLetterboxNormalizedChw(bitmap, brSz, brSz)
+        val brSz = 1024 // Official BiRefNet inference uses direct (1024, 1024) ImageNet-normalized resize
+        val resized = if (bitmap.width == brSz && bitmap.height == brSz) bitmap else Bitmap.createScaledBitmap(bitmap, brSz, brSz, true)
+        val px = IntArray(brSz * brSz)
+        resized.getPixels(px, 0, brSz, 0, 0, brSz, brSz)
+        if (resized !== bitmap && !resized.isRecycled) resized.recycle()
+        val tensor = bitmapPixelsToNormalizedChwFloat(px, brSz, brSz)
         val inName = session.inputNames.firstOrNull() ?: "input_image"
         val outTensor = session.runTensorWithShape(
             floatInputs = mapOf(inName to Pair(tensor, longArrayOf(1, 3, brSz.toLong(), brSz.toLong())))
@@ -2969,9 +2910,26 @@ object AiVisionPipeline {
         val outH = outTensor?.shape?.getOrNull(outTensor.shape.size - 2)?.toInt() ?: brSz
         val outW = outTensor?.shape?.lastOrNull()?.toInt() ?: brSz
         val data = outTensor?.data ?: return null
-        if (data.size < outW * outH) return null
-        val fullAlpha = FloatArray(outW * outH) { sigmoid(data[it]) }
-        return unpadAndBilinearUpscale(fullAlpha, outW, outH, lb, targetW, targetH)
+        val total = outW * outH
+        if (data.size < total || total <= 0) return null
+        // Auto-detect raw logits vs already-sigmoid probabilities to prevent double-sigmoid grey wash
+        var minV = Float.MAX_VALUE
+        var maxV = -Float.MAX_VALUE
+        val step = (total / 4096).coerceAtLeast(1)
+        var idx = 0
+        while (idx < total) {
+            val v = data[idx]
+            if (v < minV) minV = v
+            if (v > maxV) maxV = v
+            idx += step
+        }
+        val isRawLogits = minV < -0.05f || maxV > 1.05f
+        val fullAlpha = if (isRawLogits) {
+            FloatArray(total) { sigmoid(data[it]) }
+        } else {
+            FloatArray(total) { data[it].coerceIn(0f, 1f) }
+        }
+        return resampleFloatGridBilinear(fullAlpha, outW, outH, targetW, targetH)
     }
 
     private fun computeContinuousAlphaMatteFallback(pixels: IntArray, w: Int, h: Int): FloatArray =
@@ -3050,15 +3008,31 @@ object AiVisionPipeline {
         }
     }
 
+    /**
+     * Robust 2nd–98th percentile depth normalization so 1–2 hot outlier pixels never compress
+     * the real foreground/background separation of Depth Anything V2.
+     */
     private fun normalizeDepthArray(raw: FloatArray, count: Int): FloatArray {
-        var mn = Float.MAX_VALUE; var mx = -Float.MAX_VALUE
-        for (i in 0 until count) {
-            if (raw[i] < mn) mn = raw[i]
-            if (raw[i] > mx) mx = raw[i]
+        if (count <= 0) return FloatArray(0)
+        val sampleStep = (count / 4096).coerceAtLeast(1)
+        val sampleCount = (count + sampleStep - 1) / sampleStep
+        val samples = FloatArray(sampleCount)
+        var sIdx = 0
+        var i = 0
+        while (i < count && sIdx < sampleCount) {
+            val v = raw[i]
+            samples[sIdx++] = if (v.isFinite()) v else 0f
+            i += sampleStep
         }
-        val span = (mx - mn).coerceAtLeast(1e-5f)
+        samples.sort(0, sIdx)
+        val p02 = samples[((sIdx - 1) * 0.02f).toInt().coerceIn(0, (sIdx - 1).coerceAtLeast(0))]
+        val p98 = samples[((sIdx - 1) * 0.98f).toInt().coerceIn(0, (sIdx - 1).coerceAtLeast(0))]
+        val span = (p98 - p02).coerceAtLeast(1e-5f)
         // Depth Anything V2 outputs inverse disparity (larger = closer); invert to physical distance Z
-        return FloatArray(count) { i -> (1f - ((raw[i] - mn) / span)).coerceIn(0.05f, 1f) }
+        return FloatArray(count) { idx ->
+            val v = if (raw[idx].isFinite()) raw[idx] else p02
+            (1f - ((v - p02) / span)).coerceIn(0.02f, 1f)
+        }
     }
 
     private fun resampleFloatGrid(src: FloatArray, sw: Int, sh: Int, dw: Int, dh: Int): FloatArray {

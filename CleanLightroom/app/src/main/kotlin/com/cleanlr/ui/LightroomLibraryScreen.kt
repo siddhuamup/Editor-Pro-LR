@@ -322,7 +322,8 @@ fun LightroomLibraryScreen(
                             }
                             remaining.add(asset.uriString)
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        android.util.Log.w("LightroomLibrary", "Device delete failed for ${asset.uriString}: ${e.message}")
                     }
                 }
                 withContext(Dispatchers.Main) {
@@ -330,9 +331,10 @@ fun LightroomLibraryScreen(
                         applyLocalPostDeleteCleanup(deletedUris, emptyList())
                         libraryStatusBanner = "Deleted ${deletedUris.size} ${if (deletedUris.size == 1) "photo" else "photos"} from device"
                     }
-                    if (recoverableIntent != null && remaining.isNotEmpty()) {
+                    val intentSender = recoverableIntent
+                    if (intentSender != null && remaining.isNotEmpty()) {
                         pendingDeviceDeleteUris = remaining
-                        deleteIntentLauncher.launch(IntentSenderRequest.Builder(recoverableIntent!!).build())
+                        deleteIntentLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
                     }
                 }
             }
@@ -2416,7 +2418,7 @@ private fun LibraryNavigationDrawerContent(
         }
 
         Text(
-            text = "StudioRAW v1.3.0",
+            text = "StudioRAW v1.5.0",
             color = Color(0xFF666666),
             fontSize = 11.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)

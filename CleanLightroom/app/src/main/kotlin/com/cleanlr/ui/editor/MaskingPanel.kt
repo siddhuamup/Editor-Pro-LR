@@ -1598,7 +1598,7 @@ fun MaskingSlidersPanel(
                     formatPattern = "%.2f",
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(localAdjustments = activeLayer.localAdjustments.copy(exposure = v))
+                            currentLayer.copy(localAdjustments = currentLayer.localAdjustments.copy(exposure = v))
                         )
                     }
                 )
@@ -1611,7 +1611,7 @@ fun MaskingSlidersPanel(
                     defaultValue = 0f,
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(localAdjustments = activeLayer.localAdjustments.copy(contrast = v))
+                            currentLayer.copy(localAdjustments = currentLayer.localAdjustments.copy(contrast = v))
                         )
                     }
                 )
@@ -1624,7 +1624,7 @@ fun MaskingSlidersPanel(
                     defaultValue = 0f,
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(localAdjustments = activeLayer.localAdjustments.copy(highlights = v))
+                            currentLayer.copy(localAdjustments = currentLayer.localAdjustments.copy(highlights = v))
                         )
                     }
                 )
@@ -1637,7 +1637,7 @@ fun MaskingSlidersPanel(
                     defaultValue = 0f,
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(localAdjustments = activeLayer.localAdjustments.copy(shadows = v))
+                            currentLayer.copy(localAdjustments = currentLayer.localAdjustments.copy(shadows = v))
                         )
                     }
                 )
@@ -1650,7 +1650,7 @@ fun MaskingSlidersPanel(
                     defaultValue = 0f,
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(localAdjustments = activeLayer.localAdjustments.copy(whites = v))
+                            currentLayer.copy(localAdjustments = currentLayer.localAdjustments.copy(whites = v))
                         )
                     }
                 )
@@ -1663,7 +1663,7 @@ fun MaskingSlidersPanel(
                     defaultValue = 0f,
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(localAdjustments = activeLayer.localAdjustments.copy(blacks = v))
+                            currentLayer.copy(localAdjustments = currentLayer.localAdjustments.copy(blacks = v))
                         )
                     }
                 )
@@ -1706,7 +1706,7 @@ fun MaskingSlidersPanel(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable {
                                     onUpdateLayerAdjustments(
-                                        activeLayer.copy(curves = com.cleanlr.model.ToneCurves.default())
+                                        currentLayer.copy(curves = com.cleanlr.model.ToneCurves.default())
                                     )
                                 }
                             )
@@ -1722,7 +1722,7 @@ fun MaskingSlidersPanel(
                     com.cleanlr.ui.components.ToneCurveWidget(
                         curves = activeLayer.curves,
                         onCurveChanged = { nextCurves ->
-                            onUpdateLayerAdjustments(activeLayer.copy(curves = nextCurves))
+                            onUpdateLayerAdjustments(currentLayer.copy(curves = nextCurves))
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1752,7 +1752,7 @@ fun MaskingSlidersPanel(
                     onValueChange = { v ->
                         val newKelvin = 5500f + v * 45f
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(localAdjustments = activeLayer.localAdjustments.copy(temperature = newKelvin))
+                            currentLayer.copy(localAdjustments = currentLayer.localAdjustments.copy(temperature = newKelvin))
                         )
                     }
                 )
@@ -1770,7 +1770,21 @@ fun MaskingSlidersPanel(
                     ),
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(localAdjustments = activeLayer.localAdjustments.copy(tint = v))
+                            currentLayer.copy(localAdjustments = currentLayer.localAdjustments.copy(tint = v))
+                        )
+                    }
+                )
+
+                // Vibrance (-100 to +100)
+                RampedSlider(
+                    label = "Vibrance",
+                    value = activeLayer.localAdjustments.vibrance,
+                    minVal = -100f,
+                    maxVal = 100f,
+                    defaultValue = 0f,
+                    onValueChange = { v ->
+                        onUpdateLayerAdjustments(
+                            currentLayer.copy(localAdjustments = currentLayer.localAdjustments.copy(vibrance = v))
                         )
                     }
                 )
@@ -1784,7 +1798,7 @@ fun MaskingSlidersPanel(
                     defaultValue = 0f,
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(localAdjustments = activeLayer.localAdjustments.copy(saturation = v))
+                            currentLayer.copy(localAdjustments = currentLayer.localAdjustments.copy(saturation = v))
                         )
                     }
                 )
@@ -1916,7 +1930,7 @@ fun MaskingSlidersPanel(
                     com.cleanlr.ui.components.HslMixerPanel(
                         hsl = activeLayer.hslAdjustments,
                         onHslChanged = { nextHsl ->
-                            onUpdateLayerAdjustments(activeLayer.copy(hslAdjustments = nextHsl))
+                            onUpdateLayerAdjustments(currentLayer.copy(hslAdjustments = nextHsl))
                         },
                         onDone = { showLocalMix = false },
                         modifier = Modifier.fillMaxWidth()
@@ -1934,7 +1948,7 @@ fun MaskingSlidersPanel(
                     defaultValue = 0f,
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(effectsAdjustments = activeLayer.effectsAdjustments.copy(texture = v))
+                            currentLayer.copy(effectsAdjustments = currentLayer.effectsAdjustments.copy(texture = v))
                         )
                     }
                 )
@@ -1947,7 +1961,7 @@ fun MaskingSlidersPanel(
                     defaultValue = 0f,
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(effectsAdjustments = activeLayer.effectsAdjustments.copy(clarity = v))
+                            currentLayer.copy(effectsAdjustments = currentLayer.effectsAdjustments.copy(clarity = v))
                         )
                     }
                 )
@@ -1960,28 +1974,14 @@ fun MaskingSlidersPanel(
                     defaultValue = 0f,
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(effectsAdjustments = activeLayer.effectsAdjustments.copy(dehaze = v))
+                            currentLayer.copy(effectsAdjustments = currentLayer.effectsAdjustments.copy(dehaze = v))
                         )
                     }
                 )
             }
 
             LocalAdjustmentCategory.DETAIL -> {
-                // Noise (0 to 100, unipolar, Screenshot 201114)
-                RampedSlider(
-                    label = "Noise",
-                    value = activeLayer.detailAdjustments.luminanceNoise,
-                    minVal = 0f,
-                    maxVal = 100f,
-                    defaultValue = 0f,
-                    isBipolar = false,
-                    onValueChange = { v ->
-                        onUpdateLayerAdjustments(
-                            activeLayer.copy(detailAdjustments = activeLayer.detailAdjustments.copy(luminanceNoise = v))
-                        )
-                    }
-                )
-                // Sharpness (0 to 100, unipolar, Screenshot 201114)
+                // Sharpness (0 to 100, unipolar)
                 RampedSlider(
                     label = "Sharpness",
                     value = activeLayer.detailAdjustments.sharpening,
@@ -1991,7 +1991,35 @@ fun MaskingSlidersPanel(
                     isBipolar = false,
                     onValueChange = { v ->
                         onUpdateLayerAdjustments(
-                            activeLayer.copy(detailAdjustments = activeLayer.detailAdjustments.copy(sharpening = v))
+                            currentLayer.copy(detailAdjustments = currentLayer.detailAdjustments.copy(sharpening = v))
+                        )
+                    }
+                )
+                // Noise (0 to 100, unipolar)
+                RampedSlider(
+                    label = "Noise",
+                    value = activeLayer.detailAdjustments.luminanceNoise,
+                    minVal = 0f,
+                    maxVal = 100f,
+                    defaultValue = 0f,
+                    isBipolar = false,
+                    onValueChange = { v ->
+                        onUpdateLayerAdjustments(
+                            currentLayer.copy(detailAdjustments = currentLayer.detailAdjustments.copy(luminanceNoise = v))
+                        )
+                    }
+                )
+                // Color Noise (0 to 100, unipolar)
+                RampedSlider(
+                    label = "Color Noise",
+                    value = activeLayer.detailAdjustments.colorNoise,
+                    minVal = 0f,
+                    maxVal = 100f,
+                    defaultValue = 0f,
+                    isBipolar = false,
+                    onValueChange = { v ->
+                        onUpdateLayerAdjustments(
+                            currentLayer.copy(detailAdjustments = currentLayer.detailAdjustments.copy(colorNoise = v))
                         )
                     }
                 )

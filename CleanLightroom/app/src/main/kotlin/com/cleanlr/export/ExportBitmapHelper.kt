@@ -27,6 +27,38 @@ object ExportBitmapHelper {
         uri: Uri,
         maxSourceEdge: Int = 4096
     ): Bitmap? {
+        // Priority 1: Native 16-bit C++ LibRaw decode for RAW/DNG when compiled
+        com.cleanlr.raw.NativeRawDemosaic.decodeRawFileToHighBitDepthBitmap(context, uri, maxSourceEdge)?.let {
+            return it
+        }
+
+        // Priority 2: Android API 28+ ImageDecoder with Display P3 wide color space
+        // Guarantees 1:1 Preview == Full-Res Export parity on RAW (.dng) and wide-gamut (.heic) photos
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val p3Decoded = runCatching {
+                val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+                android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.isMutableRequired = false
+                    decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.DISPLAY_P3))
+                    val srcW = info.size.width
+                    val srcH = info.size.height
+                    val longest = max(srcW, srcH)
+                    if (longest > maxSourceEdge && maxSourceEdge > 0) {
+                        val scale = maxSourceEdge.toFloat() / longest.toFloat()
+                        decoder.setTargetSize(
+                            (srcW * scale).toInt().coerceAtLeast(1),
+                            (srcH * scale).toInt().coerceAtLeast(1)
+                        )
+                    }
+                }
+            }.onFailure { e ->
+                android.util.Log.w("ExportBitmapHelper", "ImageDecoder P3 export fallback for $uri: ${e.message}")
+            }.getOrNull()
+            if (p3Decoded != null) return p3Decoded
+        }
+
+        // Priority 3: Legacy API < 28 / fallback BitmapFactory with smart sub-sampling & EXIF orientation
         val orientation = runCatching {
             context.contentResolver.openInputStream(uri)?.use { exifStream ->
                 ExifInterface(exifStream).getAttributeInt(

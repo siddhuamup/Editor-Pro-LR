@@ -55,3 +55,9 @@
 -keep class com.cleanlr.export.ExportFormat { *; }
 -keep class com.cleanlr.export.ExportBorderStyle { *; }
 -keep class com.cleanlr.engine.** { *; }
+
+# Native 16-bit C++ RAW Demosaic JNI Bridge (must not be obfuscated or stripped by R8)
+-keep class com.cleanlr.raw.NativeRawDemosaic { *; }
+-keepclasseswithmembernames,includedescriptorclasses class com.cleanlr.raw.NativeRawDemosaic {
+    native <methods>;
+}

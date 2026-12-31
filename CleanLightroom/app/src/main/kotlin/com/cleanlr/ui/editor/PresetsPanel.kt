@@ -111,14 +111,19 @@ fun PresetsPanel(
         else presets.filter { p -> hiddenGroups.none { it.equals(p.group, ignoreCase = true) } }
     }
 
-    // Photo-aware Recommended presets computed asynchronously on Dispatchers.Default
+    // Photo-aware Recommended presets & scene insight computed asynchronously on Dispatchers.Default
     var recommendedPresets by remember { mutableStateOf<List<Preset>>(emptyList()) }
+    var photoScene by remember { mutableStateOf<PresetPreviewEngine.PhotoSceneProfile?>(null) }
     var isAnalyzingPhoto by remember { mutableStateOf(true) }
     LaunchedEffect(previewBitmap, visiblePresets, recommendedFilter) {
         isAnalyzingPhoto = recommendedPresets.isEmpty()
-        recommendedPresets = withContext(Dispatchers.Default) {
-            PresetPreviewEngine.recommendPresets(previewBitmap, visiblePresets, recommendedFilter)
+        val (scene, recs) = withContext(Dispatchers.Default) {
+            val detected = PresetPreviewEngine.analyzePhotoScene(previewBitmap)
+            val ranked = PresetPreviewEngine.recommendPresets(previewBitmap, visiblePresets, recommendedFilter)
+            detected to ranked
         }
+        photoScene = scene
+        recommendedPresets = recs
         isAnalyzingPhoto = false
     }
 
@@ -600,6 +605,37 @@ fun PresetsPanel(
                                     )
                                 }
                             }
+                        }
+
+                        // Smart Scene Analysis Insight Row (matches Lightroom photo-analyzed recommendations)
+                        photoScene?.let { scene ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Surface(
+                                    color = Color(0xFF1E1E22),
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(0.8.dp, SpectrumBlue.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = "✦ ${scene.sceneLabel}",
+                                        color = Color(0xFFE6E6EA),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "${recommendedPresets.size} matched",
+                                    color = Color(0xFF8E8E93),
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
                         }
 
                         if (isAnalyzingPhoto) {

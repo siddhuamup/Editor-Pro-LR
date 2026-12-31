@@ -1,0 +1,55 @@
+# StudioRAW (CleanLightroom) ART Baseline Profile
+# Pre-compiles hot startup, 9-stage GLSL render pipeline, Compose editor UI,
+# ONNX session orchestration, Video grading, and 16-bit RAW decode paths at install time.
+
+HSPLcom/cleanlr/CleanLrApplication;->onCreate()V
+HSPLcom/cleanlr/MainActivity;->onCreate(Landroid/os/Bundle;)V
+Lcom/cleanlr/CleanLrApplication;
+Lcom/cleanlr/MainActivity;
+
+# Core Immutable Recipe & Model Classes
+Lcom/cleanlr/model/EditRecipe;
+Lcom/cleanlr/model/BasicAdjustments;
+Lcom/cleanlr/model/EffectsAdjustments;
+Lcom/cleanlr/model/DetailAdjustments;
+Lcom/cleanlr/model/ToneCurves;
+Lcom/cleanlr/model/HslAdjustments;
+Lcom/cleanlr/model/ColorGrading;
+Lcom/cleanlr/model/CropAdjustments;
+Lcom/cleanlr/model/MaskLayer;
+
+# 9-Stage OpenGL ES 3.0 16-bit Half-Float Render Pipeline
+Lcom/cleanlr/engine/RenderPipeline;
+Lcom/cleanlr/engine/FboPool;
+Lcom/cleanlr/engine/ShaderHelper;
+Lcom/cleanlr/engine/stage/Stage1Linearize;
+Lcom/cleanlr/engine/stage/Stage2WhiteBalance;
+Lcom/cleanlr/engine/stage/Stage3ExposureTone;
+Lcom/cleanlr/engine/stage/Stage4Presence;
+Lcom/cleanlr/engine/stage/Stage5DeltaMask;
+Lcom/cleanlr/engine/stage/Stage6ColorScience;
+Lcom/cleanlr/engine/stage/Stage7CurvesLut;
+Lcom/cleanlr/engine/stage/Stage8Details;
+Lcom/cleanlr/engine/stage/Stage9ColorManagement;
+Lcom/cleanlr/engine/stage/StageFastGuidedFilter;
+
+# Video & RAW Engines
+Lcom/cleanlr/engine/video/VideoRecipeEffect;
+Lcom/cleanlr/raw/RawDecoder;
+Lcom/cleanlr/raw/NativeRawDemosaic;
+
+# AI & ONNX Orchestration
+Lcom/cleanlr/ai/OnnxSessionManager;
+Lcom/cleanlr/ai/ModelManager;
+Lcom/cleanlr/ai/ModelRegistry;
+Lcom/cleanlr/ai/AiVisionPipeline;
+Lcom/cleanlr/ai/AiOpticalMath;
+
+# Editor & Library UI Hot Paths
+Lcom/cleanlr/ui/editor/EditorViewModel;
+Lcom/cleanlr/ui/editor/EditorScreenKt;
+Lcom/cleanlr/ui/editor/LoupeCanvasKt;
+Lcom/cleanlr/ui/editor/MaskingPanelKt;
+Lcom/cleanlr/ui/LightroomLibraryScreenKt;
+Lcom/cleanlr/preset/MinedPresetLibrary;
+Lcom/cleanlr/preset/PresetPreviewEngine;

@@ -1,5 +1,7 @@
 package com.cleanlr.model
 
+import androidx.compose.runtime.Immutable
+
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -38,6 +40,7 @@ enum class InfoOverlayMode(val displayName: String) {
 
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
+@Immutable
 data class EditRecipe(
     val version: Int = 1,
     val assetId: String = "sample_image",
@@ -152,6 +155,7 @@ data class EditRecipe(
  * Guided Upright Reference Line (normalized 0..1 coordinates on the image)
  */
 @Serializable
+@Immutable
 data class GuidedLine(
     val id: String = "",
     val x1: Float = 0.25f,
@@ -165,6 +169,7 @@ data class GuidedLine(
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
+@Immutable
 data class CropAdjustments(
     val left: Float = 0.0f,
     val top: Float = 0.0f,
@@ -193,6 +198,7 @@ data class CropAdjustments(
 )
 
 @Serializable
+@Immutable
 data class DepthRefinementStroke(
     val normX: Float,
     val normY: Float,
@@ -204,6 +210,7 @@ data class DepthRefinementStroke(
 )
 
 @Serializable
+@Immutable
 data class BlurAdjustments(
     val amount: Float = 0.0f,               // 0f to 100f
     val bokehShape: String = "Circle",      // Circle, Bubble, 5-blade, Ring, Cat eye
@@ -217,6 +224,7 @@ data class BlurAdjustments(
 )
 
 @Serializable
+@Immutable
 data class OpticsAdjustments(
     val removeChromaticAberration: Boolean = false,
     val enableLensCorrections: Boolean = false,
@@ -233,6 +241,7 @@ data class OpticsAdjustments(
 )
 
 @Serializable
+@Immutable
 data class BasicAdjustments(
     val exposure: Float = 0.0f,         // -5.0f to +5.0f EV
     val contrast: Float = 0.0f,         // -100f to +100f
@@ -248,6 +257,7 @@ data class BasicAdjustments(
 
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
+@Immutable
 data class EffectsAdjustments(
     val texture: Float = 0.0f,          // -100f to +100f
     val clarity: Float = 0.0f,          // -100f to +100f (Local Laplacian)
@@ -265,6 +275,7 @@ data class EffectsAdjustments(
 )
 
 @Serializable
+@Immutable
 data class PresenceAdjustments(
     val texture: Float = 0.0f,          // -100f to +100f
     val clarity: Float = 0.0f,          // -100f to +100f
@@ -275,6 +286,7 @@ data class PresenceAdjustments(
 
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
+@Immutable
 data class DetailAdjustments(
     val sharpening: Float = 0.0f,       // 0f to 150f (neutral 0.0f, Raw default 40.0f)
     val sharpenRadius: Float = 1.0f,    // 0.5f to 3.0f (1.0 default)
@@ -317,9 +329,11 @@ data class DetailAdjustments(
 }
 
 @Serializable
+@Immutable
 data class CurvePoint(val x: Float, val y: Float)
 
 @Serializable
+@Immutable
 data class ToneCurves(
     val composite: List<CurvePoint> = listOf(CurvePoint(0f, 0f), CurvePoint(255f, 255f)),
     val red: List<CurvePoint> = listOf(CurvePoint(0f, 0f), CurvePoint(255f, 255f)),
@@ -341,6 +355,7 @@ data class ToneCurves(
 }
 
 @Serializable
+@Immutable
 data class HslValues(
     val hue: Float = 0.0f,        // -100 to +100
     val saturation: Float = 0.0f, // -100 to +100
@@ -350,6 +365,7 @@ data class HslValues(
 typealias HslChannel = HslValues
 
 @Serializable
+@Immutable
 data class HslAdjustments(
     val red: HslValues = HslValues(),
     val orange: HslValues = HslValues(),
@@ -366,6 +382,7 @@ data class HslAdjustments(
 }
 
 @Serializable
+@Immutable
 data class ColorGradingWheel(
     val hue: Float = 0.0f,        // 0 to 360 degrees
     val saturation: Float = 0.0f, // 0 to 100
@@ -373,6 +390,7 @@ data class ColorGradingWheel(
 )
 
 @Serializable
+@Immutable
 data class ColorGrading(
     val shadows: ColorGradingWheel = ColorGradingWheel(),
     val midtones: ColorGradingWheel = ColorGradingWheel(),
@@ -387,6 +405,7 @@ data class ColorGrading(
 }
 
 @Serializable
+@Immutable
 data class PointColorSwatch(
     val id: String = "pc_1",
     val sourceHue: Float = 0.0f,        // 0..360
@@ -400,6 +419,7 @@ data class PointColorSwatch(
 )
 
 @Serializable
+@Immutable
 data class PointColorAdjustments(
     val swatches: List<PointColorSwatch> = emptyList(),
     val activeIndex: Int = 0
@@ -422,6 +442,7 @@ enum class MaskCombineMode {
 
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
+@Immutable
 data class MaskLayer(
     val id: String = "",
     val name: String = "",
@@ -446,6 +467,7 @@ data class MaskLayer(
 )
 
 @Serializable
+@Immutable
 sealed class SubMask {
     abstract val id: String
     abstract val isInverted: Boolean
@@ -453,6 +475,7 @@ sealed class SubMask {
 
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @Serializable
+    @Immutable
     data class Brush(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -463,6 +486,7 @@ sealed class SubMask {
     ) : SubMask()
 
     @Serializable
+    @Immutable
     data class LinearGradient(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -474,6 +498,7 @@ sealed class SubMask {
     ) : SubMask()
 
     @Serializable
+    @Immutable
     data class RadialGradient(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -487,6 +512,7 @@ sealed class SubMask {
     ) : SubMask()
 
     @Serializable
+    @Immutable
     data class AISubject(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -495,6 +521,7 @@ sealed class SubMask {
     ) : SubMask()
 
     @Serializable
+    @Immutable
     data class AISky(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -503,6 +530,7 @@ sealed class SubMask {
     ) : SubMask()
 
     @Serializable
+    @Immutable
     data class AIBackground(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -511,6 +539,7 @@ sealed class SubMask {
     ) : SubMask()
 
     @Serializable
+    @Immutable
     data class ColorRange(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -524,6 +553,7 @@ sealed class SubMask {
     ) : SubMask()
 
     @Serializable
+    @Immutable
     data class LuminanceRange(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -535,6 +565,7 @@ sealed class SubMask {
     ) : SubMask()
 
     @Serializable
+    @Immutable
     data class SelectPeople(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -544,6 +575,7 @@ sealed class SubMask {
     ) : SubMask()
 
     @Serializable
+    @Immutable
     data class Objects(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -554,6 +586,7 @@ sealed class SubMask {
     ) : SubMask()
 
     @Serializable
+    @Immutable
     data class DepthRange(
         override val id: String,
         override val isInverted: Boolean = false,
@@ -571,6 +604,7 @@ sealed class SubMask {
  * Guarantees a 500-point brush stroke is < 20KB (approx 12-14KB) to prevent OOM memory bomb.
  */
 @Serializable(with = BrushStrokePointSerializer::class)
+@Immutable
 data class BrushStrokePoint(
     val x: Float,
     val y: Float,

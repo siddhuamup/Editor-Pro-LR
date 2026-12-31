@@ -369,20 +369,20 @@ object OnnxSessionManager {
 
     fun requiredMemoryBudgetMb(modelId: String, sizeBytes: Long = 0L): Long {
         return when {
-            isBiRefNetModelId(modelId) -> 760L
+            isBiRefNetModelId(modelId) -> 480L
             modelId.contains("sd_turbo", ignoreCase = true) || modelId.contains("sdxs", ignoreCase = true) -> 1450L
-            modelId.contains("lama", ignoreCase = true) -> 850L
-            modelId.contains("mobilesam", ignoreCase = true) -> 800L
-            modelId.contains("segformer", ignoreCase = true) -> 300L
-            modelId.contains("depth_anything", ignoreCase = true) -> 480L
-            else -> ((sizeBytes / (1024L * 1024L)) * 6L).coerceIn(300L, 1800L)
+            modelId.contains("lama", ignoreCase = true) -> 520L
+            modelId.contains("mobilesam", ignoreCase = true) -> 380L
+            modelId.contains("segformer", ignoreCase = true) -> 220L
+            modelId.contains("depth_anything", ignoreCase = true) -> 280L
+            else -> ((sizeBytes / (1024L * 1024L)) * 5L).coerceIn(220L, 1600L)
         }
     }
 
     /**
      * Evaluates whether [modelId] fits inside device/emulator RAM bounds.
-     * BiRefNet uses a single-thread non-arena constrained path (`<= 780 MB`) so it can execute
-     * on emulators and 4GB devices without tripping the 1100 MB heavy-UNet circuit breaker.
+     * Tuned for FP16/INT8 bundled ONNX models so BiRefNet, DepthAnythingV2, MobileSAM,
+     * and LaMa execute natively on emulators and 6GB+ phones instead of silently falling back.
      */
     fun canScheduleOnBudget(
         modelId: String,
@@ -395,7 +395,7 @@ object OnnxSessionManager {
         val reqMb = requiredMemoryBudgetMb(modelId, sizeBytes)
         val constrainedEnv = isEmulator || totalMb in 1L..4_200L
         val constrainedHeavyCpuModel = constrainedEnv && reqMb >= 1100L
-        val effectiveMinFreeMb = if (isBiRefNetModelId(modelId) && constrainedEnv) 420L else reqMb
+        val effectiveMinFreeMb = if (constrainedEnv) minOf(reqMb, 300L) else reqMb
         val tightAvail = isLowMem || availMb < effectiveMinFreeMb
         return if (constrainedHeavyCpuModel || tightAvail) {
             false to "free=${availMb}MB total=${totalMb}MB req=${reqMb}MB minFree=${effectiveMinFreeMb}MB lowMem=$isLowMem"
