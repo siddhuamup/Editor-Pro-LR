@@ -143,6 +143,27 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
         if (!wasSessionActive) {
             renderer.beginSession()
         }
+        // Build ONE full-image OpticalBlurPack before tiling so all tiles share identical depth & matte (no seams)
+        val fullBlurPack: com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack? = if (tileRecipe.blur.amount > 0.5f) {
+            try {
+                com.cleanlr.ai.AiVisionPipeline.buildOpticalBlurPack(
+                    sourceBitmap,
+                    com.cleanlr.ai.ModelManager(renderer.appContext)
+                )
+            } catch (e: Exception) {
+                android.util.Log.w("TileProcessor", "Full-image OpticalBlurPack failed: ${e.message}")
+                null
+            }
+        } else null
+
+        fun cropMapForTile(mapBmp: Bitmap, tile: TileCoord): Bitmap {
+            val sx = (tile.srcX.toFloat() / width.coerceAtLeast(1) * mapBmp.width).toInt().coerceIn(0, (mapBmp.width - 1).coerceAtLeast(0))
+            val sy = (tile.srcY.toFloat() / height.coerceAtLeast(1) * mapBmp.height).toInt().coerceIn(0, (mapBmp.height - 1).coerceAtLeast(0))
+            val sw = (tile.srcWidth.toFloat() / width.coerceAtLeast(1) * mapBmp.width).toInt().coerceIn(1, (mapBmp.width - sx).coerceAtLeast(1))
+            val sh = (tile.srcHeight.toFloat() / height.coerceAtLeast(1) * mapBmp.height).toInt().coerceIn(1, (mapBmp.height - sy).coerceAtLeast(1))
+            return Bitmap.createBitmap(mapBmp, sx, sy, sw, sh)
+        }
+
         try {
             tiles.forEachIndexed { index, tile ->
                 // 1. Extract tile slice including halo padding
@@ -154,8 +175,29 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
                     tile.srcHeight
                 )
 
+                val tilePack = fullBlurPack?.let { fp ->
+                    com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack(
+                        decontaminatedForeground = cropMapForTile(fp.decontaminatedForeground, tile),
+                        cleanBackgroundPlate = cropMapForTile(fp.cleanBackgroundPlate, tile),
+                        alphaMatte = cropMapForTile(fp.alphaMatte, tile),
+                        depthMap16Bit = cropMapForTile(fp.depthMap16Bit, tile),
+                        focalPlaneDepthS = fp.focalPlaneDepthS,
+                        subjectNoiseSigma = fp.subjectNoiseSigma,
+                        usedNativeOnnxModels = fp.usedNativeOnnxModels
+                    )
+                }
+
                 // 2. Render tile through 9-stage GLSL pipeline (crop applied once at end)
-                val renderedTile = renderer.renderBitmap(tileSlice, tileRecipe, targetGamut)
+                val renderedTile = try {
+                    renderer.renderBitmap(tileSlice, tileRecipe, targetGamut, precomputedBlurPack = tilePack)
+                } finally {
+                    tilePack?.let { tp ->
+                        if (!tp.decontaminatedForeground.isRecycled) tp.decontaminatedForeground.recycle()
+                        if (!tp.cleanBackgroundPlate.isRecycled) tp.cleanBackgroundPlate.recycle()
+                        if (!tp.alphaMatte.isRecycled) tp.alphaMatte.recycle()
+                        if (!tp.depthMap16Bit.isRecycled) tp.depthMap16Bit.recycle()
+                    }
+                }
                 tileSlice.recycle()
 
                 // 3. Crop halo margin and blit valid interior into output canvas
@@ -178,6 +220,12 @@ class TileProcessor(private val renderer: HeadlessGlRenderer) {
                 onProgress?.invoke(index + 1, tiles.size)
             }
         } finally {
+            fullBlurPack?.let { fp ->
+                if (!fp.decontaminatedForeground.isRecycled) fp.decontaminatedForeground.recycle()
+                if (!fp.cleanBackgroundPlate.isRecycled) fp.cleanBackgroundPlate.recycle()
+                if (!fp.alphaMatte.isRecycled) fp.alphaMatte.recycle()
+                if (!fp.depthMap16Bit.isRecycled) fp.depthMap16Bit.recycle()
+            }
             if (!wasSessionActive) {
                 renderer.endSession()
             }

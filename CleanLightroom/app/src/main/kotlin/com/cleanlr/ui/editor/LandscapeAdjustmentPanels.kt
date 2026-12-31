@@ -1,5 +1,6 @@
 package com.cleanlr.ui.editor
 
+import android.graphics.Bitmap
 import android.net.Uri
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.*
@@ -18,7 +19,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -34,6 +37,9 @@ import com.cleanlr.preset.Preset
 import com.cleanlr.profile.ProfileManager
 import com.cleanlr.ui.components.*
 import com.cleanlr.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
 
@@ -1182,6 +1188,7 @@ internal fun OpticsLandscapeAdjustmentPanel(
 // =============================================================================
 @Composable
 internal fun ProfilesLandscapeAdjustmentPanel(
+    sourceBitmap: Bitmap? = null,
     selectedGroup: String,
     selectedProfile: String,
     onGroupSelected: (String) -> Unit,
@@ -1203,6 +1210,64 @@ internal fun ProfilesLandscapeAdjustmentPanel(
     val basicGroupList = remember { ProfileManager.getProfilesByGroup("Basic") }
     val isBasicSelected = remember(selectedProfile, basicGroupList) {
         basicGroupList.any { it.name.equals(selectedProfile, ignoreCase = true) }
+    }
+    val baseThumb = remember(sourceBitmap) {
+        sourceBitmap?.let { bmp ->
+            val maxDim = 200
+            val scale = (maxDim.toFloat() / maxOf(bmp.width, bmp.height).coerceAtLeast(1)).coerceAtMost(1f)
+            val tw = (bmp.width * scale).toInt().coerceAtLeast(32)
+            val th = (bmp.height * scale).toInt().coerceAtLeast(32)
+            Bitmap.createScaledBitmap(bmp, tw, th, true)
+        }
+    }
+    DisposableEffect(baseThumb, sourceBitmap) {
+        onDispose {
+            if (baseThumb != null && baseThumb !== sourceBitmap && !baseThumb.isRecycled) {
+                baseThumb.recycle()
+            }
+        }
+    }
+    val activeList = remember(isBrowseOpen, selectedGroup, groups, customProfiles, favoriteProfileIds) {
+        if (isBrowseOpen) {
+            groups.flatMap { ProfileManager.getProfilesByGroup(it, customProfiles, favoriteProfileIds) }
+                .distinctBy { it.id }
+        } else {
+            ProfileManager.getProfilesByGroup(selectedGroup, customProfiles, favoriteProfileIds)
+        }
+    }
+    var previewMap by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+    LaunchedEffect(baseThumb, activeList) {
+        val thumb = baseThumb ?: return@LaunchedEffect
+        val inProgress = mutableMapOf<String, Bitmap>()
+        val rendered = try {
+            withContext(Dispatchers.Default) {
+                for (prof in activeList) {
+                    if (!isActive) {
+                        throw kotlinx.coroutines.CancellationException()
+                    }
+                    inProgress[prof.id] = ProfilePreviewEngine.renderThumbnail(thumb, prof)
+                }
+                inProgress.toMap()
+            }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            inProgress.values.forEach { bmp ->
+                if (bmp !== thumb && bmp !== sourceBitmap && !bmp.isRecycled) bmp.recycle()
+            }
+            throw ce
+        }
+        val oldMap = previewMap
+        previewMap = rendered
+        oldMap.values.forEach { oldBmp ->
+            if (oldBmp !== thumb && !oldBmp.isRecycled) oldBmp.recycle()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            previewMap.values.forEach { bmp ->
+                if (bmp !== baseThumb && bmp !== sourceBitmap && !bmp.isRecycled) bmp.recycle()
+            }
+            previewMap = emptyMap()
+        }
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1388,8 +1453,8 @@ internal fun ProfilesLandscapeAdjustmentPanel(
         if (isBrowseOpen) {
             val expandedGroups = remember { mutableStateMapOf<String, Boolean>().apply { put(selectedGroup, true) } }
             Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 groups.forEach { grp ->
                     val grpProfiles = ProfileManager.getProfilesByGroup(grp, customProfiles, favoriteProfileIds)
@@ -1404,56 +1469,50 @@ internal fun ProfilesLandscapeAdjustmentPanel(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "$grp (${grpProfiles.size})",
+                            text = grp,
                             color = if (grp == selectedGroup) SpectrumBlue else SpectrumTextPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
                         )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lr_chevron_down),
-                            contentDescription = null,
-                            tint = SpectrumTextSecondary,
-                            modifier = Modifier.size(13.dp)
+                        Text(
+                            text = "${grpProfiles.size}",
+                            color = SpectrumTextSecondary,
+                            fontSize = 12.sp
                         )
                     }
-                    if (isExpanded) {
-                        grpProfiles.forEach { profItem ->
-                            val selected = selectedProfile.equals(profItem.name, ignoreCase = true)
-                            val isFav = profItem.id in favoriteProfileIds
-                            Surface(
-                                color = if (selected) SpectrumBlue.copy(alpha = 0.18f) else SpectrumElevated,
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onGroupSelected(grp)
-                                        onProfileSelected(profItem.name)
-                                    }
+                    if (isExpanded && grpProfiles.isNotEmpty()) {
+                        grpProfiles.chunked(2).forEachIndexed { rowIdx, rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = profItem.name,
-                                        color = if (selected) SpectrumBlue else SpectrumTextPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                rowItems.forEach { profItem ->
+                                    LandscapeProfileThumbnailCard(
+                                        name = profItem.name,
+                                        thumb = previewMap[profItem.id] ?: baseThumb,
+                                        selected = selectedProfile.equals(profItem.name, ignoreCase = true),
+                                        favorite = profItem.id in favoriteProfileIds,
+                                        onClick = {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            onGroupSelected(grp)
+                                            onProfileSelected(profItem.name)
+                                        },
+                                        onToggleFavorite = {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            onToggleFavorite?.invoke(profItem.id)
+                                        },
                                         modifier = Modifier.weight(1f)
                                     )
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_lr_star_filled),
-                                        contentDescription = if (isFav) "Remove favorite" else "Favorite",
-                                        tint = if (isFav) Color(0xFFFFD54F) else SpectrumTextSecondary.copy(alpha = 0.6f),
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clickable { onToggleFavorite?.invoke(profItem.id) }
-                                    )
+                                }
+                                if (rowItems.size == 1) {
+                                    Spacer(Modifier.weight(1f))
                                 }
                             }
+                            if (rowIdx == 0 && grp == "Favorites" && grpProfiles.size > 2) {
+                                HorizontalDivider(color = SpectrumGroupDivider, thickness = 1.dp)
+                            }
                         }
+                        HorizontalDivider(color = SpectrumGroupDivider, thickness = 1.dp)
                     }
                 }
             }
@@ -1463,7 +1522,7 @@ internal fun ProfilesLandscapeAdjustmentPanel(
             }
             Column(
                 modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (profiles.isEmpty()) {
                     Text(
@@ -1472,41 +1531,101 @@ internal fun ProfilesLandscapeAdjustmentPanel(
                         fontSize = 12.sp
                     )
                 } else {
-                    profiles.forEach { profItem ->
-                        val selected = selectedProfile.equals(profItem.name, ignoreCase = true)
-                        val isFav = profItem.id in favoriteProfileIds
-                        Surface(
-                            color = if (selected) SpectrumBlue.copy(alpha = 0.18f) else SpectrumElevated,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, if (selected) SpectrumBlue else SpectrumInnerBorder),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onProfileSelected(profItem.name) }
+                    profiles.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = profItem.name,
-                                    color = if (selected) SpectrumBlue else SpectrumTextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            rowItems.forEach { profItem ->
+                                LandscapeProfileThumbnailCard(
+                                    name = profItem.name,
+                                    thumb = previewMap[profItem.id] ?: baseThumb,
+                                    selected = selectedProfile.equals(profItem.name, ignoreCase = true),
+                                    favorite = profItem.id in favoriteProfileIds,
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        onProfileSelected(profItem.name)
+                                    },
+                                    onToggleFavorite = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        onToggleFavorite?.invoke(profItem.id)
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_lr_star_filled),
-                                    contentDescription = if (isFav) "Remove favorite" else "Favorite",
-                                    tint = if (isFav) Color(0xFFFFD54F) else SpectrumTextSecondary.copy(alpha = 0.6f),
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clickable { onToggleFavorite?.invoke(profItem.id) }
-                                )
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LandscapeProfileThumbnailCard(
+    name: String,
+    thumb: Bitmap?,
+    selected: Boolean,
+    favorite: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = SpectrumElevated,
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 0.8.dp,
+            color = if (selected) SpectrumBlue else SpectrumInnerBorder
+        ),
+        modifier = modifier
+            .height(82.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (thumb != null) {
+                Image(
+                    bitmap = thumb.asImageBitmap(),
+                    contentDescription = name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (favorite) SpectrumBlue else Color(0x88000000))
+                    .clickable(onClick = onToggleFavorite),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lr_star_filled),
+                    contentDescription = if (favorite) "Remove favorite" else "Favorite",
+                    tint = Color.White,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(if (selected) SpectrumBlue else Color(0xBF0B0B0D))
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = name,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

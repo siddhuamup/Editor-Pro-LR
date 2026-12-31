@@ -84,23 +84,17 @@ private class VideoRecipeShaderProgram(
         val profileBoost = (recipe.profileAmount / 100f).coerceIn(0f, 2f)
         val timeSeed = ((presentationTimeUs / 33333L) % 1000L).toFloat() * 0.137f
 
-        val hslHue = floatArrayOf(
-            hsl.red.hue, hsl.orange.hue, hsl.yellow.hue, hsl.green.hue,
-            hsl.aqua.hue, hsl.blue.hue, hsl.purple.hue, hsl.magenta.hue
-        )
-        val hslSat = floatArrayOf(
-            hsl.red.saturation, hsl.orange.saturation, hsl.yellow.saturation, hsl.green.saturation,
-            hsl.aqua.saturation, hsl.blue.saturation, hsl.purple.saturation, hsl.magenta.saturation
-        )
-        val hslLum = floatArrayOf(
-            hsl.red.luminance, hsl.orange.luminance, hsl.yellow.luminance, hsl.green.luminance,
-            hsl.aqua.luminance, hsl.blue.luminance, hsl.purple.luminance, hsl.magenta.luminance
-        )
+        val hslHue0 = floatArrayOf(hsl.red.hue, hsl.orange.hue, hsl.yellow.hue, hsl.green.hue)
+        val hslHue1 = floatArrayOf(hsl.aqua.hue, hsl.blue.hue, hsl.purple.hue, hsl.magenta.hue)
+        val hslSat0 = floatArrayOf(hsl.red.saturation, hsl.orange.saturation, hsl.yellow.saturation, hsl.green.saturation)
+        val hslSat1 = floatArrayOf(hsl.aqua.saturation, hsl.blue.saturation, hsl.purple.saturation, hsl.magenta.saturation)
+        val hslLum0 = floatArrayOf(hsl.red.luminance, hsl.orange.luminance, hsl.yellow.luminance, hsl.green.luminance)
+        val hslLum1 = floatArrayOf(hsl.aqua.luminance, hsl.blue.luminance, hsl.purple.luminance, hsl.magenta.luminance)
         var hasHsl = 0.0f
-        for (i in 0 until 8) {
-            if (kotlin.math.abs(hslHue[i]) > 0.05f ||
-                kotlin.math.abs(hslSat[i]) > 0.05f ||
-                kotlin.math.abs(hslLum[i]) > 0.05f
+        for (i in 0 until 4) {
+            if (kotlin.math.abs(hslHue0[i]) > 0.05f || kotlin.math.abs(hslHue1[i]) > 0.05f ||
+                kotlin.math.abs(hslSat0[i]) > 0.05f || kotlin.math.abs(hslSat1[i]) > 0.05f ||
+                kotlin.math.abs(hslLum0[i]) > 0.05f || kotlin.math.abs(hslLum1[i]) > 0.05f
             ) {
                 hasHsl = 1.0f
                 break
@@ -130,9 +124,12 @@ private class VideoRecipeShaderProgram(
         glProgram.setFloatUniform("uGrain", grainAmt)
         glProgram.setFloatUniform("uTimeSeed", timeSeed)
         glProgram.setFloatUniform("uHasHsl", hasHsl)
-        glProgram.setFloatsUniform("uHslHue", hslHue)
-        glProgram.setFloatsUniform("uHslSat", hslSat)
-        glProgram.setFloatsUniform("uHslLum", hslLum)
+        glProgram.setFloatsUniform("uHslHue0", hslHue0)
+        glProgram.setFloatsUniform("uHslHue1", hslHue1)
+        glProgram.setFloatsUniform("uHslSat0", hslSat0)
+        glProgram.setFloatsUniform("uHslSat1", hslSat1)
+        glProgram.setFloatsUniform("uHslLum0", hslLum0)
+        glProgram.setFloatsUniform("uHslLum1", hslLum1)
 
         fun wheelToRgb(hueDeg: Float, satPct: Float, scale: Float): FloatArray {
             val rad = Math.toRadians(hueDeg.toDouble())
@@ -203,9 +200,12 @@ private class VideoRecipeShaderProgram(
             uniform float uGrain;
             uniform float uTimeSeed;
             uniform float uHasHsl;
-            uniform float uHslHue[8];
-            uniform float uHslSat[8];
-            uniform float uHslLum[8];
+            uniform vec4 uHslHue0;
+            uniform vec4 uHslHue1;
+            uniform vec4 uHslSat0;
+            uniform vec4 uHslSat1;
+            uniform vec4 uHslLum0;
+            uniform vec4 uHslLum1;
             uniform vec3 uShadowTint;
             uniform vec3 uMidtoneTint;
             uniform vec3 uHighlightTint;
@@ -321,12 +321,11 @@ private class VideoRecipeShaderProgram(
                     float w6 = hueWeight(hDeg, 285.0, 40.0);
                     float w7 = hueWeight(hDeg, 325.0, 40.0);
 
-                    float dHue = (w0 * uHslHue[0] + w1 * uHslHue[1] + w2 * uHslHue[2] + w3 * uHslHue[3]
-                                + w4 * uHslHue[4] + w5 * uHslHue[5] + w6 * uHslHue[6] + w7 * uHslHue[7]) * (30.0 / 100.0) / 360.0;
-                    float dSat = (w0 * uHslSat[0] + w1 * uHslSat[1] + w2 * uHslSat[2] + w3 * uHslSat[3]
-                                + w4 * uHslSat[4] + w5 * uHslSat[5] + w6 * uHslSat[6] + w7 * uHslSat[7]) / 100.0;
-                    float dLum = (w0 * uHslLum[0] + w1 * uHslLum[1] + w2 * uHslLum[2] + w3 * uHslLum[3]
-                                + w4 * uHslLum[4] + w5 * uHslLum[5] + w6 * uHslLum[6] + w7 * uHslLum[7]) / 100.0;
+                    vec4 wA = vec4(w0, w1, w2, w3);
+                    vec4 wB = vec4(w4, w5, w6, w7);
+                    float dHue = (dot(wA, uHslHue0) + dot(wB, uHslHue1)) * (30.0 / 100.0) / 360.0;
+                    float dSat = (dot(wA, uHslSat0) + dot(wB, uHslSat1)) / 100.0;
+                    float dLum = (dot(wA, uHslLum0) + dot(wB, uHslLum1)) / 100.0;
 
                     hsv.x = fract(hsv.x + dHue + 1.0);
                     hsv.y = clamp(hsv.y * (1.0 + dSat), 0.0, 1.0);

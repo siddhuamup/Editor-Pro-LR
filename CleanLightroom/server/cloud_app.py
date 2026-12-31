@@ -500,9 +500,22 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     # ------------------------------------------------------------------
     # Presigned Media URLs
     # ------------------------------------------------------------------
+    _ephemeral_storage_secret = secrets.token_bytes(32)
+
+    def _get_storage_secret() -> bytes:
+        env_secret = os.environ.get("CLEANLR_STORAGE_SECRET", "").strip()
+        is_prod = os.environ.get("CLEANLR_ENV", "").strip().lower() in ("prod", "production")
+        if env_secret:
+            if is_prod and len(env_secret) < 32:
+                raise RuntimeError("CLEANLR_STORAGE_SECRET must be at least 32 characters in production")
+            return env_secret.encode("utf-8")
+        if is_prod:
+            raise RuntimeError("CLEANLR_STORAGE_SECRET must be set in production")
+        return _ephemeral_storage_secret
+
     def _sign_storage_token(method: str, bucket: str, norm_key: str, exp: int) -> str:
         import hmac, hashlib
-        secret = (os.environ.get("CLEANLR_JWT_SECRET") or "dev_ephemeral_change_me_in_prod").encode("utf-8")
+        secret = _get_storage_secret()
         msg = f"{method}:{os.path.basename(bucket)}:{norm_key}:{exp}".encode("utf-8")
         return hmac.new(secret, msg, hashlib.sha256).hexdigest()
 
@@ -532,6 +545,14 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         safe_asset_id = os.path.basename(req.asset_id.strip())
         if not safe_asset_id or safe_asset_id != req.asset_id.strip() or safe_asset_id in (".", ".."):
             raise HTTPException(status_code=400, detail="Invalid asset_id")
+        if req.size_bytes < 0 or req.size_bytes > 500 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Invalid size_bytes")
+        owned = conn.execute(
+            "SELECT id FROM catalog_assets WHERE id = ? AND user_id = ? AND deleted_at IS NULL",
+            (safe_asset_id, user["id"]),
+        ).fetchone()
+        if not owned:
+            raise HTTPException(status_code=404, detail="Asset not found or not owned by user")
         used_row = conn.execute(
             "SELECT COALESCE(SUM(size_bytes), 0) AS used FROM catalog_assets WHERE user_id = ? AND deleted_at IS NULL AND id != ?",
             (user["id"], safe_asset_id),
@@ -546,10 +567,12 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         exp = int(time.time()) + 900
         sig = _sign_storage_token("PUT", bucket, object_key, exp)
         with db_tx(conn):
-            conn.execute(
-                "UPDATE catalog_assets SET object_key = ?, size_bytes = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+            cur = conn.execute(
+                "UPDATE catalog_assets SET object_key = ?, size_bytes = ?, updated_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL",
                 (object_key, req.size_bytes, int(time.time()), safe_asset_id, user["id"]),
             )
+            if cur.rowcount != 1:
+                raise HTTPException(status_code=404, detail="Asset reservation failed")
         return {
             "bucket": bucket,
             "object_key": object_key,

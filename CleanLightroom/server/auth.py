@@ -37,8 +37,19 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
+_EPHEMERAL_DEV_JWT_SECRET: bytes = secrets.token_bytes(32)
+
+
 def get_jwt_secret() -> bytes:
-    return os.environ.get("CLEANLR_JWT_SECRET", "dev_ephemeral_change_me_in_prod").encode("utf-8")
+    env_secret = os.environ.get("CLEANLR_JWT_SECRET", "").strip()
+    is_prod = os.environ.get("CLEANLR_ENV", "").strip().lower() in ("prod", "production")
+    if env_secret:
+        if is_prod and len(env_secret) < 32:
+            raise RuntimeError("CLEANLR_JWT_SECRET must be at least 32 characters in production")
+        return env_secret.encode("utf-8")
+    if is_prod:
+        raise RuntimeError("CLEANLR_JWT_SECRET must be set in production")
+    return _EPHEMERAL_DEV_JWT_SECRET
 
 
 def issue_jwt(user_id: str, email: str, ttl_seconds: int = 3600) -> str:

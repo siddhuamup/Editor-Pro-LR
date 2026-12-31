@@ -12,6 +12,8 @@ import java.nio.ByteOrder
 
 class HeadlessGlRenderer(private val context: Context) {
 
+    internal val appContext: Context get() = context
+
     companion object {
         private const val TAG = "HeadlessGlRenderer"
     }
@@ -117,7 +119,8 @@ class HeadlessGlRenderer(private val context: Context) {
     suspend fun renderBitmap(
         sourceBitmap: Bitmap,
         recipe: EditRecipe,
-        targetGamut: Int = com.cleanlr.engine.stage.Stage9ColorManagement.GAMUT_SRGB
+        targetGamut: Int = com.cleanlr.engine.stage.Stage9ColorManagement.GAMUT_SRGB,
+        precomputedBlurPack: com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack? = null
     ): Bitmap {
         val crop = recipe.crop
         val (effW, effH) = com.cleanlr.engine.CropGeometryEngine.effectiveImageDimensions(
@@ -170,6 +173,28 @@ class HeadlessGlRenderer(private val context: Context) {
         GLES30.glClearColor(0f, 0f, 0f, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
+        val modelManager by lazy { com.cleanlr.ai.ModelManager(context) }
+
+        // Upload caller-provided OpticalBlurPack (for tiled export) or build once and recycle after GL upload
+        if (precomputedBlurPack != null) {
+            pipeline.uploadOpticalBlurPack(precomputedBlurPack)
+        } else if (recipe.blur.amount > 0.5f) {
+            var blurPack: com.cleanlr.ai.AiVisionPipeline.OpticalBlurPack? = null
+            try {
+                blurPack = com.cleanlr.ai.AiVisionPipeline.buildOpticalBlurPack(sourceBitmap, modelManager)
+                pipeline.uploadOpticalBlurPack(blurPack)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to build OpticalBlurPack during headless export: ${e.message}")
+            } finally {
+                blurPack?.let { pack ->
+                    if (!pack.decontaminatedForeground.isRecycled) pack.decontaminatedForeground.recycle()
+                    if (!pack.cleanBackgroundPlate.isRecycled) pack.cleanBackgroundPlate.recycle()
+                    if (!pack.alphaMatte.isRecycled) pack.alphaMatte.recycle()
+                    if (!pack.depthMap16Bit.isRecycled) pack.depthMap16Bit.recycle()
+                }
+            }
+        }
+
         // Evaluate and upload all enabled mask layers so full-res export matches live preview
         val activeMasks = recipe.masks.filter { it.enabled && it.subMasks.isNotEmpty() }
         if (activeMasks.isNotEmpty()) {
@@ -177,25 +202,38 @@ class HeadlessGlRenderer(private val context: Context) {
             val scale = kotlin.math.min(1f, maxEdge.toFloat() / kotlin.math.max(sourceBitmap.width, sourceBitmap.height).coerceAtLeast(1))
             val mw = (sourceBitmap.width * scale).toInt().coerceAtLeast(48)
             val mh = (sourceBitmap.height * scale).toInt().coerceAtLeast(48)
-            val modelManager by lazy { com.cleanlr.ai.ModelManager(context) }
-            val maskBitmaps = activeMasks.associate { layer ->
-                val needsSub = layer.subMasks.any {
-                    it is com.cleanlr.model.SubMask.AISubject || it is com.cleanlr.model.SubMask.AIBackground
+            val anyNeedsSub = activeMasks.any { layer ->
+                layer.subMasks.any {
+                    it is com.cleanlr.model.SubMask.AISubject ||
+                        it is com.cleanlr.model.SubMask.AIBackground ||
+                        it is com.cleanlr.model.SubMask.SelectPeople
                 }
-                val needsSky = layer.subMasks.any { it is com.cleanlr.model.SubMask.AISky }
-                val precomputedSubject = if (needsSub) {
-                    com.cleanlr.ai.AiVisionPipeline.segmentSubjectAlpha(sourceBitmap, modelManager, mw, mh)
-                } else null
-                val precomputedSky = if (needsSky) {
-                    com.cleanlr.ai.AiVisionPipeline.segmentSkyAlpha(sourceBitmap, modelManager, mw, mh)
-                } else null
+            }
+            val anyNeedsSky = activeMasks.any { layer ->
+                layer.subMasks.any { it is com.cleanlr.model.SubMask.AISky }
+            }
+            val anyNeedsDepth = activeMasks.any { layer ->
+                layer.subMasks.any { it is com.cleanlr.model.SubMask.DepthRange }
+            }
+            val precomputedSubject = if (anyNeedsSub) {
+                com.cleanlr.ai.AiVisionPipeline.segmentSubjectAlpha(sourceBitmap, modelManager, mw, mh)
+            } else null
+            val precomputedSky = if (anyNeedsSky) {
+                com.cleanlr.ai.AiVisionPipeline.segmentSkyAlpha(sourceBitmap, modelManager, mw, mh)
+            } else null
+            val precomputedDepth = if (anyNeedsDepth) {
+                com.cleanlr.ai.AiVisionPipeline.segmentDepthAlpha(sourceBitmap, modelManager, mw, mh)
+            } else null
+
+            val maskBitmaps = activeMasks.associate { layer ->
                 val alphas = com.cleanlr.mask.MaskEvaluator.evaluateLayer(
                     layer = layer,
                     width = mw,
                     height = mh,
                     sourceBitmap = sourceBitmap,
                     precomputedAiAlpha = precomputedSubject,
-                    precomputedSkyAlpha = precomputedSky
+                    precomputedSkyAlpha = precomputedSky,
+                    aiDepthAlpha = precomputedDepth
                 )
                 val bmp = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888)
                 val pixels = IntArray(mw * mh) { i ->

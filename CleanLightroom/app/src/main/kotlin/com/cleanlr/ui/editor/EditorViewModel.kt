@@ -387,6 +387,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     val opticalStageStatus: StateFlow<String?> get() = removeAiState.opticalStageStatus
 
     private val bitmapUndoStack = com.cleanlr.ui.editor.state.BitmapUndoDiskStack(application.applicationContext, maxInMemory = 2, maxTotal = 5)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val bitmapUndoDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val _canUndoGenerativeEdit = MutableStateFlow(false)
+    val canUndoGenerativeEditFlow: StateFlow<Boolean> = _canUndoGenerativeEdit.asStateFlow()
     private var imageLoadJob: kotlinx.coroutines.Job? = null
     private var filmstripLoadJob: kotlinx.coroutines.Job? = null
 
@@ -517,7 +521,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         val loadGen = photoGeneration.incrementAndGet()
         _sourceUri.value = uri
         _isCleanScreenMode.value = false
-        bitmapUndoStack.clear()
+        _canUndoGenerativeEdit.value = false
+        viewModelScope.launch(bitmapUndoDispatcher) {
+            bitmapUndoStack.clear()
+            _canUndoGenerativeEdit.value = false
+        }
         isAutoToneActive = false
         preAutoToneRecipe = null
         imageLoadJob?.cancel()
@@ -850,7 +858,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
 
     fun onSliderTouchEnd(actionName: String) {
         _isSliderDragging.value = false
-        historyManager.onTouchUp(_recipe.value, actionName)
+        val committed = _recipe.value
+        historyManager.onTouchUp(committed, actionName)
+        val key = currentPhotoKey()
+        viewModelScope.launch(Dispatchers.IO) {
+            documentStore.saveLastEditedRecipe(key, committed)
+        }
     }
 
     fun updateRecipe(actionName: String? = null, transform: (EditRecipe) -> EditRecipe) {
@@ -894,11 +907,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
             )
         )
         _recipe.value = updated
-        autoSaver.scheduleSave(currentPhotoKey(), updated)
-        documentStore.saveLastEditedRecipe(currentPhotoKey(), updated)
+        val key = currentPhotoKey()
+        autoSaver.scheduleSave(key, updated)
         _lastEditedRecipe.value = updated
         if (actionName != null) {
             historyManager.commitState(updated, actionName)
+            viewModelScope.launch(Dispatchers.IO) {
+                documentStore.saveLastEditedRecipe(key, updated)
+            }
         }
     }
 
@@ -2518,24 +2534,35 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
     }
 
     private fun pushBitmapUndoSnapshot(bmp: Bitmap) {
-        bitmapUndoStack.push(bmp)
+        val gen = photoGeneration.get()
+        viewModelScope.launch(bitmapUndoDispatcher) {
+            if (photoGeneration.get() != gen) return@launch
+            bitmapUndoStack.push(bmp)
+            _canUndoGenerativeEdit.value = bitmapUndoStack.isNotEmpty()
+        }
     }
 
     fun undoLastGenerativeEdit() {
-        if (bitmapUndoStack.isEmpty()) return
-        val prev = bitmapUndoStack.pop() ?: return
-        _bitmap.value = prev
-        _removeVariations.value = emptyList()
-        _selectedVariationIndex.value = 0
+        val gen = photoGeneration.get()
         val key = currentPhotoKey()
-        viewModelScope.launch(Dispatchers.IO) {
-            if (bitmapUndoStack.isEmpty()) {
+        viewModelScope.launch(bitmapUndoDispatcher) {
+            if (photoGeneration.get() != gen) return@launch
+            val prev = bitmapUndoStack.pop() ?: return@launch
+            val stackEmptyNow = bitmapUndoStack.isEmpty()
+            _canUndoGenerativeEdit.value = !stackEmptyNow
+            withContext(Dispatchers.Main) {
+                if (photoGeneration.get() != gen) return@withContext
+                _bitmap.value = prev
+                _removeVariations.value = emptyList()
+                _selectedVariationIndex.value = 0
+                _exportStatus.value = "Restored photo before Generative edit"
+            }
+            if (stackEmptyNow) {
                 documentStore.deleteRetouchedBitmap(key)
             } else {
                 documentStore.saveRetouchedBitmap(key, prev)
             }
         }
-        _exportStatus.value = "Restored photo before Generative edit"
     }
 
     /**
@@ -2587,7 +2614,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application),
         showTransientToast("Variation ${index + 1} of ${vars.size}")
     }
 
-    fun canUndoGenerativeEdit(): Boolean = bitmapUndoStack.isNotEmpty()
+    fun canUndoGenerativeEdit(): Boolean = _canUndoGenerativeEdit.value || bitmapUndoStack.isNotEmpty()
 
     fun executeRemoveStrokes(customPrompt: String? = null) {
         val bmp = _bitmap.value ?: return

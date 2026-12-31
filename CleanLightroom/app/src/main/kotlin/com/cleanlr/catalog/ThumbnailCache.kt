@@ -81,12 +81,14 @@ class ThumbnailCache(
 
         try {
             val resolver = context.contentResolver
-            val inputStream = resolver.openInputStream(asset.uri) ?: return@withContext null
 
-            // 1. Decode bounds
+            // 1. Decode bounds (always closes InputStream even on decode failure)
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeStream(inputStream, null, options)
-            inputStream.close()
+            val boundsOk = resolver.openInputStream(asset.uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, options)
+                true
+            } ?: false
+            if (!boundsOk) return@withContext null
 
             // 2. Compute sample size
             val srcMax = max(options.outWidth, options.outHeight)
@@ -95,20 +97,21 @@ class ThumbnailCache(
                 sampleSize = srcMax / targetSize
             }
 
-            // 3. Decode sub-sampled bitmap
-            val decodeStream = resolver.openInputStream(asset.uri) ?: return@withContext null
+            // 3. Decode sub-sampled bitmap (always closes InputStream)
             val decodeOptions = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.RGB_565 // 16-bit to halve memory in grid
             }
-            val thumbnail = BitmapFactory.decodeStream(decodeStream, null, decodeOptions)
-            decodeStream.close()
+            val thumbnail = resolver.openInputStream(asset.uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOptions)
+            }
 
             if (thumbnail != null) {
                 putThumbnail(asset.id, thumbnail)
             }
             return@withContext thumbnail
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("ThumbnailCache", "Failed to decode thumbnail for ${asset.id}: ${e.message}")
             return@withContext null
         }
     }

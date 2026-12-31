@@ -448,8 +448,17 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
             try {
                 val dir = java.io.File(ctx.filesDir, "recipes")
                 if (!dir.exists()) dir.mkdirs()
+                val latestFile = java.io.File(dir, "last_edited_previous.txt")
+                val prevOtherFile = java.io.File(dir, "last_edited_other.txt")
+                if (latestFile.exists()) {
+                    val existing = latestFile.readText()
+                    val sep = existing.indexOf('|')
+                    if (sep > 0 && existing.substring(0, sep) != sourceKey) {
+                        prevOtherFile.writeText(existing)
+                    }
+                }
                 val wrapper = "$sourceKey|${json.encodeToString(recipe)}"
-                java.io.File(dir, "last_edited_previous.txt").writeText(wrapper)
+                latestFile.writeText(wrapper)
             } catch (e: Exception) {
                 logWarn("Failed to save last edited recipe for $sourceKey", e)
             }
@@ -458,17 +467,25 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
 
     fun loadLastEditedRecipe(currentKey: String): EditRecipe? {
         val ctx = context ?: return null
-        return try {
-            val file = java.io.File(ctx.filesDir, "recipes/last_edited_previous.txt")
+        fun parseFile(file: java.io.File): Pair<String, EditRecipe>? {
             if (!file.exists()) return null
             val content = file.readText()
             val sep = content.indexOf('|')
             if (sep <= 0) return null
-            val key = content.substring(0, sep)
-            val jsonStr = content.substring(sep + 1)
-            val parsed = json.decodeFromString<EditRecipe>(jsonStr)
-            if (key == currentKey) parsed else parsed
-        } catch (_: Exception) { null }
+            return content.substring(0, sep) to json.decodeFromString(content.substring(sep + 1))
+        }
+        return try {
+            val latest = parseFile(java.io.File(ctx.filesDir, "recipes/last_edited_previous.txt"))
+            if (latest != null && latest.first != currentKey) {
+                latest.second
+            } else {
+                parseFile(java.io.File(ctx.filesDir, "recipes/last_edited_other.txt"))?.second
+                    ?: latest?.second
+            }
+        } catch (e: Exception) {
+            logWarn("Failed to load last edited recipe", e)
+            null
+        }
     }
 
     fun saveAssetMeta(assetKey: String, rating: Int, flagName: String) {
@@ -558,7 +575,8 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
     }
 
     /**
-     * Trims oldest cached temporary files and retouched plates if total cache exceeds [maxBytes].
+     * Trims oldest disposable cache files under [Context.getCacheDir] if cache exceeds [maxBytes].
+     * Never evicts durable user edits stored in `filesDir/retouched`.
      */
     fun enforceCacheLimitBytes(maxBytes: Long): Long {
         val ctx = context ?: return 0L
@@ -574,7 +592,6 @@ class LocalDocumentStore(private val context: android.content.Context? = null) {
             }
         }
         collectFiles(ctx.cacheDir)
-        collectFiles(java.io.File(ctx.filesDir, "retouched"))
         candidates.sortBy { it.lastModified() }
         for (f in candidates) {
             if (current <= maxBytes) break

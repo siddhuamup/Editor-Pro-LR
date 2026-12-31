@@ -915,7 +915,12 @@ internal fun EditorShareBottomSheet(
         if (valid.isNotEmpty()) valid else listOfNotNull(sourceUri)
     }
     val allSelected = carouselUris.isNotEmpty() && carouselUris.all { it in selectedUris }
-    var includeContentCredentials by remember { mutableStateOf(false) }
+    var includeContentCredentials by remember(sourceUri) {
+        val defaultC2pa = context
+            .getSharedPreferences("cleanlr_library_prefs", android.content.Context.MODE_PRIVATE)
+            .getBoolean("c2pa_default_enabled", false)
+        mutableStateOf(defaultC2pa)
+    }
     val selectedCount = effectiveSelectedUris.size.coerceAtLeast(1)
     val thumbCache = remember { mutableStateMapOf<String, Bitmap?>() }
 

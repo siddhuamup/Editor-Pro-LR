@@ -1,0 +1,27 @@
+{
+  "buildFiles": [
+    "C:\\Users\\Siddhu\\Desktop\\apps testing\\CleanLightroom\\app\\src\\main\\cpp\\CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "C:\\Users\\Siddhu\\AppData\\Local\\Android\\Sdk\\cmake\\3.22.1\\bin\\ninja.exe",
+      "-C",
+      "C:\\Users\\Siddhu\\Desktop\\apps testing\\CleanLightroom\\app\\.cxx\\Debug\\4446412v\\x86_64",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "C:\\Users\\Siddhu\\AppData\\Local\\Android\\Sdk\\cmake\\3.22.1\\bin\\ninja.exe",
+    "-C",
+    "C:\\Users\\Siddhu\\Desktop\\apps testing\\CleanLightroom\\app\\.cxx\\Debug\\4446412v\\x86_64",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "cleanlr_raw::@6890427a1f51a3e7e1df": {
+      "artifactName": "cleanlr_raw",
+      "abi": "x86_64",
+      "output": "C:\\tmp\\cleanlr_build\\app\\intermediates\\cxx\\Debug\\4446412v\\obj\\x86_64\\libcleanlr_raw.so",
+      "runtimeFiles": []
+    }
+  }
+}

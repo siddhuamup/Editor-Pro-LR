@@ -129,10 +129,13 @@ class BitmapUndoDiskStack(
         maxInMemory = maxInMemory,
         maxTotal = maxTotal,
         writeItem = { bmp, outFile ->
-            FileOutputStream(outFile).use { fos ->
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+            if (bmp.isRecycled) {
+                false
+            } else {
+                FileOutputStream(outFile).use { fos ->
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                }
             }
-            true
         },
         readItem = { file -> BitmapFactory.decodeFile(file.absolutePath) }
     )

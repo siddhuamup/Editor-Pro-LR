@@ -1517,7 +1517,9 @@ internal fun LandscapeAdjustmentColumn(
                         }
 
                         EditorToolTab.PROFILES -> {
+                            val landscapeBitmap by viewModel.bitmap.collectAsState()
                             ProfilesLandscapeAdjustmentPanel(
+                                sourceBitmap = landscapeBitmap,
                                 selectedGroup = selectedProfileGroup,
                                 selectedProfile = recipe.profile.ifBlank { selectedProfile },
                                 onGroupSelected = onSelectProfileGroup,

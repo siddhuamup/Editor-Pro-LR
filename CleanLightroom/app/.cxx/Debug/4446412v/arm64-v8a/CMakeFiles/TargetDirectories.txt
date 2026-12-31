@@ -1,0 +1,3 @@
+C:/Users/Siddhu/Desktop/apps testing/CleanLightroom/app/.cxx/Debug/4446412v/arm64-v8a/CMakeFiles/cleanlr_raw.dir
+C:/Users/Siddhu/Desktop/apps testing/CleanLightroom/app/.cxx/Debug/4446412v/arm64-v8a/CMakeFiles/edit_cache.dir
+C:/Users/Siddhu/Desktop/apps testing/CleanLightroom/app/.cxx/Debug/4446412v/arm64-v8a/CMakeFiles/rebuild_cache.dir

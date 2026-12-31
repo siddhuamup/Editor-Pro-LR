@@ -15,6 +15,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -159,7 +165,7 @@ fun LightroomLibraryScreen(
     val libPrefs = remember { context.getSharedPreferences("cleanlr_library_prefs", Context.MODE_PRIVATE) }
 
     LaunchedEffect(Unit) {
-        val maxGb = libPrefs.getInt("max_cache_limit_gb", 4)
+        val maxGb = libPrefs.getInt("max_cache_limit_gb", 10)
         if (maxGb > 0) {
             withContext(Dispatchers.IO) {
                 docStore.enforceCacheLimitBytes(maxGb.toLong() * 1024L * 1024L * 1024L)
@@ -605,29 +611,36 @@ fun LightroomLibraryScreen(
         }
     }
 
-    // Modal Navigation Drawer
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = true,
-        drawerContent = {
-            ModalDrawerSheet(
-                drawerContainerColor = LrSheetBg,
-                drawerContentColor = Color.White,
-                drawerShape = RoundedCornerShape(0.dp),
-                modifier = Modifier.width(304.dp)
-            ) {
-                LibraryNavigationDrawerContent(
-                    onCloseDrawer = { coroutineScope.launch { drawerState.close() } },
-                    onSelectTopic = { topic ->
-                        activeDrawerDialogTopic = topic
-                        coroutineScope.launch { drawerState.close() }
-                    }
-                )
+    var lastFullScreenDrawerTopic by remember { mutableStateOf<String?>(null) }
+    val fullScreenDrawerTopic = activeDrawerDialogTopic?.takeIf { it != "Rate StudioRAW" }
+    LaunchedEffect(fullScreenDrawerTopic) {
+        if (fullScreenDrawerTopic != null) lastFullScreenDrawerTopic = fullScreenDrawerTopic
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Modal Navigation Drawer
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = fullScreenDrawerTopic == null,
+            drawerContent = {
+                ModalDrawerSheet(
+                    drawerContainerColor = Color(0xFF1D1D1D),
+                    drawerContentColor = Color.White,
+                    drawerShape = RoundedCornerShape(0.dp),
+                    modifier = Modifier.width(304.dp)
+                ) {
+                    ProfileNavigationDrawerContent(
+                        onCloseDrawer = { coroutineScope.launch { drawerState.close() } },
+                        onSelectTopic = { topic ->
+                            activeDrawerDialogTopic = topic
+                            coroutineScope.launch { drawerState.close() }
+                        }
+                    )
+                }
             }
-        }
-    ) {
-        Scaffold(
-            modifier = modifier.fillMaxSize(),
+        ) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
             containerColor = Color.Black,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
@@ -1979,19 +1992,34 @@ fun LightroomLibraryScreen(
         )
     }
 
-    activeDrawerDialogTopic?.let { topic ->
-        LibraryDrawerDetailDialog(
-            topic = topic,
+    if (activeDrawerDialogTopic == "Rate StudioRAW") {
+        ProfileSubDrawerHost(
+            topic = "Rate StudioRAW",
             photoCount = photos.size,
-            onOpenSamplePhoto = {
-                activeDrawerDialogTopic = null
-                photos.firstOrNull()?.let {
-                    docStore.setActiveCopyRecipeKey(LocalDocumentStore.recipeKeyForUri(it.uriString), null)
-                    onPhotoSelected(it.uri)
-                }
-            },
+            onOpenSamplePhoto = {},
             onDismiss = { activeDrawerDialogTopic = null }
         )
+    }
+
+    AnimatedVisibility(
+        visible = fullScreenDrawerTopic != null,
+        enter = slideInHorizontally(tween(220)) { it } + fadeIn(tween(180)),
+        exit = slideOutHorizontally(tween(200)) { it } + fadeOut(tween(160))
+    ) {
+        lastFullScreenDrawerTopic?.let { topic ->
+            ProfileSubDrawerHost(
+                topic = topic,
+                photoCount = photos.size,
+                onOpenSamplePhoto = {
+                    activeDrawerDialogTopic = null
+                    photos.firstOrNull()?.let {
+                        docStore.setActiveCopyRecipeKey(LocalDocumentStore.recipeKeyForUri(it.uriString), null)
+                        onPhotoSelected(it.uri)
+                    }
+                },
+                onDismiss = { activeDrawerDialogTopic = null }
+            )
+        }
     }
 
     if (showSlideshow && visibleGridItems.isNotEmpty()) {
@@ -2123,6 +2151,7 @@ fun LightroomLibraryScreen(
             )
         }
     }
+    } // end root overlay Box
 }
 
 @Composable
@@ -2334,129 +2363,6 @@ private fun analyzePhotoForSmartSearch(
 /**
  * Slide-out Navigation Drawer content
  */
-@Composable
-private fun LibraryNavigationDrawerContent(
-    onCloseDrawer: () -> Unit,
-    onSelectTopic: (String) -> Unit = {}
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LrSheetBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF333333))
-                    .border(1.5.dp, Color(0xFF555555), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_lr_mask_people),
-                    contentDescription = "User Avatar",
-                    tint = Color(0xFFB0B0B0),
-                    modifier = Modifier.size(32.dp)
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(
-                    text = "StudioRAW",
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "Local Library • Device Storage",
-                    color = Color(0xFF9E9E9E),
-                    fontSize = 12.sp
-                )
-            }
-        }
-
-        HorizontalDivider(color = Color(0xFF2C2C2C))
-
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_mask_people), label = "Account", onClick = { onSelectTopic("Account") })
-        DrawerItem(
-            painter = painterResource(R.drawable.ic_lr_star_filled),
-            label = "Premium Features",
-            tint = SpectrumBlue,
-            labelColor = SpectrumBlue,
-            onClick = { onSelectTopic("Premium Features") }
-        )
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_ai_edit_status), label = "Early access", onClick = { onSelectTopic("Early access") })
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_edit_sliders), label = "Preferences", onClick = { onSelectTopic("Preferences") })
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_quick_actions), label = "What's New", onClick = { onSelectTopic("What's New") })
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_mobile_badge), label = "About StudioRAW", onClick = { onSelectTopic("About StudioRAW") })
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_device_tab), label = "Local storage", onClick = { onSelectTopic("Local storage") })
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_context_help), label = "Help & Support", onClick = { onSelectTopic("Help & Support") })
-        DrawerItem(painter = painterResource(R.drawable.ic_lr_star_filled), tint = Color(0xFFFFB300), label = "Rate StudioRAW", onClick = { onSelectTopic("Rate StudioRAW") })
-
-        HorizontalDivider(color = Color(0xFF2C2C2C), modifier = Modifier.padding(vertical = 8.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(painter = painterResource(R.drawable.ic_lr_social_facebook), contentDescription = "Facebook", tint = Color(0xFF888888), modifier = Modifier.size(20.dp))
-            Icon(painter = painterResource(R.drawable.ic_lr_social_instagram), contentDescription = "Instagram", tint = Color(0xFF888888), modifier = Modifier.size(20.dp))
-            Icon(painter = painterResource(R.drawable.ic_lr_social_x), contentDescription = "X", tint = Color(0xFF888888), modifier = Modifier.size(18.dp))
-        }
-
-        Text(
-            text = "StudioRAW v1.5.0",
-            color = Color(0xFF666666),
-            fontSize = 11.sp,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-        )
-    }
-}
-
-@Composable
-private fun DrawerItem(
-    painter: androidx.compose.ui.graphics.painter.Painter,
-    label: String,
-    tint: Color = Color(0xFFCCCCCC),
-    labelColor: Color = Color.White,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            painter = painter,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(Modifier.width(18.dp))
-        Text(
-            text = label,
-            color = labelColor,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
 @Composable
 private fun EmptyLibrary(
     title: String,

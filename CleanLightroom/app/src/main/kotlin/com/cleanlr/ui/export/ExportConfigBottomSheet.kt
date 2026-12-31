@@ -94,7 +94,12 @@ fun ExportConfigBottomSheet(
     var customCaption by remember { mutableStateOf(initialConfig.customCaption) }
     var customKeywords by remember { mutableStateOf(initialConfig.customKeywords) }
     var customPersonInfo by remember { mutableStateOf(initialConfig.customPersonInfo) }
-    var includeContentCredentials by remember { mutableStateOf(initialConfig.includeContentCredentials) }
+    var includeContentCredentials by remember(initialConfig) {
+        val defaultC2pa = context
+            .getSharedPreferences("cleanlr_library_prefs", android.content.Context.MODE_PRIVATE)
+            .getBoolean("c2pa_default_enabled", false)
+        mutableStateOf(initialConfig.includeContentCredentials || defaultC2pa)
+    }
     var superResolution2x by remember { mutableStateOf(initialConfig.superResolution2x) }
     var borderStyle by remember { mutableStateOf(initialConfig.borderStyle) }
     var borderCaption by remember { mutableStateOf(initialConfig.borderCaption) }

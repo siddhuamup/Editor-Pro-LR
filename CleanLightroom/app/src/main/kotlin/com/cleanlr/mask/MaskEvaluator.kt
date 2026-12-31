@@ -150,7 +150,7 @@ object MaskEvaluator {
                 GradientEvaluator.evaluateRadialGradient(subMask, width, height)
             }
             is SubMask.AISubject -> {
-                if (precomputedAiAlpha != null && precomputedAiAlpha.size == width * height) {
+                val baseAlpha = if (precomputedAiAlpha != null && precomputedAiAlpha.size == width * height) {
                     precomputedAiAlpha
                 } else if (sourceBitmap != null) {
                     LiteRTSegmentationHelper.segmentTarget(sourceBitmap, LiteRTSegmentationHelper.TargetClass.SUBJECT, width, height)
@@ -166,11 +166,11 @@ object MaskEvaluator {
                     )
                     GradientEvaluator.evaluateRadialGradient(centerMask, width, height)
                 }
+                applyInversion(baseAlpha, subMask.isInverted)
             }
             is SubMask.AISky -> {
                 val skyPre = precomputedSkyAlpha?.takeIf { it.size == width * height }
-                    ?: precomputedAiAlpha?.takeIf { it.size == width * height }
-                if (skyPre != null) {
+                val baseAlpha = if (skyPre != null) {
                     skyPre
                 } else if (sourceBitmap != null) {
                     LiteRTSegmentationHelper.segmentTarget(sourceBitmap, LiteRTSegmentationHelper.TargetClass.SKY, width, height)
@@ -185,9 +185,10 @@ object MaskEvaluator {
                     )
                     GradientEvaluator.evaluateLinearGradient(skyMask, width, height)
                 }
+                applyInversion(baseAlpha, subMask.isInverted)
             }
             is SubMask.AIBackground -> {
-                if (precomputedAiAlpha != null && precomputedAiAlpha.size == width * height) {
+                val baseAlpha = if (precomputedAiAlpha != null && precomputedAiAlpha.size == width * height) {
                     FloatArray(width * height) { i -> (1.0f - precomputedAiAlpha[i]).coerceIn(0.0f, 1.0f) }
                 } else if (sourceBitmap != null) {
                     val subject = LiteRTSegmentationHelper.segmentTarget(sourceBitmap, LiteRTSegmentationHelper.TargetClass.SUBJECT, width, height)
@@ -204,6 +205,7 @@ object MaskEvaluator {
                     )
                     GradientEvaluator.evaluateRadialGradient(centerMask, width, height)
                 }
+                applyInversion(baseAlpha, subMask.isInverted)
             }
             is SubMask.ColorRange -> {
                 val out = FloatArray(width * height)

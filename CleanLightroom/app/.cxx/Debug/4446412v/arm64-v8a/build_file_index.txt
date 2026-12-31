@@ -1,0 +1,1 @@
+C:\Users\Siddhu\Desktop\apps testing\CleanLightroom\app\src\main\cpp\CMakeLists.txt
